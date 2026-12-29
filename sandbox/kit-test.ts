@@ -1,0 +1,10 @@
+import { MeshBuilder } from '@babylonjs/core';
+import { bench } from './kit';
+import { glow, ink, painted, toon } from '../src/render/toon';
+const { stage, ready } = bench({ radius: 9 }); const { scene, shadows } = stage;
+const tex = painted(scene, 'tiles', 256, (c, s) => { c.fillStyle = '#b39a7c'; c.fillRect(0, 0, s, s); c.strokeStyle = '#6e5b4c'; c.lineWidth = 6; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) c.strokeRect(i * 64, j * 64, 64, 64); }, 6);
+const g = MeshBuilder.CreateGround('g', { width: 20, height: 20 }, scene); g.material = toon(scene, 'g', '#ffffff', { map: tex, rim: 0, rough: 0.85 }); g.receiveShadows = true;
+const s = ink(MeshBuilder.CreateSphere('s', { diameter: 2 }, scene)); s.position.set(-1.5, 1, 0); s.material = toon(scene, 's', '#a8472f');
+const k = ink(MeshBuilder.CreateTorusKnot('k', { radius: 0.7, tube: 0.25, radialSegments: 128, tubularSegments: 32 }, scene)); k.position.set(1.5, 1.4, 0); k.material = toon(scene, 'k', '#c3c9d4', { rough: 0.32, metal: 0.8 });
+const b = MeshBuilder.CreateBox('b', { width: 0.08, height: 2, depth: 0.08 }, scene); b.position.set(0, 1.2, -1); b.material = glow(scene, 'b', '#6fe9f5');
+[s, k, b].forEach((m) => shadows.addShadowCaster(m)); ready();

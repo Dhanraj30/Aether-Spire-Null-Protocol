@@ -1,0 +1,10 @@
+import { GameAudio } from '../src/audio/audio';
+import { Voice } from '../src/input/voice';
+import { spoken } from '../src/audio/spoken';
+import { Bus } from '../src/core/bus';
+import type { Entity, SimState } from '../src/core/types';
+const bus = new Bus(), audio = new GameAudio(bus);
+const ent = (id: number, kind: any, archetype: any, x: number): Entity => ({ id, kind, archetype, name: '', x, z: 0, yaw: 0, speed: 0, strafe: 0, hp: 20, maxHp: 100, alive: true, radius: 1, phase: 1, dual: false, action: { name: 'idle', t: 0, dur: 1, seq: 0 } });
+const player = ent(1, 'player', 'hero', 0), partner = ent(2, 'partner', 'vanguard', 2), boss = ent(3, 'boss', 'ignis', 4);
+const s = { time: 0, timeScale: 1, floor: 1, zone: 'arena', player, partner, entities: [player, partner, boss], telegraphs: [], projectiles: [], lockId: 3, stamina: 1, cooldowns: {}, finish: false, finisher: null, burst: 0, potions: 1, maxPotions: 3, switchCooldown: 0, switchWindow: false, parryStreak: 0, sealed: false, bossActive: true, floorCleared: false, playerDown: false, adapt: {} } as SimState;
+Object.assign(window, { bus, audio, s, Voice, spoken, __ready: true });

@@ -1,0 +1,17 @@
+All pictures in this folder are made from CC0 (public domain) assets. No credit is required; it is given gladly.
+Colour (_c): the scanned colour with its ambient occlusion multiplied in. Surface (_n): R,G = OpenGL normal x,y; B = roughness. 1024 px WebP.
+
+moss     Moss002            ambientCG    https://ambientcg.com/view?id=Moss002
+slab     Rock058            ambientCG    https://ambientcg.com/view?id=Rock058
+dark     Rock035            ambientCG    https://ambientcg.com/view?id=Rock035
+wall     Rock064            ambientCG    https://ambientcg.com/view?id=Rock064
+litter   forest_leaves_03   Poly Haven   https://polyhaven.com/a/forest_leaves_03
+gravel   river_small_rocks  Poly Haven   https://polyhaven.com/a/river_small_rocks
+wood     rough_wood         Poly Haven   https://polyhaven.com/a/rough_wood
+
+leaves   composed from three assets:
+         fern fronds        fern_02      Poly Haven   https://polyhaven.com/a/fern_02
+         grass blades       Foliage001   ambientCG    https://ambientcg.com/view?id=Foliage001
+         bamboo leaves      Foliage006   ambientCG    https://ambientcg.com/view?id=Foliage006
+
+Licences: https://docs.ambientcg.com/license/  and  https://polyhaven.com/license (both CC0 1.0).

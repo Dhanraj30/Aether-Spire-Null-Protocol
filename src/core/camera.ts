@@ -1,0 +1,80 @@
+import { FreeCamera, Scene, Vector3 } from '@babylonjs/core';
+import { LAYOUT } from './data';
+import { groundAt } from './height';
+import { isWalkable, underground } from '../combat/geometry';
+import type { Circle, Entity, SimState } from './types';
+
+const damp = (a: number, b: number, k: number, dt: number) => a + (b - a) * (1 - Math.exp(-k * dt));
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+
+/** Third-person follow camera; swings behind the player to frame the locked target. */
+export class GameCamera {
+  readonly cam: FreeCamera;
+  yaw = 0;
+  baseFov = 0.95;
+  private pos = new Vector3(0, 3, -96);
+  private look = new Vector3(0, 1.4, -88);
+  private dist = 5; private height = 2.3; private floor = 0; private rise = 0;
+  private want = new Vector3(); private aim = new Vector3();
+  constructor(scene: Scene) {
+    this.cam = new FreeCamera('game', this.pos.clone(), scene);
+    this.cam.minZ = 0.15; this.cam.maxZ = 2500; this.cam.fov = this.baseFov; this.cam.inputs.clear();
+  }
+  /** Where the camera is looking. */
+  get lookAt(): Vector3 { return this.look; }
+  snap(p: Entity) { this.yaw = p.yaw; this.place(p, null, 0, []); this.pos.copyFrom(this.want); this.look.copyFrom(this.aim); }
+
+  update(s: SimState, look: number, dt: number, colliders: Circle[], shake: Vector3, fovKick: number) {
+    const p = s.player;
+    const target = s.lockId === null ? null : s.entities.find((e) => e.id === s.lockId && e.alive) ?? null;
+    this.yaw = wrap(this.yaw + look);
+    if (target) {
+      const to = Math.atan2(target.x - p.x, target.z - p.z);
+      this.yaw += wrap(to - this.yaw) * (1 - Math.exp(-5 * dt));
+    }
+    this.place(p, target, dt, colliders);
+    const k = 1 - Math.exp(-9 * dt);
+    Vector3.LerpToRef(this.pos, this.want, k, this.pos);
+    Vector3.LerpToRef(this.look, this.aim, 1 - Math.exp(-11 * dt), this.look);
+    this.cam.position.copyFrom(this.pos).addInPlace(shake);
+    this.cam.setTarget(this.look);
+    this.cam.fov = damp(this.cam.fov, this.baseFov + fovKick, 10, dt);
+  }
+
+  private place(p: Entity, target: Entity | null, dt: number, colliders: Circle[]) {
+    const big = target ? target.kind === 'boss' : false;
+    this.dist = damp(this.dist, big ? 6.4 : target ? 5.4 : 5, 3, dt || 1);
+    this.height = damp(this.height, big ? 2.7 : 2.35, 3, dt || 1);
+    const sx = Math.sin(this.yaw), sz = Math.cos(this.yaw);
+    // Shoulder offset keeps the player off-centre so the guardian stays readable.
+    const side = big ? 1.1 : 0.45;
+    const px = p.x + sz * side, pz = p.z - sx * side;
+    let d = this.dist;
+    for (const c of colliders) {
+      // Nearest entry of the ray (player -> camera) into the collider.
+      const ox = p.x - c.x, oz = p.z - c.z, b = -(ox * sx + oz * sz), r = c.r + 0.35, q = ox * ox + oz * oz - r * r;
+      const disc = b * b - q;
+      if (q > 0 && disc > 0) { const t = -b - Math.sqrt(disc); if (t > 0 && t < d) d = Math.max(1.6, t); }
+    }
+    if (Math.hypot(p.x, p.z) < LAYOUT.arena.r) {
+      const b = p.x * -sx + p.z * -sz, q = p.x * p.x + p.z * p.z - (LAYOUT.arena.r - 0.4) ** 2;
+      const out = -b + Math.sqrt(Math.max(0, b * b - q));
+      if (out < d) d = Math.max(1.8, out);
+    }
+    // Underground there are walls all round: come closer rather than look through them.
+    if (underground(p.x)) { let q = 0.6; while (q < d && isWalkable(px - sx * q, pz - sz * q, 0.25)) q += 0.25; d = Math.max(1.5, Math.min(d, q)); }
+    const lift = (this.dist - d) * 0.35;
+    this.floor = dt ? damp(this.floor, groundAt(p.x, p.z), 9, dt) : groundAt(p.x, p.z);
+    // A jump is followed part of the way, so the leap is seen instead of the ground dropping.
+    this.rise = damp(this.rise, (p.air ?? 0) * 0.45, 10, dt || 1);
+    const gy = this.floor + this.rise;
+    let y = gy + this.height + lift;
+    // Stay above the hill behind the player, and above any crest between the two.
+    for (let q = 1; q <= 4; q++) { const t = q / 4, h = groundAt(px - sx * d * t, pz - sz * d * t) + 0.55; y = Math.max(y, gy + 1.3 + (h - gy - 1.3) / t); }
+    this.want.set(px - sx * d, Math.min(y, gy + 6), pz - sz * d);
+    if (target) {
+      const m = big ? 0.38 : 0.45, h = big ? 1.75 : 1.15;
+      this.aim.set(px + (target.x - px) * m, h + gy + (groundAt(target.x, target.z) - gy) * m, pz + (target.z - pz) * m);
+    } else this.aim.set(px + sx * 3, gy + 1.35 + (groundAt(px + sx * 3, pz + sz * 3) - gy) * 0.6, pz + sz * 3);
+  }
+}

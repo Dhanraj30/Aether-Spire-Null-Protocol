@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.DS_Store
+.env*
+.vercel/
+# Test pictures and other people's reference pictures: kept on this computer only.
+shots/
+docs/reference/
+# A separate project that lives in the same folder.
+stormstair-project/
+stormstair-project.zip

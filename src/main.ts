@@ -1,0 +1,344 @@
+import { type AbstractMesh, ArcRotateCamera, type Mesh, SceneInstrumentation, Vector3 } from '@babylonjs/core';
+import { Bus } from './core/bus';
+import { GameCamera } from './core/camera';
+import { DUNGEON, FLOORS, LAYOUT, NAMES } from './core/data';
+import { setGround, groundAt } from './core/height';
+import { finishCamera } from './core/finishcam';
+import { TalkCamera } from './core/talkcam';
+import { underground } from './combat/geometry';
+import type { DungeonWorld } from './world/dungeon';
+import { gfx } from './render/gfx';
+import { Pace } from './render/pace';
+import { skyLight } from './render/skylight';
+import { setWeather } from './render/weather';
+import { ChaseCamera } from './core/chasecam';
+import { buildFinds, type Finds } from './world/finds';
+import type { Difficulty, Entity, Find, FloorId, Intent, MoveAxes } from './core/types';
+import { createStage, setShadowQuality } from './render/stage';
+import type { BuildFloor, FloorWorld } from './world/types';
+import type { ActorView } from './actors/types';
+import type { UiCallbacks } from './ui/types';
+import { Sim } from './combat/sim';
+import type { Nav } from './combat/nav';
+import { Growth } from './growth/growth';
+import { Input } from './input/input';
+import { Voice } from './input/voice';
+import { GameAudio } from './audio/audio';
+import { createActor, loadModels } from './actors/model';
+import { wield } from './actors/swords';
+import { Fx } from './fx/fx';
+import { createUi } from './ui/ui';
+import { createTitle } from './ui/title';
+import { buildCitadel } from './world/citadel';
+import { createSky } from './world/sky';
+import { skyImage } from './world/skyimage';
+
+const SAVE = 'aether-spire.save.v1';
+const FLOOR_FILES = import.meta.glob<Record<string, BuildFloor>>('./world/floor{1,22,75}.ts');
+const loadFloor = async (f: FloorId) => (await FLOOR_FILES[`./world/floor${f}.ts`]())[`buildFloor${f}`];
+const STILL: MoveAxes = { x: 0, y: 0, look: 0, sprint: false };
+
+// A private window or full disk must not stop the game.
+const load = () => { try { return localStorage.getItem(SAVE) ?? undefined; } catch { return undefined; } };
+const LEVEL = 'aether-spire.level';
+let level: Difficulty = 'medium';
+try { const l = localStorage.getItem(LEVEL); if (l === 'easy' || l === 'hard') level = l; } catch { /* medium */ }
+function setDifficulty(d: Difficulty) { level = d; sim?.setDifficulty(d); try { localStorage.setItem(LEVEL, d); } catch { /* this visit only */ } }
+const store = (s: string) => { try { localStorage.setItem(SAVE, s); } catch { /* play on without saving */ } };
+
+const canvas = document.getElementById('view') as HTMLCanvasElement;
+const host = document.getElementById('ui')!;
+const stage = createStage(canvas);
+const { engine, scene } = stage;
+const bus = new Bus();
+const gcam = new GameCamera(scene), talk = new TalkCamera(gcam, stage.sun);
+const growth = new Growth(bus, load());
+const audio = new GameAudio(bus);
+const actors = new Map<number, ActorView>();
+// Optional character files; loading starts behind the title screen.
+const models = loadModels(stage).catch((e) => console.warn('[models]', e));
+const pace = new Pace(stage), chase = new ChaseCamera(); let rainIn = 70, raining = false;
+const fx = new Fx(stage, gcam.cam, bus, { actor: (id) => actors.get(id) });
+
+let sim: Sim | null = null;
+let world: FloorWorld | null = null;
+let nav: Nav | null = null;
+let finds: Finds | null = null;
+let dungeon: DungeonWorld | null = null, inside = false;
+let skyPic: { dispose(): void } | null = null;
+let floor: FloorId = 1;
+let playing = false, busy = false, voiceOn = false;
+let intents: Intent[] = [];
+
+const veil = document.createElement('div');
+veil.style.cssText = 'position:fixed;inset:0;background:#120f1c;opacity:1;transition:opacity .5s;pointer-events:none;z-index:50';
+document.body.append(veil);
+const fade = (o: number) => { veil.style.opacity = String(o); return new Promise((r) => setTimeout(r, 520)); };
+
+const push = (i: Intent) => {
+  if (i.type === 'menu') { if (playing) ui.toggleMenu(); return; }
+  if (!playing || busy) return;
+  if (i.type === 'interact') { interact(); return; }
+  if (ui.dialogueOpen) return;
+  intents.push(i);
+};
+const voice = new Voice({
+  onCommand: (command) => push({ type: 'command', command, source: 'voice' }),
+  onStatus: (s, heard) => ui.voiceStatus(s, heard),
+});
+const cb: UiCallbacks = {
+  intent: push,
+  equip: (id) => { growth.equip(id); save(); },
+  improve: (id) => { const done = growth.improve(id); if (done) save(); return done; },
+  learn: (id) => { if (id) growth.learn(id); else growth.unlearn(); save(); },
+  travel: (f) => {
+    if (sim?.state.sealed) return bus.emit('toast', { text: 'The way back is sealed while the guardian stands.', tone: 'danger' });
+    if (growth.state.unlocked.includes(f)) void travel(f);
+  },
+  setVoice: (on) => { voiceOn = on; audio.setSpeech(on); on ? voice.start() : voice.stop(); },
+  setVolume: (v) => audio.setVolume(v),
+  setMusic: (on) => audio.setMusic(on),
+  setQuality: (q) => { fx.setQuality(q); setShadowQuality(stage, q); pace.reset(q, q === 'low' ? 1.5 : q === 'ultra' ? 1 / Math.min(1.5, Math.max(1, devicePixelRatio)) : 1 / Math.min(1.25, Math.max(1, devicePixelRatio))); },
+  setSharp: (on) => pace.keepSharp(on),
+  setMotion: (on) => { for (const k of ['chasecam', 'motionblur'] as const) gfx.set(k, on ? undefined : false); },
+  difficulty: () => level,
+  setDifficulty,
+  begin: () => void begin(),
+};
+const ui = createUi(host, bus, cb);
+// Replies to a dialogue choice arrive after the choice is picked.
+growth.onDialogue = (d) => ui.say(d); growth.onForge = () => ui.openForge();
+const input = new Input(canvas, { onIntent: push, onWalk: (on) => bus.emit('toast', { text: on ? 'Walking' : 'Jogging', tone: 'info' }) });
+input.setEnabled(false);
+
+function save() { store(growth.serialize()); }
+function npcNear(): Entity | null {
+  const s = sim!.state; let best: Entity | null = null, bd = 3;
+  for (const e of s.entities) if (e.kind === 'npc') { const d = Math.hypot(e.x - s.player.x, e.z - s.player.z); if (d < bd) { bd = d; best = e; } }
+  return best;
+}
+const LOOK = { chest: 'Open', shrine: 'Visit', vista: 'Look out from', relic: 'Look at', sigil: 'Take the', light: 'Catch' } as const;
+function hint(): string | null {
+  if (sim!.state.finish) return 'F   Finishing move';
+  const n = npcNear(); if (n) return `E   Talk to ${n.name}`;
+  const f = findNear(); if (f) return `E   ${LOOK[f.kind]} ${f.kind === 'light' ? 'the small light' : f.name}`;
+  const way = wayNear(); if (way) return way === 'in' ? `E   Enter ${FLOORS[floor].cave.name}` : 'E   Climb back out';
+  if (gateNear()) return 'E   Use the gate';
+  const p = sim!.state.player;
+  return !growth.gateOpen(floor) && Math.abs(p.x) < 6 && p.z > -24 && p.z < -19 ? `The gate is sealed. Its sigil lies in ${FLOORS[floor].cave.name}, west of here` : null;
+}
+function gateNear() {
+  const g = world?.portal, p = sim!.state.player;
+  return !!g && Math.hypot(g.x - p.x, g.z - p.z) < 4.5;
+}
+function findNear(): Find | null {
+  const p = sim!.state.player; let best: Find | null = null, bd = 2.4;
+  for (const f of FLOORS[floor].finds) {
+    if (growth.hasFound(f.id) && (f.kind === 'light' || f.kind === 'sigil')) continue;
+    const d = Math.hypot(f.x - p.x, f.z - p.z); if (d < bd) { bd = d; best = f; }
+  }
+  return best;
+}
+/** The way into or out of the dungeon, when the player stands at it. */
+function wayNear(): 'in' | 'out' | null {
+  const p = sim!.state.player, c = FLOORS[floor].cave;
+  if (Math.hypot(c.x - p.x, c.z - p.z) < 3.2) return 'in';
+  return Math.hypot(DUNGEON.exit.x - p.x, DUNGEON.exit.z - p.z) < 2.6 ? 'out' : null;
+}
+/** Paths are rebuilt when the walkable world changes: a gate opens, a dungeon is loaded. */
+function buildNav() {
+  const mine = sim, land = world;
+  if (!mine || !land) return;
+  // Loads in the background; until then characters steer straight.
+  import('./combat/nav').then((n) => n.createNav([...land.colliders, ...(dungeon?.colliders ?? [])])).then(
+    (n) => { if (sim === mine) { nav?.dispose(); nav = n; mine.setNav(n); } else n.dispose(); },
+    (e) => console.warn('Navigation unavailable, using direct steering', e),
+  );
+}
+const sealGate = () => { const s = sim?.state; if (s) world?.setSealed(s.bossActive || !growth.gateOpen(floor)); };
+async function passage(way: 'in' | 'out') {
+  if (busy || !sim || sim.state.bossActive) return;
+  busy = true; input.setEnabled(false); await fade(1);
+  try {
+    if (way === 'in' && !dungeon) {
+      dungeon = await (await import('./world/dungeon')).buildDungeon(stage, floor); if (growth.gateOpen(floor)) dungeon.calm();
+      sim.setColliders([...world!.colliders, ...dungeon.colliders]); buildNav();
+    }
+    const c = FLOORS[floor].cave, to = way === 'in' ? DUNGEON.start : { x: c.x + Math.sin(c.yaw) * 4, z: c.z + Math.cos(c.yaw) * 4, yaw: c.yaw };
+    sim.place(to.x, to.z, to.yaw);
+    if (way === 'in' && !growth.flags.has(`cave-${floor}`)) { growth.flags.add(`cave-${floor}`); growth.refreshQuests(); }
+    goInside(); gcam.snap(sim.state.player); chase.reset(); syncActors(0, 0); save();
+    await scene.whenReadyAsync();
+  } catch (e) { console.error(e); bus.emit('toast', { text: 'The way down is blocked.', tone: 'danger' }); }
+  intents = []; busy = false; input.setEnabled(true); await fade(0);
+}
+/** Falling, warping and walking out all end up here: the dungeon is lit exactly while the player is in it. */
+function goInside() {
+  const now = !!dungeon && underground(sim!.state.player.x);
+  if (now !== inside) { inside = now; dungeon?.setInside(now); skyLight.amount = now ? 0 : 1; }
+}
+function interact() {
+  if (ui.dialogueOpen) return;
+  const n = npcNear();
+  if (!n) {
+    const f = findNear(), way = wayNear();
+    if (f) { ui.say(growth.find(f)); finds?.take(f.id); if (f.kind === 'sigil') { sim!.openGate(); buildNav(); sealGate(); dungeon?.calm(); } save(); }
+    else if (way) void passage(way);
+    else if (gateNear()) ui.toggleMenu(true, 'map');
+    return;
+  }
+  const p = sim!.state.player;
+  n.yaw = Math.atan2(p.x - n.x, p.z - n.z);
+  talk.begin(n, sim!.state, world!.colliders); ui.say(growth.dialogue(n.name));
+}
+
+const unseen = new Set<string>();
+/** Distant characters are posed less often and lose their fine contour, which costs a second draw of every part. */
+interface Ease { owed: number; tick: number; inked: AbstractMesh[]; ink: boolean }
+const ease = new WeakMap<ActorView, Ease>(); let turn = 0;
+function syncActors(dt: number, time: number) {
+  wield(growth.state.equipped, growth.levelOf(growth.state.equipped));
+  const s = sim!.state, cam = gcam.cam.globalPosition, look = gcam.cam.getDirection(Vector3.LeftHandedForwardReadOnly); turn++;
+  for (const e of s.entities) {
+    let a: ActorView | undefined = actors.get(e.id);
+    if (!a) {
+      if (!e.alive) continue;
+      if (unseen.has(e.archetype)) continue;
+      // One character that cannot be built must not stop the game.
+      try { a = createActor(stage, e.archetype, e.id); } catch (err) { unseen.add(e.archetype); console.warn(`No view for ${e.archetype}`, err); continue; }
+      actors.set(e.id, a);
+    }
+    // Far characters are neither posed nor drawn; the margin stops flicker at the border.
+    const far = Math.hypot(e.x - s.player.x, e.z - s.player.z), on = e.kind === 'boss' ? far < 95 : far < (a.root.isEnabled(false) ? 58 : 54);
+    if (on !== a.root.isEnabled(false)) a.root.setEnabled(on);
+    if (!on) continue;
+    let q = ease.get(a); if (!q) ease.set(a, (q = { owed: 0, tick: e.id, inked: a.meshes.filter((m) => (m as Mesh).renderOutline) as AbstractMesh[], ink: true }));
+    const lead = e === s.player || e === s.partner || e.kind === 'boss', ink = lead || far < 17; if (ink !== q.ink) { q.ink = ink; for (const m of q.inked) (m as Mesh).renderOutline = ink; }
+    const behind = (e.x - cam.x) * look.x + (e.z - cam.z) * look.z < -3, every = lead || ui.dialogueOpen || dt === 0 ? 1 : behind && far > 6 ? 4 : far > 36 ? 3 : far > 20 ? 2 : 1; q.owed += dt;
+    if ((turn + q.tick) % every) { a.root.position.x = e.x; a.root.position.z = e.z; continue; }
+    a.sync(talk.pose(e, s), q.owed, time); q.owed = 0;
+  }
+}
+
+async function travel(f: FloorId) {
+  if (busy) return; busy = true;
+  input.setEnabled(false); await fade(1);
+  save();
+  actors.forEach((a) => a.dispose()); actors.clear(); skyPic?.dispose(); skyPic = null;
+  if (inside) dungeon?.setInside(false); inside = false; dungeon?.dispose(); dungeon = null; finds?.dispose(); finds = null; world?.dispose(); world = null; setGround();
+  floor = growth.floor = f; intents = [];
+  world = await (await loadFloor(f))(stage); setGround(world.height?.bind(world)); finds = buildFinds(stage, f, (id) => growth.hasFound(id));
+  const kept = sim?.state;
+  nav?.dispose(); nav = null;
+  sim = new Sim(bus, f, growth.modifiers(), { ...(kept && { potions: kept.potions, warps: kept.warps }), gate: growth.gateOpen(f), lead: growth.state.lead });
+  audio.setSpots(world.sounds ?? []); sim.setColliders(world.colliders); sim.setDifficulty(level);
+  buildNav(); sealGate();
+  if (growth.state.cleared.includes(f)) world.setCleared(true);
+  await models; skyPic = await skyImage(stage, f);
+  gcam.snap(sim.state.player); chase.reset(); scene.activeCamera = gcam.cam; skyLight.amount = 1; setWeather('clear', 0, 0); rainIn = 70; raining = false; audio.setRain(0);
+  syncActors(0, 0);
+  await scene.whenReadyAsync();
+  busy = false; pace.rest(5); input.setEnabled(true); mood(); canvas.focus();
+  bus.emit('zone', { zone: 'town' });
+  await fade(0);
+}
+
+function mood() {
+  if (!sim) return;
+  const s = sim.state;
+  audio.setMood(s.bossActive ? (`boss${floor}` as 'boss1' | 'boss22' | 'boss75') : s.zone === 'town' ? 'town' : 'field', floor);
+}
+
+let title: { hide(): void } | null = null;
+let titleScene: { update(dt: number, t: number): void; dispose(): void } | null = null;
+function showTitle() {
+  const sky = createSky(stage, 'sunset'); const cit = buildCitadel(stage, 'hero');
+  const cam = new ArcRotateCamera('title', -Math.PI / 2, 1.42, 230, new Vector3(0, 48, 0), scene);
+  cam.maxZ = 3000; scene.activeCamera = cam;
+  titleScene = {
+    update(dt, t) { cam.alpha += dt * 0.025; sky.update(dt, t, cam.position); cit.update(dt, t); },
+    dispose() { sky.dispose(); cit.dispose(); cam.dispose(); },
+  };
+  title = createTitle(host, { difficulty: level, onDifficulty: setDifficulty, onBegin: () => void begin(), hasSave: load() !== undefined, onReset: () => { try { localStorage.removeItem(SAVE); } catch { /* nothing saved */ } location.reload(); } });
+}
+/** Places the address can start at: floor, x, z, yaw. */
+const SPOTS: Record<string, [FloorId, number, number, number]> = { bamboo: [22, -32, -104.5, 2.4], gorge: [22, -30, -145.2, -1.8], village: [1, -98, -52, -1.5], forest: [1, -66, -103, 2.8], farm: [1, -133, -44, -1.62], hills: [1, -205, -100, 0.9] };
+async function begin() {
+  if (playing || busy) return;
+  await audio.unlock();
+  title?.hide(); await fade(1);
+  titleScene?.dispose(); titleScene = null;
+  // For trying things out: ?go=bamboo starts at that place, ?floor=22 on that floor.
+  const ask = new URLSearchParams(location.search), spot = SPOTS[ask.get('go') ?? ''], start = spot?.[0] ?? Number(ask.get('floor'));
+  await travel(start === 22 || start === 75 ? start : 1);
+  if (spot && sim) {
+    await fade(1); sim.place(spot[1], spot[2], spot[3]); gcam.snap(sim.state.player); chase.reset();
+    // Whatever streams in there should be standing before the picture opens.
+    const from = performance.now(); do await new Promise((d) => setTimeout(d, 400)); while (ask.get('go') === 'forest' && world?.settled && !world.settled() && performance.now() - from < 20000);
+    if (floor === 1) await new Promise((d) => setTimeout(d, 2000)); await fade(0);
+  }
+  playing = true;
+}
+
+bus.on('zone', () => mood());
+bus.on('bossStart', () => { world?.setSealed(true); mood(); });
+bus.on('floorCleared', () => { sealGate(); world?.setCleared(true); audio.setMood('victory', floor); save(); setTimeout(mood, 9000); });
+bus.on('warp', (e) => { if (e.ok && sim) { goInside(); gcam.snap(sim.state.player); chase.reset(); } });
+bus.on('respawn', () => { sealGate(); goInside(); if (sim) gcam.snap(sim.state.player); chase.reset(); mood(); });
+// The two change places: their bodies are built again under the other's place in the fight.
+bus.on('lead', () => { const s = sim?.state; if (!s) return; for (const e of [s.player, s.partner]) { actors.get(e.id)?.dispose(); actors.delete(e.id); } growth.state.lead = s.player.archetype === 'vanguard' ? 'vanguard' : 'hero'; save(); });
+bus.on('quest', save); bus.on('levelUp', save); bus.on('unlockTwinFang', save);
+window.addEventListener('beforeunload', () => { if (playing) save(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && playing) save(); });
+
+/** Showers come and go on the open floors; the seventy-fifth is roofed. */
+function weatherTurn(dt: number) {
+  if (floor === 75 || (rainIn -= dt) > 0) return; const wet = Math.random() < (raining ? 0 : floor === 1 ? 0.35 : 0.55); raining = wet;
+  const how = wet ? 0.45 + Math.random() * 0.45 : 0; setWeather(wet ? 'rain' : 'clear', how, 9); audio.setRain(how); rainIn = wet ? 50 + Math.random() * 50 : 80 + Math.random() * 90;
+}
+let time = 0, modT = 0, beat = false, stride = 0;
+engine.runRenderLoop(() => {
+  const real = Math.min(engine.getDeltaTime() / 1000, 0.05); time += real;
+  if (titleScene) titleScene.update(real, time);
+  if (sim && world && !busy) {
+    if (!document.hidden) pace.update(engine.getDeltaTime()); weatherTurn(real);
+    if ((modT -= real) <= 0) { modT = 0.25; const m = growth.modifiers(); sim.setModifiers(m); input.setCrossEnabled(m.twinFang); }
+    const held = ui.dialogueOpen;
+    const axes = input.axes(!sim.state.player.armed);
+    // Hit-stop freezes the simulation for a few frames while effects and camera keep moving.
+    const stopped = fx.hitStop > 0;
+    if (!stopped) { sim.step(real, held ? STILL : axes, held ? [] : intents, gcam.yaw); intents = []; }
+    const s = sim.state, dt = stopped ? 0 : real * s.timeScale;
+    talk.step(s, held, ui.dialogueTyping, real); syncActors(dt, time);
+    if (s.player.action.name === 'move' && (stride += s.player.speed * dt) > 1.7) {
+      stride = 0; bus.emit('step', { surface: s.zone === 'field' ? world.surface : 'stone' });
+    }
+    gcam.update(s, axes.look, real, world.colliders, fx.shakeOffset, fx.fovKick);
+    chase.update(s, gcam, real, world.colliders); finishCamera(s, gcam, fx.shakeOffset); talk.apply(fx.shakeOffset);
+    fx.update(s, dt, real);
+    world.update(dt, time); if (inside) dungeon!.update(dt, time);
+    finds?.update(s.player.x, s.player.z, time);
+    ui.update(s, growth.state, real);
+    ui.prompt(held || ui.menuOpen || s.finisher || (s.bossActive && !s.finish) ? null : hint());
+    const low = s.player.alive && s.player.hp / s.player.maxHp < 0.28;
+    if (low !== beat) audio.heartbeat((beat = low));
+    const boss = s.entities.find((e) => e.kind === 'boss');
+    audio.setTension(s.bossActive && boss ? 1 - boss.hp / boss.maxHp : 0);
+    audio.update(s, real, gcam.yaw);
+    // The sun's shadow volume travels with the player.
+    stage.sun.position.set(s.player.x + 40, 50 + groundAt(s.player.x, s.player.z), s.player.z + 40);
+  }
+  if (scene.activeCamera) scene.render();
+});
+
+showTitle();
+scene.whenReadyAsync().then(() => { (window as any).__ready = true; void fade(0); });
+
+if (import.meta.env.DEV) {
+  const si = new SceneInstrumentation(scene);
+  Object.assign(window, {
+    __draws: () => si.drawCallsCounter.current,
+    // Automation hooks for screenshots and tests; stripped from production builds.
+    game: { gfx, pace, audio, setWeather, bus, growth, stage, gcam, fx, ui, push, travel, begin, setQuality: cb.setQuality, LAYOUT, FLOORS, NAMES, get sim() { return sim; }, get world() { return world; }, get dungeon() { return dungeon; }, passage, interact, get voiceOn() { return voiceOn; } },
+  });
+}

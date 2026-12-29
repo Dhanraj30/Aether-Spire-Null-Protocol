@@ -1,0 +1,23 @@
+Pictures in this folder, and public/models/forest.glb, are made from CC0 (public domain) assets. No credit is required; it is given gladly.
+Built by model-lab/forest (build.sh). Trunks, limbs, roots, plants and the fallen tree are modelled by script; the assets below give their surfaces.
+
+bark1    bark of trees 1 and 3        Bark001     ambientCG   https://ambientcg.com/view?id=Bark001
+bark2    bark of tree 2, log, roots   bark_brown_02  Poly Haven  https://polyhaven.com/a/bark_brown_02
+dirt     the trodden way              mud_forest  Poly Haven  https://polyhaven.com/a/mud_forest
+
+leaf_c, leaf_n   sprays put together from single scanned leaves:
+         crowns           LeafSet024   ambientCG  https://ambientcg.com/view?id=LeafSet024
+         undergrowth      LeafSet014   ambientCG  https://ambientcg.com/view?id=LeafSet014
+         broad leaves     LeafSet018   ambientCG  https://ambientcg.com/view?id=LeafSet018
+         ground cover     LeafSet009   ambientCG  https://ambientcg.com/view?id=LeafSet009
+         ivy              LeafSet017   ambientCG  https://ambientcg.com/view?id=LeafSet017
+         dead leaves      LeafSet011, LeafSet012   ambientCG  https://ambientcg.com/view?id=LeafSet011  https://ambientcg.com/view?id=LeafSet012
+         grass            Foliage001   ambientCG  https://ambientcg.com/view?id=Foliage001
+         fern fronds      fern_02      Poly Haven https://polyhaven.com/a/fern_02 (taken from ../nature/leaves.webp)
+
+solid_n, solid_c and the four boulders in forest.glb   photo-scanned models, thinned out and baked:
+         mossy boulders   rock_moss_set_01        Poly Haven  https://polyhaven.com/a/rock_moss_set_01
+         split boulder    namaqualand_boulder_03  Poly Haven  https://polyhaven.com/a/namaqualand_boulder_03 (recoloured from red to tan)
+
+Also used at run time from ../nature: moss, litter, slab (see LICENSES.txt there).
+Licences: https://docs.ambientcg.com/license/  and  https://polyhaven.com/license (both CC0 1.0).
