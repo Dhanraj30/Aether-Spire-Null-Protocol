@@ -14,15 +14,26 @@ Before/after pictures: `shots/gfx-NN-name-before.png` and `-after.png`, same vie
 | 7 | Light through leaves, grass, skin, cloth | `sss` | trees against the sun | on / on / on | below noise | Clear on leaves, subtle on faces. |
 | 8 | Volumetric clouds | `clouds` | floors 1 and 22 | off (flat clouds) / on / finer | below noise | Marched into a sky panorama, one strip per frame. The old far cloud sprites remain. |
 | 9 | HDR | `hdr` | glows | off / on / on | below noise | Little to see alone; bloom and ACES need it. |
-| 10 | ACES tone curve | `aces` | bright sky, blades | off / on / on | below noise | Plain ACES turned gold to cream, so the painted hue is kept and only the highlights roll off. |
+| 10 | Film tone curve | `aces` | bright sky, blades | off / on / on | below noise | No longer ACES, the key kept its name. One curve on the strongest channel: the hue holds, and brighter never comes out darker (ACES drew white rings round bright clouds). |
 | 11 | Rain and snow | `weather` | everywhere outdoors | on / on / on | about 1.5 to 4.5 ms while it falls | Streaks, splashes, wet ground, puddles, rings on the lake, settled snow, grey sky. |
 | 12 | Particles simulated on the graphics chip | `particles` | floor 1 field, floor 75 | off / 1280 / 2560 | below noise | Dust, leaves, embers; the hero stirs them. Sparse on purpose, hard to see in a still. |
 | 13 | Sky light by direction | `skylight` | shaded sides | on / on / on | below noise | Subtle. |
 | 14 | Sunbeams through the shadow maps | `shafts` | floor 22 woods | off / 16 steps / 26 steps | below noise | Weaker on floor 1, where full strength bleached the sky and tower. |
 | 15 | Per-object motion blur | `motionblur` | sword swings, running | off / **off** / on | 0 (Ultra: about 1.5 to 2.5 ms, mostly CPU) | Clean, but too faint to be worth its cost on High. |
 | 16 | Chase camera | `chasecam` | sprinting | on / on / on | not measured | Falls back, widens, leans into turns, leans towards fights. |
+| 17 | Photographed sky | `hdri` | floors 1 and 22 | on / on / on | below noise | Two CC0 panoramas from Poly Haven, about 0.45 MB, sources in `public/sky/SOURCES.txt`, made with `tools/sky.py`. The painted sky stays on floor 75 and takes over in rain and snow. |
+| 18 | Surfaces mirror the sky | `env` | armour, buckles, wet stone | on / on / on | below noise | Blurred by roughness. Armour mirrors most, leather a little, also in shade (`polish` in `toon.ts`). |
+| 19 | Distance in the colour of the sky | `aerial` | far hills, citadel | on / on / on | about 0.5 to 1 ms at the lake | Blue first, warm towards the sun. Switches itself off in the thick air of the forest, bamboo and gorge. |
+| 20 | Depth in paving and walls | `depth` | close paving, floor 1 and dungeons | off / 10 steps / 18 steps | below noise | Only within 18 m. Joints are read from the dark parts of the painted picture. |
+| 21 | Long highlights on hair and metal | `aniso` | both leads | on / on / on | below noise | |
+| 22 | Wider bloom | none of its own | sun, portals, lamps | off / on / on | below noise | Halved in steps down to a 64th of the picture and added back up. |
+| 23 | Modelled meadow | none (src/world/meadow.ts, tread.ts) | floor 1: the downs, the lawns by the road | thinner, 36 m / 60 m / 74 m | 1.6 to 2.8 ms at 1.5x | Every blade and petal is modelled, four levels of detail. Bends round people, leans with the gusts. Stays short in camps so warnings can be seen. |
 
 ## Speed
+
+- Light, sky and materials (17 to 22) together, High at 2016x1134 (1.5x), M5 MacBook, uncapped, against the same build without them: close paving 8.4 to 9.2 ms, town 10.6 to 12.1, lake 15.0 to 16.4, bamboo 15.5 to 15.8, forest 16.5 to 17.7. All but the forest stay under the 16.7 ms that 60 fps needs, the lake only just.
+- These runs were made on a warm machine. When cool, the lake took 10.7 to 12.0 ms and the forest 12.4 to 14.7. The laptop slows itself down under long tests, so only runs right after each other, with pauses, can be compared.
+- **On a warm machine the forest does not hold 60 fps on High at 1.5x**; without 17 to 22 it is right at the limit.
 
 - Real play, sprinting, 1344x756, M5 MacBook: High held 60 fps on floors 1, 22 and 75 in clear weather, and Ultra on floor 1. In one busy spell floor 1 fell to 57 fps in rain and 59 in snow.
 - All features together add roughly 2 to 5 ms per frame.

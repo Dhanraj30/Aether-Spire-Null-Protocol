@@ -1,6 +1,7 @@
 import { BaseTexture, Color3, Constants, DirectionalLight, DynamicTexture, Material, MaterialDefines, MaterialPluginBase, Mesh, RawTexture, Scene, StandardMaterial, Texture, UniformBuffer, Vector3 } from '@babylonjs/core';
 import { gfx } from './gfx';
 import { skyLight } from './skylight';
+import { ENV_FN, skyEnv } from './skyenv';
 import { worldMaps } from './worldmaps';
 
 /**
@@ -20,13 +21,32 @@ export const toonLook = {
 /** Where the cascades hand over to the valley shadow, metres from the camera. Set by setShadowQuality. */
 export const shadowReach = { start: 56, end: 70 };
 const sunDir = new Vector3(0.55, 0.62, 0.56), sunCol = new Color3(1, 0.9, 0.7);
+/** blue: how fast clean air turns things blue, per metre; reflect: strength of mirrored sky. */
+export const toonAir = { blue: 0.0008, reflect: 1 };
 /** Rain and snow as the surfaces see them, 0..1. Written by render/weather.ts. */
 export const toonWeather = { wet: 0, snow: 0, rain: 0, fall: 0, time: 0 };
 
+/** Diorama view: what stands high between the lens and the player opens around them. xyz the player, w the radius in metres. */
+export const toonHole = { on: false, x: 0, y: 0, z: 0, r: 0 };
+/** Compiled in only while it is used, because leaving pixels out costs speed. The old look stays until the new one is ready. */
+export function setHole(scene: Scene, on: boolean): void {
+  if (on === toonHole.on) return; toonHole.on = on; todo = scene.materials.filter((m) => m.pluginManager?.getPlugin('Toon'));
+}
+let todo: Material[] = [];
+/** Every frame: a few materials at a time, so changing the view never stalls the game. */
+export function stepHole(): void { for (let i = 0; i < 6 && todo.length; i++) todo.pop()!.markAsDirty(Material.AllDirtyFlag); }
+
 /** How a surface takes the shared effects; guessed from the material's name, or given in ToonOpts. */
-interface Kind { grain: number; relief: number; sss: number; tint: [number, number, number]; open: number }
+interface Kind { grain: number; relief: number; sss: number; tint: [number, number, number]; open: number; /** Metres its joints lie below its faces. */ deep: number; /** 1 strands of hair, 2 brushed metal. */ strands: number; /** How clearly it mirrors the sky, also in shade: 1 armour, about 0.4 leather. */ polish: number }
 function kindOf(name: string): Kind {
-  const k = (grain: number, relief: number, sss = 0, tint: [number, number, number] = [1, 1, 1], open = 1): Kind => ({ grain, relief, sss, tint, open });
+  const q = kind0(name);
+  if (/hair/i.test(name)) q.strands = 1; else if (/^(person|model)-metal|steel|brass/i.test(name)) q.strands = 2;
+  if (q.strands === 2) q.polish = 1; else if (/^(person|model)-leather/i.test(name)) q.polish = 0.4;
+  if (/cobble|flag|f1-path|dgfloor|pave|slab75|^floor/i.test(name)) q.deep = 0.022; else if (/f1-stone|f1-arena|ashlar|dgwall/i.test(name)) q.deep = 0.022;
+  return q;
+}
+function kind0(name: string): Kind {
+  const k = (grain: number, relief: number, sss = 0, tint: [number, number, number] = [1, 1, 1], open = 1): Kind => ({ grain, relief, sss, tint, open, deep: 0, strands: 0, polish: 0 });
   if (/face|skin/i.test(name)) return k(0, 0, 0.7, [1, 0.50, 0.36], 0.25);
   if (/person-hair/i.test(name)) return k(0, 0, 0.35, [1, 0.72, 0.5], 0.5);
   if (/person-cloth/i.test(name)) return k(0, 0.3, 0.2, [1, 0.8, 0.66], 0.6);
@@ -59,20 +79,29 @@ function shared(scene: Scene) {
   }
   const nz = new RawTexture(d, S, S, Constants.TEXTUREFORMAT_RGBA, scene, true, false, Texture.TRILINEAR_SAMPLINGMODE); nz.wrapU = nz.wrapV = Texture.WRAP_ADDRESSMODE; nz.anisotropicFilteringLevel = 4; nz.name = 'toonNoise';
   const none = new RawTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, Constants.TEXTUREFORMAT_RGBA, scene, false, false, Texture.NEAREST_SAMPLINGMODE); none.name = 'toonNone';
-  t = { nz, none }; noises.set(scene, t); scene.onDisposeObservable.addOnce(() => { nz.dispose(); none.dispose(); }); return t;
+  // These two are compiled in, so changing them needs new shaders.
+  const built = () => gfx.get('depth') + ',' + gfx.get('aniso'); let had = built(); const off = gfx.watch(() => { const now = built(); if (now !== had) { had = now; scene.markAllMaterialsAsDirty(Constants.MATERIAL_AllDirtyFlag); } });
+  t = { nz, none }; noises.set(scene, t); scene.onDisposeObservable.addOnce(() => { off(); nz.dispose(); none.dispose(); }); return t;
 }
 
 export const noiseTexture = (scene: Scene): RawTexture => shared(scene).nz;
 
 const GREY_SKY = Color3.FromHexString('#8f9db0'), GREY_LOW = Color3.FromHexString('#a9b1bb'), tmpA = new Color3(), tmpB = new Color3();
 const V3S = ['toonShadow', 'toonGround', 'toonSky', 'toonHorizon', 'toonSunDir', 'toonSunCol'];
-const V4S = ['toonRim', 'toonMist', 'toonSurf', 'toonMat', 'toonFx', 'toonTint', 'toonWx', 'toonFarA', 'toonFarB', 'toonFarC', 'toonFarP', 'toonTopA', 'toonTopB', 'toonTopP', 'toonAmb0', 'toonAmb1', 'toonAmb2', 'toonAmb3', 'toonAmb4', 'toonAmb5'];
+const V4S = ['toonRim', 'toonMist', 'toonSurf', 'toonMat', 'toonFx', 'toonTint', 'toonWx', 'toonFarA', 'toonFarB', 'toonFarC', 'toonFarP', 'toonTopA', 'toonTopB', 'toonTopP', 'toonAmb0', 'toonAmb1', 'toonAmb2', 'toonAmb3', 'toonAmb4', 'toonAmb5', 'envP', 'toonEnvC', 'toonAir', 'toonHole'];
+const tone = (a: number, b: number) => Math.min(1.6, Math.max(0.25, a / Math.max(0.05, b)));
+/** Surfaces with these plugins light themselves afterwards, or are too rough and fine to show it: the mirrored sky is not worked out for them. */
+const OWN_LIGHT = ['ForestShade', 'NatShade', 'LandShade', 'Meadow'];
 class ToonPlugin extends MaterialPluginBase {
+  /** People: they get the soft light from over the viewer's shoulder. */
+  private figure: boolean; private solid: boolean;
   rim = 0.35; rough = 0.75; metal = 0; kind: Kind; private tex: { nz: RawTexture; none: RawTexture };
-  constructor(m: Material) { super(m, 'Toon', 200, { TOON: false }); this.kind = kindOf(m.name); this.tex = shared(m.getScene()); this._enable(true); }
-  override prepareDefines(d: MaterialDefines) { (d as any).TOON = true; }
+  constructor(m: Material) { super(m, 'Toon', 200, { TOON: false, TOONHOLE: false }); this.solid = /^(person|model)-|(soft|body|W)$/.test(m.name); this.kind = kindOf(m.name); this.figure = /^(person|model)-/.test(m.name); this.tex = shared(m.getScene()); this._enable(true); }
+  override prepareDefines(d: MaterialDefines) { (d as any).TOON = true; (d as any).TOONHOLE = toonHole.on && !this.solid; }
   override getClassName() { return 'ToonPlugin'; }
-  override getSamplers(s: string[]) { s.push('toonNz', 'toonFar', 'toonTop'); }
+  override prepareDefinesBeforeAttributes(d: MaterialDefines) { const q = d as any; q.TOONDEEP = this.kind.deep > 0 && q.BUMP && q.DIFFUSE ? gfx.get('depth') : 0; q.TOONSTR = gfx.on('aniso') ? this.kind.strands : 0; q.TOONOWN = OWN_LIGHT.some((n) => this._material.pluginManager?.getPlugin(n)) ? 1 : 0; }
+  override collectDefines(d: { [name: string]: { type: string; default: any } }) { super.collectDefines(d); d.TOONDEEP = d.TOONSTR = d.TOONOWN = { type: 'number', default: 0 }; }
+  override getSamplers(s: string[]) { s.push('toonNz', 'toonFar', 'toonTop', 'envMap'); }
   override getUniforms() {
     return {
       ubo: [...V3S.map((name) => ({ name, size: 3, type: 'vec3' })), ...V4S.map((name) => ({ name, size: 4, type: 'vec4' }))],
@@ -96,13 +125,19 @@ ${V4S.map((n) => `uniform vec4 ${n};`).join('\n')}
     u.updateFloat4('toonMat', k.grain, k.relief, k.sss, k.open);
     const sky = gfx.get('skylight') * skyLight.amount, open = skyLight.amount;
     u.updateFloat4('toonFx', gfx.get('grain'), gfx.get('relief'), gfx.get('sss'), sky);
-    u.updateFloat4('toonTint', k.tint[0], k.tint[1], k.tint[2], 0);
+    u.updateFloat4('toonTint', k.tint[0], k.tint[1], k.tint[2], this.figure ? gfx.get('figure') : 0);
     u.updateFloat4('toonWx', W.wet * open, W.snow * open, W.time, W.rain * open);
     const f = worldMaps.far, t = worldMaps.top, farOn = !!f.tex && f.tex.isReady() && gfx.on('valley'), topOn = !!t.tex && t.tex.isReady(), R = (n: string, r: Float32Array) => u.updateFloat4(n, r[0], r[1], r[2], r[3]);
     R('toonFarA', f.a); R('toonFarB', f.b); R('toonFarC', f.c); u.updateFloat4('toonFarP', shadowReach.start, shadowReach.end, f.size, farOn ? open : 0);
     R('toonTopA', t.a); R('toonTopB', t.b); u.updateFloat4('toonTopP', worldMaps.topY, worldMaps.topRange, topOn ? 1 : 0, 0);
     for (let i = 0; i < 6; i++) { const c = skyLight.cube[i]; u.updateFloat4('toonAmb' + i, c.r, c.g, c.b, 0); }
-    u.setTexture('toonNz', this.tex.nz); u.setTexture('toonFar', farOn ? f.tex : this.tex.none); u.setTexture('toonTop', topOn ? t.tex : this.tex.none);
+    u.updateFloat4('toonHole', toonHole.x, toonHole.y, toonHole.z, toonHole.r);
+    // Under a roof there is no sky to mirror or to fade into.
+    const E = skyEnv, outside = E.tex ? open : 0, g = scene.fogColor;
+    u.updateFloat4('envP', E.turn, E.lod, gfx.on('env') ? outside : 0, grey);
+    u.updateFloat4('toonEnvC', tone(g.r, E.fog.r), tone(g.g, E.fog.g), tone(g.b, E.fog.b), gfx.on('aerial') ? outside * Math.min(1, Math.max(0, (0.0125 - scene.fogDensity) / 0.006)) : 0); // thick local air (woods, gorge) keeps its own colour
+    u.updateFloat4('toonAir', toonAir.blue, toonAir.reflect, this.kind.deep, this.kind.polish);
+    u.setTexture('envMap', E.tex ?? this.tex.none); u.setTexture('toonNz', this.tex.nz); u.setTexture('toonFar', farOn ? f.tex : this.tex.none); u.setTexture('toonTop', topOn ? t.tex : this.tex.none);
   }
   override getCustomCode(type: string): Record<string, string> | null {
     if (type !== 'fragment') return null;
@@ -112,6 +147,14 @@ ${V4S.map((n) => `uniform vec4 ${n};`).join('\n')}
 uniform sampler2D toonNz;
 uniform highp sampler2D toonFar;
 uniform highp sampler2D toonTop;
+uniform sampler2D envMap;
+${ENV_FN}
+// The mirrored sky, over ground that is as bright as the floor's bounce light.
+vec3 toonMirror(vec3 r,float rough){ float b=max(1.5+7.*pow(rough,.7),6.6*step(.01,toonAir.w)); vec3 s=envSky(vec3(r.x,max(r.y,.02),r.z),b)*mix(vec3(1.),toonEnvC.rgb,.5); s=mix(s,vec3(dot(s,vec3(.3,.59,.11)))*.8,envP.w*.8); return mix(toonGround*.85,min(s,vec3(3.)),smoothstep(-.05-rough*.35,.05+rough*.35,r.y)); }
+// Colour of the air in a direction: the sky just above the horizon there, in the mood of the floor's fog.
+vec3 toonHaze(float turn,float y,float lift){ y=max(y,0.); float h=y*.5+lift; vec3 s=envAt(turn,h/sqrt(1.-y*y+h*h),7.)*toonEnvC.rgb; return mix(min(s,vec3(1.15))*.93,toonMist.rgb,envP.w*.8); }
+// Set once per pixel, and only where there is enough air in between to see it.
+float toonTurn=0.,toonFar1=0.; vec3 toonNear=vec3(0.);
 // Ambient colour by direction: three of six sky colours, weighted by the squared normal.
 vec3 toonCube(vec3 n){ vec3 q=n*n; return q.x*(n.x>0.?toonAmb0.rgb:toonAmb1.rgb)+q.y*(n.y>0.?toonAmb2.rgb:toonAmb3.rgb)+q.z*(n.z>0.?toonAmb4.rgb:toonAmb5.rgb); }
 // Sun shadow for land beyond the cascades, from the kept picture of the whole valley.
@@ -121,13 +164,51 @@ float toonValley(vec3 p,vec3 n,float dist){
   vec2 q=s.xy*toonFarP.z-.5; ivec2 i=ivec2(floor(q)); vec2 f=fract(q); float z=s.z-.0007;
   vec4 d=vec4(texelFetch(toonFar,i,0).r,texelFetch(toonFar,i+ivec2(1,0),0).r,texelFetch(toonFar,i+ivec2(0,1),0).r,texelFetch(toonFar,i+ivec2(1,1),0).r); vec4 c=step(vec4(z),d);
   return mix(1.,mix(.1,1.,mix(mix(c.x,c.y,f.x),mix(c.z,c.w,f.x),f.y)),k*rim); }
+#if TOONDEEP>0
+#define TOONPOM (TOONDEEP>1?18:10)
+// Pictures are read with the slope of the flat surface, or the step at a stone's edge would pick a blurred mip there.
+vec2 toonDx,toonDy;
+#undef TEXRD
+#define TEXRD(s,uv) textureGrad(s,uv,toonDx,toonDy)
+// 0 on the face of a stone, 1 at the bottom of a joint. The painted joints are the dark parts.
+float toonJoint(vec2 u){ return smoothstep(.60,.44,dot(textureLod(diffuseSampler,u,1.5).rgb,vec3(.3,.59,.11))); }
+#endif
 // 1 where the sky is overhead, 0 under a roof.
 float toonOpen(vec3 p){
   if(toonTopP.z<.5) return 1.; vec4 P=vec4(p,1.); vec2 s=vec2(dot(toonTopA,P),dot(toonTopB,P)); vec2 e=abs(s-.5); if(max(e.x,e.y)>.49) return 1.;
   float o=0.; for(int k=0;k<4;k++){ vec2 j=vec2(k<2?-.5:.5,(k==0||k==2)?-.5:.5)*.004; float top=toonTopP.x-texture2D(toonTop,s+j).r*toonTopP.y; o+=1.-smoothstep(.25,.8,top-p.y); } return o*.25; }
 #endif`,
-      CUSTOM_FRAGMENT_BEFORE_LIGHTS: `
+      // Clean air scatters blue out of what lies behind it and sends the sky's own colour instead.
+      '!color\\.rgb=mix\\(vFogColor,color\\.rgb,fog\\);': `
 #ifdef TOON
+if(toonFar1>0.){ vec3 T=pow(vec3(max(fog,1e-4)),vec3(.82,1.,1.12)), air=color.rgb;
+  if(toonDist>25.){ vec3 B=exp(-(toonDist-25.)*toonAir.x*vec3(.30,.55,1.)*(1.-envP.w)); air=mix(toonHaze(toonTurn,-viewDirectionW.y,.42)*vec3(.80,.90,1.04),air,B); }
+  color.rgb=mix(mix(vFogColor,color.rgb,fog),mix(toonNear,air,T),toonFar1); }
+else color.rgb=mix(vFogColor,color.rgb,fog);
+#else
+color.rgb=mix(vFogColor,color.rgb,fog);
+#endif`,
+      // Joints lie deeper than the faces of the stones: walk the line of sight down to where it meets them.
+      '!vec2 uvOffset=vec2\\(0\\.0,0\\.0\\);': `vec2 uvOffset=vec2(0.0,0.0); 
+#if defined(TOON) && TOONDEEP>0
+float toonPit=1.; toonDx=dFdx(vDiffuseUV); toonDy=dFdy(vDiffuseUV);
+{ float dd=length(vEyePosition.xyz-vPositionW), fade=1.-smoothstep(9.,18.,dd); if(fade>0.){
+  mat3 F=cotangent_frame(normalW,vPositionW,vBumpUV,vec2(1.,1.)); vec3 v=vec3(dot(F[0],viewDirectionW),dot(F[1],viewDirectionW),max(dot(normalW,viewDirectionW),.22)); float perM=length(vec2(length(dFdx(vBumpUV)),length(dFdy(vBumpUV))))/max(length(vec2(length(dFdx(vPositionW)),length(dFdy(vPositionW)))),1e-5);
+  vec2 dir=normalize(v.xy+1e-5)*sqrt(max(1.-v.z*v.z,0.))/v.z*toonAir.z*perM*fade; float n=float(TOONPOM), h=0.; vec2 o=vec2(0.);
+  for(int i=0;i<TOONPOM;i++){ if(h>=toonJoint(vDiffuseUV+o)) break; h+=1./n; o=-dir*h; }
+  if(h>0.){ float a=h-1./n,b=h; for(int i=0;i<5;i++){ h=.5*(a+b); if(h>=toonJoint(vDiffuseUV-dir*h)) b=h; else a=h; } o=-dir*b; } uvOffset=o; float hd=toonJoint(vDiffuseUV+o); toonPit=1.-.32*hd*fade;
+  vec3 L=toonSunDir; vec2 ld=normalize(vec2(dot(F[0],L),dot(F[1],L))+1e-5)*toonAir.z*perM*1.3; float sh=0.; for(int i=1;i<4;i++) sh=max(sh,hd-toonJoint(vDiffuseUV+o+ld*float(i)*.33)-float(i)*.16); toonPit*=1.-clamp(sh,0.,.35)*fade; } }
+#endif`,
+      CUSTOM_FRAGMENT_BEFORE_LIGHTS: `
+#ifdef TOONHOLE
+{ vec3 a=normalize(vEyePosition.xyz-toonHole.xyz), q=vPositionW-toonHole.xyz; float t=dot(q,a), r=length(q-a*t);
+  float open=smoothstep(toonHole.w,toonHole.w*.72,r)*smoothstep(.7,1.5,q.y)*smoothstep(.8,1.6,t);
+  if(open>fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))*.98+.01) discard; }
+#endif
+#ifdef TOON
+#if TOONDEEP>0
+baseColor.rgb*=toonPit;
+#endif
 float toonLit=1.; float toonFirst=1.; float toonRough=toonSurf.x; float toonGlaze=0.; float toonDist=length(vEyePosition.xyz-vPositionW);
 #ifdef NORMAL
 vec3 toonGeo=normalize(vNormalW); if(dot(toonGeo,normalW)<0.) toonGeo=-toonGeo;
@@ -184,6 +265,14 @@ diffuseBase+=info.diffuse*shadow;`,
   float up = normalW.y * 0.5 + 0.5;
   vec3 amb = mix(toonGround, toonShadow, smoothstep(0.1, 0.8, up));
   amb *= mix(vec3(1.0), toonCube(normalW), toonFx.w);
+  // People in shade: more light from above the viewer's shoulder, less on the far side, so folds, face and armour keep their shape.
+  // Whiter than the violet shade, or blue cloth turns purple. It follows the shade's own level, so nights and dungeons stay dark, and full sun is left alone.
+  float keyW = 0.0;
+  if (toonTint.a > 0.0) {
+    vec3 keyD = normalize(viewDirectionW + vec3(0.0, 0.8, 0.0) + cross(vec3(0.0, 1.0, 0.0), viewDirectionW) * 0.7);
+    keyW = clamp((dot(normalW, keyD) + 0.3) / 1.3, 0.0, 1.0); keyW *= keyW; float shadeL = dot(amb, vec3(0.3, 0.59, 0.11));
+    amb = mix(amb, vec3(shadeL) * vec3(1.05, 1.0, 0.96), 0.45 * toonTint.a); amb *= 1.0 + toonTint.a * (keyW * 0.90 - 0.10);
+  }
   vec3 lit = mix(amb, tHue * 1.06, tb);
   // Warm bleed along the light/shadow boundary, as in skin and cloth.
   float edge = tb * (1.0 - tb) * 4.0;
@@ -205,18 +294,50 @@ diffuseBase+=info.diffuse*shadow;`,
   float fr = pow(1.0 - ndv, 5.0);
   vec3 F = F0 + (1.0 - F0) * fr * (1.0 - toonRough * 0.8);
   vec3 spec = toonSunCol * F * D * ndl * 0.55 * smoothstep(0.15, 0.6, tb);
+  vec3 toonBent = normalW;
+#if TOONSTR>0
+  { // Fibres: light spreads across them into a long band. They run down the body, so the band goes round it.
+    vec3 T = normalize(cross(cross(normalW, vec3(0.02, 1.0, 0.03)), normalW) + 1e-4);
+#if TOONSTR==1
+    float jit = dot(baseColor.rgb, vec3(0.6)) - 0.35; vec3 T1 = normalize(T + normalW * (0.10 + jit * 1.3)), T2 = normalize(T + normalW * (-0.16 + jit * 1.1));
+    float th1 = dot(T1, H), th2 = dot(T2, H), s1 = pow(max(1.0 - th1 * th1, 0.0), 90.0), s2 = pow(max(1.0 - th2 * th2, 0.0), 22.0);
+    float on = smoothstep(-0.25, 0.45, facing) * mix(0.25, 1.0, toonLit); spec *= 0.35; spec += (toonSunCol * vec3(0.17) * s1 + alb * toonSunCol * 0.9 * s2) * on;
+    vec3 half0 = normalize(viewDirectionW + vec3(0.0, 0.9, 0.0)); float th3 = dot(T1, half0); spec += toonSky * (0.05 + alb * 0.35) * pow(max(1.0 - th3 * th3, 0.0), 60.0) * 0.45;
+#else
+    vec3 bi = cross(T, viewDirectionW); toonBent = normalize(mix(normalW, normalize(cross(bi, T)), 0.45)); float th = dot(T, H); spec += alb * toonSunCol * pow(max(1.0 - th * th, 0.0), 48.0) * ndl * 0.35 * smoothstep(0.15, 0.6, tb);
+#endif
+  }
+#endif
   float ry = reflect(-viewDirectionW, normalW).y;
   vec3 env = mix(mix(toonGround * 0.7, toonHorizon, smoothstep(-0.5, 0.08, ry)), toonSky, smoothstep(0.05, 0.7, ry));
   float gloss = 1.0 - toonRough;
+#if TOONOWN<1
+  if (envP.z > 0.0) {
+    // The real sky, with the usual fit for how much a rough surface returns at this angle.
+    vec4 r4 = toonRough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04); vec2 ab = vec2(-1.04, 1.04) * (min(r4.x * r4.x, exp2(-9.28 * ndv)) * r4.x + r4.y) + r4.zw;
+    float pol = toonAir.w; vec3 Fm = F0 + alb * 0.34 * pol * pol;
+    vec3 m = toonMirror(reflect(-viewDirectionW, toonBent), toonRough * (1.0 - 0.2 * pol)) * (Fm * ab.x + ab.y) * toonAir.y * mix(0.45 + 0.55 * tb, 0.75 + 0.25 * tb, pol);
+    alb *= 1.0 - 0.30 * pol * pol * envP.z;
+    spec += mix(env * F * (toonSurf.y * 0.85 + gloss * gloss) * (0.45 + 0.55 * tb), m, envP.z);
+  } else
+#endif
   spec += env * F * (toonSurf.y * 0.85 + gloss * gloss) * (0.45 + 0.55 * tb);
   // A film of water mirrors the sky even in shade.
   if (toonGlaze > 0.0) { float far1 = smoothstep(0.02, 0.35, ry); spec += mix(toonHorizon * 0.62, toonSky, far1) * toonGlaze * (0.05 + 0.52 * pow(1.0 - ndv, 3.0)) * (0.6 + 0.4 * tb); }
 
-  float rim = smoothstep(0.45, 1.0, 1.0 - ndv) * (0.25 + 0.75 * tb) * (0.4 + 0.6 * up);
+  if (toonTint.a > 0.0) {
+    // The same light glints on steel, buckles and leather that the sun does not reach.
+    vec3 keyH = normalize(viewDirectionW * 2.0 + vec3(0.0, 0.8, 0.0) + cross(vec3(0.0, 1.0, 0.0), viewDirectionW) * 0.7);
+    float kh = max(dot(normalW, keyH), 0.0), kd = kh * kh * (a2 - 1.0) + 1.0; spec += amb * F * min(a2 / (3.14159 * kd * kd), 6.0) * 0.30 * toonTint.a * (1.0 - tb);
+  }
+  float rim = smoothstep(0.45, 1.0, 1.0 - ndv) * (0.25 + 0.25 * toonTint.a * (1.0 - tb) + 0.75 * tb) * (0.4 + 0.6 * up);
   color.rgb = alb * lit * (1.0 - 0.75 * toonSurf.y) + spec + finalSpecular + emissiveColor + alb * toonRim.rgb * toonRim.a * rim * 1.6;
 
   float mist = (1.0 - exp(-toonDist * toonMist.a)) * exp(-max(vPositionW.y, 0.0) * toonSurf.z);
-  color.rgb = mix(color.rgb, toonMist.rgb * mix(vec3(1.0), toonCube(-viewDirectionW), toonFx.w * 0.6), clamp(mist, 0.0, 0.8));
+  vec3 mc = toonMist.rgb * mix(vec3(1.0), toonCube(-viewDirectionW), toonFx.w * 0.6);
+  toonFar1 = toonEnvC.a * smoothstep(5.0, 14.0, toonDist);
+  if (toonFar1 > 0.0) { toonTurn = envTurn(-viewDirectionW); toonNear = toonHaze(toonTurn, -viewDirectionW.y, 0.05); mc = mix(mc, toonNear, 0.75 * toonFar1); }
+  color.rgb = mix(color.rgb, mc, clamp(mist, 0.0, 0.8));
 }
 #endif`,
     };

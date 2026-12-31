@@ -3,6 +3,7 @@ import type { Circle } from '../core/types';
 import { n3 } from './citadel';
 import { clamp, smooth } from './floor1-geo';
 import { wildD, wildGround } from './floor1-land';
+import { valeGround } from './floor1-vale-plan';
 import { wayOf } from './forest-way';
 
 /**
@@ -77,7 +78,7 @@ export function farmGround(x: number, z: number, old: number): number {
 const STEP = 1.25, NX = 128, NZ = 164, X0 = FARM_X - NX * STEP, Z0 = -196;
 export type FarmGrid = ReturnType<typeof farmGrid>;
 export function farmGrid(old: (x: number, z: number) => number) {
-  const H = new Float32Array((NX + 1) * (NZ + 1)); for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) H[j * (NX + 1) + i] = farmGround(X0 + i * STEP, Z0 + j * STEP, old(X0 + i * STEP, Z0 + j * STEP));
+  const H = new Float32Array((NX + 1) * (NZ + 1)); for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) { const x = X0 + i * STEP, z = Z0 + j * STEP; H[j * (NX + 1) + i] = valeGround(x, z, farmGround(x, z, old(x, z)), smooth(13, 7, Math.abs(STREAM.at(x, z).d))); }
   const ground = (x: number, z: number): number => {
     const u = clamp((x - X0) / STEP, 0, NX - 1e-4), v = clamp((z - Z0) / STEP, 0, NZ - 1e-4), i = u | 0, j = v | 0, a = u - i, b = v - j, o = j * (NX + 1) + i, n = o + NX + 1;
     return (H[o] * (1 - a) + H[o + 1] * a) * (1 - b) + (H[n] * (1 - a) + H[n + 1] * a) * b;

@@ -22,6 +22,10 @@ export type Intent =
   | { type: 'jump'; dir: -1 | 0 | 1; auto?: boolean }
   | { type: 'interact' }
   | { type: 'menu' }
+  /** Next camera view: behind, first person, diorama. */
+  | { type: 'view' }
+  /** Open or close the tuning panel of the diorama view. */
+  | { type: 'lens' }
   | { type: 'lock' }
   /** A slow blow that breaks guards. Costs stamina. */
   | { type: 'heavy' }
@@ -40,7 +44,7 @@ export type Archetype =
   | 'shardling' | 'bogcrawler' | 'gravewisp'          // mobs for floors 1, 22, 75
   | 'cragstag' | 'lanternmoth' | 'oathhusk'           // rare beasts of the wilds, floors 1, 22, 75
   | 'ignis' | 'leviathan' | 'sentinel'                // guardians
-  | 'smith' | 'merchant' | 'townsfolk' | 'guard';
+  | 'smith' | 'merchant' | 'townsfolk' | 'guard' | 'climber';
 /** Actors turn (action.name, action.t / action.dur, action.variant) into a pose. */
 export type ActionName =
   | 'idle' | 'move' | 'jump' | 'dodge' | 'hurt' | 'stagger' | 'death' | 'recover'

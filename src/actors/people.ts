@@ -14,7 +14,7 @@ import { faceTexture, setFace, type Mood } from './faces';
 import { bumpPaint, rng, tint, type Geo } from './people-geo';
 import type { HairStyle } from './hair';
 
-export type PersonKind = 'hero' | 'vanguard' | 'smith' | 'merchant' | 'townsfolk' | 'guard';
+export type PersonKind = 'hero' | 'vanguard' | 'smith' | 'merchant' | 'townsfolk' | 'guard' | 'climber';
 const SKINS = ['#f6d3b6', '#efc3a0', '#e0a981', '#c58a62', '#a06a48', '#7c4f38'];
 const HAIRS = ['#6b4630', '#8f5b34', '#c08a4a', '#4a3a3c', '#a34f32', '#d8b678', '#7d7078'];
 const CLOTHS = [['#8a5a3c', '#e3d5b8'], ['#5f7a4a', '#e6d9bd'], ['#7d4a5c', '#dccbb4'], ['#45687a', '#e2d6c2'], ['#a5743a', '#d9c6a4'], ['#6a5a86', '#e2d3c0'], ['#9a4b3a', '#e7d8ba']];
@@ -28,6 +28,9 @@ function describe(kind: PersonKind, seed: number): { look: Look; outfit?: Outfit
   const npc = { ...base, q: 0.45, k: 0.68, atlas: 1024, faceSize: 1024 };
   if (kind === 'smith') return { weapon: 'hammer', outfit: { main: '#7b4d33', second: '#d8c8ac', pants: '#5a504c', leather: '#5f4030', trim: '#b98a4a', seed: 3 },
     look: { ...npc, frame: { sh: 0.196, hw: 0.1, scale: 1.05 }, fem: false, bulk: 1.24, belly: 0.4, hair: { style: 'balding', color: '#9c5b41', beard: 'full', seed: 5 }, face: { skin: '#dca27c', iris: '#5b7f8c', brow: '#8a5442', fem: false, age: 0.8, beard: '#8a5442', width: 1.07, jaw: 0.05, eye: 0.046 } } };
+  // Stands in only until, or unless, climber.glb is there; his build also sets how the skeleton moves inside that model.
+  if (kind === 'climber') return { weapon: 'none', outfit: { main: '#b4561f', second: '#d9c8a8', pants: '#3c3a45', leather: '#5d3823', trim: '#c08a3c', seed: 6 },
+    look: { ...npc, frame: { sh: 0.186, hw: 0.104, scale: 1.02 }, fem: false, bulk: 1.05, belly: 0, hair: { style: 'short', color: '#33211b', seed: 7 }, face: { skin: '#cf9a74', iris: '#b8752a', brow: '#231713', fem: false, age: 0.1, eye: 0.05 } } };
   const guard = kind === 'guard', fem = !guard && (kind === 'merchant' ? seed % 2 === 0 : seed % 2 === 1), old = !guard && r() > 0.68, skin = pick(SKINS), col = tint(pick(HAIRS), '#c9c4c4', old ? 0.6 : 0), [main, second] = pick(CLOTHS), bulk = fem ? 0.97 + r() * 0.1 : 0.98 + r() * 0.14 + (guard ? 0.06 : 0);
   const style: HairStyle = guard ? 'short' : fem ? pick<HairStyle>(['bun', 'braid', 'long']) : old ? pick<HairStyle>(['balding', 'short']) : 'short', beard = !fem && r() > (guard ? 0.6 : 0.45) ? (old ? ('full' as const) : ('short' as const)) : undefined;
   return { weapon: guard ? 'spear' : 'none', outfit: { main, second, pants: pick(['#6a5a50', '#5b5f68', '#786655']), leather: pick(['#6b4732', '#5d4234', '#7a5638']), trim: pick(['#c98f3e', '#b5563e', '#4f8f8a', '#d9c08a']), seed: seed + 9, skirt: fem, vest: !fem && r() > 0.4, hat: kind === 'merchant' && !fem },
@@ -52,7 +55,7 @@ function bumpSet(scene: Scene) {
 export function createPerson(stage: Stage, kind: PersonKind, seed = 0): ActorView & { rig: Rig } {
   const { scene, shadows } = stage, d = describe(kind, seed), l = d.look, lead = l.q > 0.8;
   const parts: Parts = kind === 'hero' ? buildHero(l) : kind === 'vanguard' ? buildPartner(l) : buildTownsfolk(l, d.outfit!, kind);
-  const rig = new Rig(scene, l.frame, makeStyle(d.weapon, { hw: l.frame.hw, sh: l.frame.sh, scale: l.frame.scale, fem: l.fem, variant: seed }), parts.chains, seed * 1.7 + kind.length, kind === 'hero' ? [SHEATH.hero, SHEATH.heroOff] : kind === 'vanguard' ? [SHEATH.vanguard] : []);
+  const rig = new Rig(scene, l.frame, makeStyle(d.weapon, { hw: l.frame.hw, sh: l.frame.sh, scale: l.frame.scale, fem: l.fem, variant: seed, strap: kind === 'climber' }), parts.chains, seed * 1.7 + kind.length, kind === 'hero' ? [SHEATH.hero, SHEATH.heroOff] : kind === 'vanguard' ? [SHEATH.vanguard] : []);
   const root = new TransformNode('person-' + kind, scene); root.scaling.setAll(l.frame.scale);
   const map = painted(scene, `${kind}${seed}-${root.uniqueId}`, l.atlas, parts.atlas.draw), faceTex = faceTexture(scene, l.face, l.faceSize), bump = bumpSet(scene);
   const mats = {

@@ -237,6 +237,8 @@ export class Stamp {
   constructor(public kit: Kit) {}
   add(x: number, y: number, z: number, yaw: number, sx = 1, sy = sx, sz = sx, tint: RGB = [1, 1, 1], pitch = 0, roll = 0) { this.m.push(...Matrix.Scaling(sx, sy, sz).multiply(Matrix.RotationYawPitchRoll(yaw, pitch, roll)).multiply(Matrix.Translation(x, y, z)).asArray()); this.c.push(...tint, 1); return this; }
   get count() { return this.m.length / 16; }
+  /** Where the copies stand: place, turn, width, height, tint. */
+  spots() { const o: { x: number; y: number; z: number; ry: number; s: number; sy: number; c: [number, number, number] }[] = []; for (let k = 0; k < this.count; k++) { const m = this.m, i = k * 16; o.push({ x: m[i + 12], y: m[i + 13], z: m[i + 14], ry: Math.atan2(-m[i + 2], m[i]), s: Math.hypot(m[i], m[i + 1], m[i + 2]), sy: Math.hypot(m[i + 4], m[i + 5], m[i + 6]), c: [this.c[k * 4], this.c[k * 4 + 1], this.c[k * 4 + 2]] }); } return o; }
   build(scene: Scene, mats: Record<string, Material>, parent: TransformNode | null, dynamic = false) {
     if (!this.m.length) return this;
     this.meshes = this.kit.build(scene, mats, null, parent).meshes; this.data = new Float32Array(this.m); const col = new Float32Array(this.c);

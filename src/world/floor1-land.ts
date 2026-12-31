@@ -1,6 +1,7 @@
 import { FLOORS } from '../core/data';
 import { n3 } from './citadel';
 import { clamp, smooth } from './floor1-geo';
+import { valeGround } from './floor1-vale-plan';
 import { wayOf } from './forest-way';
 
 /** Windfall Downs and Hollowbrook: the shape of the ground west of the road. Everything here is plain numbers. */
@@ -54,7 +55,7 @@ function downs(x: number, z: number, old: number): number {
 const X0 = -214, Z0 = -196, STEP = 1.25, NX = 162, NZ = 164;
 export function landGrid(ground: (x: number, z: number) => number) {
   const H = new Float32Array((NX + 1) * (NZ + 1));
-  for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) H[j * (NX + 1) + i] = ground(X0 + i * STEP, Z0 + j * STEP);
+  for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) { const x = X0 + i * STEP, z = Z0 + j * STEP; H[j * (NX + 1) + i] = valeGround(x, z, ground(x, z)); }
   const at = (i: number, j: number) => H[j * (NX + 1) + i];
   return {
     x0: X0, x1: X0 + NX * STEP, z0: Z0, z1: Z0 + NZ * STEP, nx: NX, nz: NZ,

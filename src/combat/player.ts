@@ -236,7 +236,7 @@ export class Player {
     const { core } = this, s = core.state, p = s.player, def = SKILLS[id];
     const lock = core.byId(s.lockId);
     const range = PLAYER.dashCap + SKILL_HIT[id].reach;
-    const target = lock?.alive ? lock : core.nearestFoe(p, id === 'basic' ? 6 : range);
+    const target = lock?.alive ? lock : this.facing ? this.foeAhead(id === 'basic' ? 6 : range) : core.nearestFoe(p, id === 'basic' ? 6 : range);
     const k: LiveSkill = {
       id, hits: def.hits, dur: def.dur, done: 0, t: 0, target, dash: 0, dashDur: 0, dashYaw: p.yaw, boost: this.boost, npcHit: false,
     };
@@ -258,6 +258,17 @@ export class Player {
     core.bus.emit('skillStart', { skill: id, hits: def.hits, dur: def.dur, angle });
     core.adapt.skill(id);
     core.enemies.onPlayerSkill(id);
+  }
+
+  facing = false;
+  /** Seen through the character's eyes, a blow goes to what is in view, never to something behind. */
+  private foeAhead(range: number): Entity | null {
+    const p = this.core.state.player; let best: Entity | null = null, low = Infinity;
+    for (const f of this.core.foes) {
+      const d = dist(p, f) - f.radius, off = Math.abs(wrap(yawTo(p, f) - p.yaw));
+      if (f.alive && d < range && (off < 0.95 || d < 0.9) && d + off * 2 < low) { low = d + off * 2; best = f; }
+    }
+    return best;
   }
 
   /** Skills used without a long pause form a chain; the last one of a named row lands harder. */
@@ -349,7 +360,7 @@ export class Player {
     d.dir = lock && Math.abs(ax) > Math.abs(ay) ? Math.sign(ax) : 0;
     d.t = 0; d.perfect = false; d.invuln = PLAYER.dodgeInvuln; d.from.x = p.x; d.from.z = p.z;
     this.skill = null; this.recover = 0; this.buffer = null; this.parryT = this.warpT = 0;
-    if (!lock) p.yaw = Math.atan2(d.dx, d.dz);
+    if (!lock && !this.facing) p.yaw = Math.atan2(d.dx, d.dz);
     core.act(p, 'dodge', PLAYER.dodgeDur, d.dir < 0 ? 'left' : d.dir > 0 ? 'right' : 'back');
     core.bus.emit('dodge', { perfect: false });
     core.adapt.dodge(Math.abs(ax) > Math.abs(ay) ? (ax < 0 ? -1 : 1) : 0);
@@ -385,6 +396,7 @@ export class Player {
     core.move(p, v.x * dt, v.z * dt, this.area(), true);
     const lock = this.locked();
     if (lock) p.yaw = turnTo(p.yaw, yawTo(p, lock), PLAYER.turn * dt);
+    else if (this.facing) p.yaw = camYaw;
     else if (Math.hypot(v.x, v.z) > 1) p.yaw = turnTo(p.yaw, Math.atan2(v.x, v.z), PLAYER.turn * 0.4 * dt);
     const now = this.hop.tick(p, dt); if (!now) return;
     core.bus.emit(now === 'up' ? 'jump' : 'land', { id: p.id, x: p.x, z: p.z });
@@ -405,13 +417,14 @@ export class Player {
     const { core } = this, p = core.state.player, lock = this.locked(), m = Math.hypot(axes.x, axes.y);
     const busy = this.recover > 0;
     if (lock) p.yaw = turnTo(p.yaw, yawTo(p, lock), PLAYER.turn * dt);
+    else if (this.facing) p.yaw = camYaw;
     if (m < 0.08) { if (!busy && p.action.name === 'move') core.act(p, 'idle', 1); return; }
     const speed = (axes.sprint ? PLAYER.sprint : PLAYER.walk) * Math.min(1, m) * (busy ? PLAYER.recoverMove : 1) * dt;
     const ax = axes.x / m, ay = axes.y / m;
     if (lock) this.orbit(lock, ax * speed, ay * speed);
     else {
       const sn = Math.sin(camYaw), cs = Math.cos(camYaw), dx = sn * ay + cs * ax, dz = cs * ay - sn * ax;
-      p.yaw = turnTo(p.yaw, Math.atan2(dx, dz), PLAYER.turn * dt);
+      if (!this.facing) p.yaw = turnTo(p.yaw, Math.atan2(dx, dz), PLAYER.turn * dt);
       core.move(p, dx * speed, dz * speed, this.area(), true);
     }
     if (!busy) core.loop(p, 'move');

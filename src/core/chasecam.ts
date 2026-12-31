@@ -34,7 +34,7 @@ export class ChaseCamera {
     this.aim.set(busy ? cap(x / n * 0.16, 0.9) : 0, 0, busy ? cap(z / n * 0.16, 0.9) : 0); Vector3.LerpToRef(this.pull, this.aim, 1 - Math.exp(-2.5 * dt), this.pull);
     // Only step back where there is room behind: never while a wall already holds the camera close.
     this.fwd.copyFrom(g.lookAt).subtractInPlace(cam.position); this.fwd.y = 0; const flat = this.fwd.length() || 1; this.fwd.scaleInPlace(1 / flat);
-    const gap = Math.hypot(cam.position.x - p.x, cam.position.z - p.z), room = underground(p.x) ? 0 : Math.max(0, Math.min(1, (gap - 4) / 0.8)), want = (this.fast * 0.75 + this.fight * 0.35) * room;
+    const gap = Math.hypot(cam.position.x - p.x, cam.position.z - p.z), room = underground(p.x) ? 0 : Math.max(0, Math.min(1, (gap / g.reach - 0.8) / 0.16)), want = (this.fast * 0.75 + this.fight * 0.35) * room;
     // Trees and walls right behind: stay in front of them. Easing keeps the view from jumping when they pass by.
     let clear = 1; const bx = cam.position.x - this.fwd.x * want, bz = cam.position.z - this.fwd.z * want; if (want > 0.02) for (const c of solid) if (Math.hypot(bx - c.x, bz - c.z) < c.r + 0.9) { clear = 0; break; }
     this.open = ease(this.open, clear, clear ? 2 : 14, dt); const back = want * this.open;

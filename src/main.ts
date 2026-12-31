@@ -11,10 +11,15 @@ import { gfx } from './render/gfx';
 import { Pace } from './render/pace';
 import { skyLight } from './render/skylight';
 import { setWeather } from './render/weather';
+import { VIEWS, VIEW_NAME, ViewCamera, type ViewMode } from './core/viewcam';
+import { diorama } from './core/diorama';
+import { LensPanel } from './ui/lenspanel';
+import { TiltShift } from './fx/tiltshift';
 import { ChaseCamera } from './core/chasecam';
 import { buildFinds, type Finds } from './world/finds';
 import type { Difficulty, Entity, Find, FloorId, Intent, MoveAxes } from './core/types';
 import { createStage, setShadowQuality } from './render/stage';
+import { walk } from './world/tread';
 import type { BuildFloor, FloorWorld } from './world/types';
 import type { ActorView } from './actors/types';
 import type { UiCallbacks } from './ui/types';
@@ -22,6 +27,7 @@ import { Sim } from './combat/sim';
 import type { Nav } from './combat/nav';
 import { Growth } from './growth/growth';
 import { Input } from './input/input';
+import { Pad } from './input/pad';
 import { Voice } from './input/voice';
 import { GameAudio } from './audio/audio';
 import { createActor, loadModels } from './actors/model';
@@ -57,7 +63,7 @@ const audio = new GameAudio(bus);
 const actors = new Map<number, ActorView>();
 // Optional character files; loading starts behind the title screen.
 const models = loadModels(stage).catch((e) => console.warn('[models]', e));
-const pace = new Pace(stage), chase = new ChaseCamera(); let rainIn = 70, raining = false;
+const pace = new Pace(stage), chase = new ChaseCamera(), view = new ViewCamera(gcam, stage.shadows), tilt = new TiltShift(stage, gcam.cam); let rainIn = 70, raining = false;
 const fx = new Fx(stage, gcam.cam, bus, { actor: (id) => actors.get(id) });
 
 let sim: Sim | null = null;
@@ -75,7 +81,12 @@ veil.style.cssText = 'position:fixed;inset:0;background:#120f1c;opacity:1;transi
 document.body.append(veil);
 const fade = (o: number) => { veil.style.opacity = String(o); return new Promise((r) => setTimeout(r, 520)); };
 
+const nextView = () => { const m = view.next(); try { localStorage.setItem('aether-view', m); } catch { /* play on */ } };
+try { const m = localStorage.getItem('aether-view') as ViewMode; if (VIEWS.includes(m)) view.set(m); } catch { /* storage may be blocked */ }
+diorama.load(); const lens = new LensPanel(document.body);
 const push = (i: Intent) => {
+  if (i.type === 'lens') { if (playing) { if (!lens.open && view.mode !== 'diorama') { view.set('diorama'); } lens.toggle(); } return; }
+  if (i.type === 'view') { if (playing && !busy && !ui.dialogueOpen) { nextView(); bus.emit('toast', { text: `View: ${VIEW_NAME[view.mode]}. G for the next`, tone: 'info' }); } return; }
   if (i.type === 'menu') { if (playing) ui.toggleMenu(); return; }
   if (!playing || busy) return;
   if (i.type === 'interact') { interact(); return; }
@@ -98,9 +109,10 @@ const cb: UiCallbacks = {
   setVoice: (on) => { voiceOn = on; audio.setSpeech(on); on ? voice.start() : voice.stop(); },
   setVolume: (v) => audio.setVolume(v),
   setMusic: (on) => audio.setMusic(on),
-  setQuality: (q) => { fx.setQuality(q); setShadowQuality(stage, q); pace.reset(q, q === 'low' ? 1.5 : q === 'ultra' ? 1 / Math.min(1.5, Math.max(1, devicePixelRatio)) : 1 / Math.min(1.25, Math.max(1, devicePixelRatio))); },
+  setQuality: (q) => { fx.setQuality(q); setShadowQuality(stage, q); pace.reset(q, q === 'low' ? 1.5 : q === 'ultra' ? 1 / Math.min(1.75, Math.max(1, devicePixelRatio)) : 1 / Math.min(1.5, Math.max(1, devicePixelRatio))); },
   setSharp: (on) => pace.keepSharp(on),
   setMotion: (on) => { for (const k of ['chasecam', 'motionblur'] as const) gfx.set(k, on ? undefined : false); },
+  view: () => VIEW_NAME[view.mode], nextView, look: () => diorama.name ?? 'Custom', nextLook: () => { diorama.next(); },
   difficulty: () => level,
   setDifficulty,
   begin: () => void begin(),
@@ -110,6 +122,8 @@ const ui = createUi(host, bus, cb);
 growth.onDialogue = (d) => ui.say(d); growth.onForge = () => ui.openForge();
 const input = new Input(canvas, { onIntent: push, onWalk: (on) => bus.emit('toast', { text: on ? 'Walking' : 'Jogging', tone: 'info' }) });
 input.setEnabled(false);
+const pad = new Pad({ onIntent: push, onSkill: (s) => input.skill(s), near: () => !!sim && !busy && !sim.state.player.armed && !sim.state.finish && !!(npcNear() ?? findNear() ?? wayNear() ?? (gateNear() || null)), inUi: () => !playing || ui.dialogueOpen || ui.menuOpen });
+bus.on('playerHit', () => pad.rumble(0.7, 160)); bus.on('parry', (e) => { if (e.by === 'player') pad.rumble(0.35, 90); });
 
 function save() { store(growth.serialize()); }
 function npcNear(): Entity | null {
@@ -167,7 +181,7 @@ async function passage(way: 'in' | 'out') {
     const c = FLOORS[floor].cave, to = way === 'in' ? DUNGEON.start : { x: c.x + Math.sin(c.yaw) * 4, z: c.z + Math.cos(c.yaw) * 4, yaw: c.yaw };
     sim.place(to.x, to.z, to.yaw);
     if (way === 'in' && !growth.flags.has(`cave-${floor}`)) { growth.flags.add(`cave-${floor}`); growth.refreshQuests(); }
-    goInside(); gcam.snap(sim.state.player); chase.reset(); syncActors(0, 0); save();
+    goInside(); gcam.snap(sim.state.player); chase.reset(); view.reset(); syncActors(0, 0); save();
     await scene.whenReadyAsync();
   } catch (e) { console.error(e); bus.emit('toast', { text: 'The way down is blocked.', tone: 'danger' }); }
   intents = []; busy = false; input.setEnabled(true); await fade(0);
@@ -235,7 +249,7 @@ async function travel(f: FloorId) {
   buildNav(); sealGate();
   if (growth.state.cleared.includes(f)) world.setCleared(true);
   await models; skyPic = await skyImage(stage, f);
-  gcam.snap(sim.state.player); chase.reset(); scene.activeCamera = gcam.cam; skyLight.amount = 1; setWeather('clear', 0, 0); rainIn = 70; raining = false; audio.setRain(0);
+  gcam.snap(sim.state.player); chase.reset(); view.reset(); scene.activeCamera = gcam.cam; skyLight.amount = 1; setWeather('clear', 0, 0); rainIn = 70; raining = false; audio.setRain(0);
   syncActors(0, 0);
   await scene.whenReadyAsync();
   busy = false; pace.rest(5); input.setEnabled(true); mood(); canvas.focus();
@@ -262,7 +276,7 @@ function showTitle() {
   title = createTitle(host, { difficulty: level, onDifficulty: setDifficulty, onBegin: () => void begin(), hasSave: load() !== undefined, onReset: () => { try { localStorage.removeItem(SAVE); } catch { /* nothing saved */ } location.reload(); } });
 }
 /** Places the address can start at: floor, x, z, yaw. */
-const SPOTS: Record<string, [FloorId, number, number, number]> = { bamboo: [22, -32, -104.5, 2.4], gorge: [22, -30, -145.2, -1.8], village: [1, -98, -52, -1.5], forest: [1, -66, -103, 2.8], farm: [1, -133, -44, -1.62], hills: [1, -205, -100, 0.9] };
+const SPOTS: Record<string, [FloorId, number, number, number]> = { bamboo: [22, -32, -104.5, 2.4], gorge: [22, -30, -145.2, -1.8], village: [1, -98, -52, -1.5], forest: [1, -66, -103, 2.8], farm: [1, -133, -44, -1.62], hills: [1, -205, -100, 0.9], meadow: [1, -157.4, -84, 2.8], crossroads: [1, -153.6, -125, 2.9], abbey: [1, -124, -152.6, 2.18] };
 async function begin() {
   if (playing || busy) return;
   await audio.unlock();
@@ -272,9 +286,9 @@ async function begin() {
   const ask = new URLSearchParams(location.search), spot = SPOTS[ask.get('go') ?? ''], start = spot?.[0] ?? Number(ask.get('floor'));
   await travel(start === 22 || start === 75 ? start : 1);
   if (spot && sim) {
-    await fade(1); sim.place(spot[1], spot[2], spot[3]); gcam.snap(sim.state.player); chase.reset();
+    await fade(1); sim.place(spot[1], spot[2], spot[3]); gcam.snap(sim.state.player); chase.reset(); view.reset();
     // Whatever streams in there should be standing before the picture opens.
-    const from = performance.now(); do await new Promise((d) => setTimeout(d, 400)); while (ask.get('go') === 'forest' && world?.settled && !world.settled() && performance.now() - from < 20000);
+    const from = performance.now(); do await new Promise((d) => setTimeout(d, 400)); while (['forest', 'meadow', 'crossroads', 'abbey'].includes(ask.get('go') ?? '') && world?.settled && !world.settled() && performance.now() - from < 20000);
     if (floor === 1) await new Promise((d) => setTimeout(d, 2000)); await fade(0);
   }
   playing = true;
@@ -283,8 +297,10 @@ async function begin() {
 bus.on('zone', () => mood());
 bus.on('bossStart', () => { world?.setSealed(true); mood(); });
 bus.on('floorCleared', () => { sealGate(); world?.setCleared(true); audio.setMood('victory', floor); save(); setTimeout(mood, 9000); });
-bus.on('warp', (e) => { if (e.ok && sim) { goInside(); gcam.snap(sim.state.player); chase.reset(); } });
-bus.on('respawn', () => { sealGate(); goInside(); if (sim) gcam.snap(sim.state.player); chase.reset(); mood(); });
+// Old jars and other things that break when a blade passes.
+bus.on('strike', () => { const p = sim?.state.player; if (p) (world as FloorWorld & { strike?(x: number, z: number, yaw: number): number }).strike?.(p.x, p.z, p.yaw); });
+bus.on('warp', (e) => { if (e.ok && sim) { goInside(); gcam.snap(sim.state.player); chase.reset(); view.reset(); } });
+bus.on('respawn', () => { sealGate(); goInside(); if (sim) gcam.snap(sim.state.player); chase.reset(); view.reset(); mood(); });
 // The two change places: their bodies are built again under the other's place in the fight.
 bus.on('lead', () => { const s = sim?.state; if (!s) return; for (const e of [s.player, s.partner]) { actors.get(e.id)?.dispose(); actors.delete(e.id); } growth.state.lead = s.player.archetype === 'vanguard' ? 'vanguard' : 'hero'; save(); });
 bus.on('quest', save); bus.on('levelUp', save); bus.on('unlockTwinFang', save);
@@ -298,24 +314,28 @@ function weatherTurn(dt: number) {
 }
 let time = 0, modT = 0, beat = false, stride = 0;
 engine.runRenderLoop(() => {
-  const real = Math.min(engine.getDeltaTime() / 1000, 0.05); time += real;
+  const real = Math.min(engine.getDeltaTime() / 1000, 0.05); time += real; pad.poll(real);
   if (titleScene) titleScene.update(real, time);
   if (sim && world && !busy) {
     if (!document.hidden) pace.update(engine.getDeltaTime()); weatherTurn(real);
     if ((modT -= real) <= 0) { modT = 0.25; const m = growth.modifiers(); sim.setModifiers(m); input.setCrossEnabled(m.twinFang); }
     const held = ui.dialogueOpen;
-    const axes = input.axes(!sim.state.player.armed);
+    const axes = input.axes(!sim.state.player.armed, pad.out);
     // Hit-stop freezes the simulation for a few frames while effects and camera keep moving.
     const stopped = fx.hitStop > 0;
-    if (!stopped) { sim.step(real, held ? STILL : axes, held ? [] : intents, gcam.yaw); intents = []; }
+    if (!stopped) { sim.facing = view.inside; sim.step(real, held ? STILL : axes, held ? [] : intents, gcam.yaw); intents = []; }
     const s = sim.state, dt = stopped ? 0 : real * s.timeScale;
     talk.step(s, held, ui.dialogueTyping, real); syncActors(dt, time);
     if (s.player.action.name === 'move' && (stride += s.player.speed * dt) > 1.7) {
       stride = 0; bus.emit('step', { surface: s.zone === 'field' ? world.surface : 'stone' });
     }
+    view.before(); view.follow(s, real);
     gcam.update(s, axes.look, real, world.colliders, fx.shakeOffset, fx.fovKick);
-    chase.update(s, gcam, real, world.colliders); finishCamera(s, gcam, fx.shakeOffset); talk.apply(fx.shakeOffset);
+    chase.update(s, gcam, real, world.colliders);
+    view.update(s, actors.get(s.player.id), held ? (input.tilt(pad.out), 0) : input.tilt(pad.out), real, talk.on || !!s.finisher, world.colliders); finishCamera(s, gcam, fx.shakeOffset); talk.apply(fx.shakeOffset);
+    view.after(s); tilt.update(view.model, view.focus);
     fx.update(s, dt, real);
+    const feet = (e: Entity) => ({ id: e.id, x: e.x, y: (world!.height?.(e.x, e.z) ?? 0) + (e.air ?? 0), z: e.z, r: Math.min(1.1, 0.42 + e.radius * 0.35) }); walk(feet(s.player), [s.partner, ...s.entities].filter((e) => e.alive && e.id !== s.player.id).map(feet), dt);
     world.update(dt, time); if (inside) dungeon!.update(dt, time);
     finds?.update(s.player.x, s.player.z, time);
     ui.update(s, growth.state, real);
@@ -339,6 +359,6 @@ if (import.meta.env.DEV) {
   Object.assign(window, {
     __draws: () => si.drawCallsCounter.current,
     // Automation hooks for screenshots and tests; stripped from production builds.
-    game: { gfx, pace, audio, setWeather, bus, growth, stage, gcam, fx, ui, push, travel, begin, setQuality: cb.setQuality, LAYOUT, FLOORS, NAMES, get sim() { return sim; }, get world() { return world; }, get dungeon() { return dungeon; }, passage, interact, get voiceOn() { return voiceOn; } },
+    game: { view, diorama, tilt, gfx, pace, audio, setWeather, bus, growth, stage, gcam, fx, ui, push, travel, begin, setQuality: cb.setQuality, LAYOUT, FLOORS, NAMES, get sim() { return sim; }, get world() { return world; }, get dungeon() { return dungeon; }, passage, interact, get voiceOn() { return voiceOn; } },
   });
 }

@@ -57,7 +57,7 @@ function pump(t: Float32Array, s: number, hx: number, f: number, run: number, fa
   hang(t, s, hx + mix(out, out - 0.045 + 0.045 * fast - front * mix(0.075, 0.03, Math.max(fast, easy)), run), a, b, mix(0.35, mix(0.8, 0.5, easy) - 0.25 * fast * (1 - easy), run));
 }
 
-export function makeStyle(weapon: WeaponKind, o: { hw: number; sh: number; scale: number; fem?: boolean; variant?: number }): Style {
+export function makeStyle(weapon: WeaponKind, o: { hw: number; sh: number; scale: number; fem?: boolean; variant?: number; strap?: boolean }): Style {
   const { hw, sh } = o, vr = o.variant ?? 0, base = new Float32Array(FIELDS), hx = sh + 0.05;
   put(base, { GAZE: 0.8, RCURL: weapon === 'none' ? 0.35 : 1, LCURL: 0.35, RX: hx, RY: -0.485, RZ: 0.05, RDZ: 1, RDY: -0.1, LX: -hx - 0.01, LY: -0.465, LZ: 0.06, LDZ: 1, LDY: -0.1, LDX: 0.25, RDX: -0.25, FRX: hw, FLX: -hw });
   const relaxed: Pose = { HX: 0.022, HROL: 0.035, SROL: -0.05, FRX: hw + 0.02, FRYAW: 0.2, FRZ: -0.03, FLX: -hw - 0.045, FLYAW: -0.42, FLZ: 0.07, HY: -0.008, KNEE: 0.05, SPIT: -0.02, GPIT: 0.02 };
@@ -67,7 +67,8 @@ export function makeStyle(weapon: WeaponKind, o: { hw: number; sh: number; scale
   if (weapon === 'spear') Object.assign(relaxed, { RX: hx + 0.1, RY: -0.24, RZ: 0.2, RDX: 0.02, RDY: 1, RDZ: 0, HX: 0, HROL: 0, SROL: 0, LX: -hx - 0.02, LY: -0.47 });
   if (weapon === 'hammer') Object.assign(relaxed, { RX: hx + 0.1, RY: -0.46, RZ: 0.08, RDX: 0.15, RDY: -0.5, RDZ: 0.85, LX: -hx - 0.02, LY: -0.4, LZ: -0.02, LEL: 0.2 });
   if (weapon === 'none') {
-    if (vr % 3 === 0) Object.assign(relaxed, { LX: -hx + 0.02, LY: -0.37, LZ: 0.03, LDX: 0.7, LDY: 0.1, LDZ: 0.5, LEL: 0.55, LCURL: 0.6 });                          // hand on hip
+    if (o.strap) Object.assign(relaxed, { LX: -0.095, LY: -0.13, LZ: 0.17, LDX: 0.35, LDY: 0.9, LDZ: 0.05, LEL: 0.05, LCURL: 1 }); // left hand on the strap across the chest
+    else if (vr % 3 === 0) Object.assign(relaxed, { LX: -hx + 0.02, LY: -0.37, LZ: 0.03, LDX: 0.7, LDY: 0.1, LDZ: 0.5, LEL: 0.55, LCURL: 0.6 });                          // hand on hip
     else if (vr % 3 === 1) Object.assign(relaxed, { RX: 0.04, RY: -0.37, RZ: 0.25, RDX: -0.1, RDY: 1, RDZ: 0.2, LX: -0.06, LY: -0.4, LZ: 0.27, LDX: 0.1, LDY: 1, LDZ: 0.2 });       // hands folded
     else Object.assign(relaxed, { RX: 0.12, RY: -0.24, RZ: 0.3, RDX: -0.5, RDY: 0.9, RDZ: 0.1, REL: 0.1 });
   }

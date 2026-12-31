@@ -37,6 +37,9 @@ export class TalkCamera {
     this.who = npc; this.open = true; this.shot = this.frame(npc, s, colliders);
   }
 
+  /** A conversation is on, or the camera is still on its way back. */
+  get on(): boolean { return !!this.who && (this.open || this.t > 0); }
+
   /** Before the characters are drawn. */
   step(s: SimState, open: boolean, typing: boolean, dt: number): void {
     if (!this.who) return;

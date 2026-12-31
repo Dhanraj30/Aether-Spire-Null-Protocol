@@ -1,6 +1,7 @@
 import type { CommandId, Intent, MoveAxes, ShapeId } from '../core/types';
 import { StrokeGate, type Pt, type Resolved } from './recognizer';
 import { RuneCanvas } from './rune';
+import type { Sticks } from './pad';
 
 const TURN = 2.3;             // rad/s, keyboard camera
 const STROLL = 0.46;          // share of full speed: a true walk
@@ -27,7 +28,7 @@ export class Input {
   private gate = new StrokeGate(); private timer = 0;
   private rune: RuneCanvas;
   private pts: Pt[] | null = null; private drawId = -1; private travel = 0; private startT = 0; private touch = false;
-  private turnId = -1; private lastX = 0; private hoverX = 0; private hoverY = 0;
+  private turnId = -1; private lastX = 0; private lastY = 0; private lift = 0; private hoverX = 0; private hoverY = 0;
   private flip = false;
   private stroll = false; private pick = 0;
   private tapT = 0; private tapSide = 0; private strafe = 0; private strafeUntil = 0; private walk = 0; private holdTimer = 0; private edge = false;
@@ -57,7 +58,7 @@ export class Input {
 
   /** Current movement; also hands over and clears the camera turn gathered since the last call. The object is reused.
    *  calm: no fight on, so the first steps build up and the walk key counts; in a fight every step is instant. */
-  axes(calm = false): MoveAxes {
+  axes(calm = false, stick?: Sticks): MoveAxes {
     const t = now(), dt = Math.min(0.1, (t - this.polled) / 1000), h = this.held, o = this.out; this.polled = t;
     const right = h.has('KeyD') || h.has('ArrowRight'), left = h.has('KeyA') || h.has('ArrowLeft');
     let x = (right ? 1 : 0) - (left ? 1 : 0), y = (h.has('KeyW') || h.has('ArrowUp') ? 1 : 0) - (h.has('KeyS') || h.has('ArrowDown') ? 1 : 0);
@@ -69,8 +70,13 @@ export class Input {
     this.pick = !calm ? 1 : !x && !y ? STROLL : this.pick < full ? Math.min(full, this.pick + dt * (1 - STROLL) / EASE) : Math.max(full, this.pick - dt * (1 - STROLL) / EASE);
     o.x = x * this.pick; o.y = y * this.pick;
     o.look = this.look + ((h.has('KeyC') ? 1 : 0) - (h.has('KeyQ') ? 1 : 0)) * TURN * dt;
-    this.look = 0; return o;
+    this.look = 0;
+    // A tilted stick already says how fast; keys and stick never add up to more than a run.
+    if (stick && this.on) { o.look += stick.look; if (stick.x || stick.y) { o.x = stick.x; o.y = stick.y; o.sprint ||= stick.sprint; } }
+    return o;
   }
+  /** Look up (+) or down (-) gathered since the last call, in radians: scroll, or drag with the right button. */
+  tilt(stick?: Sticks): number { const v = this.lift + (this.on ? stick?.tilt ?? 0 : 0); this.lift = 0; return v; }
   /** While off, nothing is emitted, axes read zero and browser defaults are left alone. */
   setEnabled(on: boolean): void { if (this.on === on) return; this.on = on; this.release(); }
   /** Call when the two-blade skill unlocks. Until then a diagonal never waits for a possible second stroke. */
@@ -85,7 +91,7 @@ export class Input {
   /** The game surface itself, not a button or panel laid over it. */
   private mine(e: Event): boolean { return e.target === this.target || e.target instanceof HTMLCanvasElement; }
   private release = (): void => {
-    this.held.clear(); this.look = 0; this.walk = 0; this.strafeUntil = 0; clearTimeout(this.holdTimer); clearTimeout(this.timer);
+    this.held.clear(); this.look = this.lift = 0; this.walk = 0; this.strafeUntil = 0; clearTimeout(this.holdTimer); clearTimeout(this.timer);
     this.pts = null; this.drawId = this.turnId = -1; this.gate.reset(); this.rune.cancel();
   };
 
@@ -105,10 +111,13 @@ export class Input {
     else if (c === 'KeyU') this.emit({ type: 'heavy' });
     else if (c === 'KeyX') this.emit({ type: 'lead' });
     else if (c === 'KeyZ') { this.stroll = !this.stroll; this.o.onWalk?.(this.stroll); }
+    else if (c === 'KeyG') this.emit({ type: e.shiftKey ? 'lens' : 'view' });
     else if (c === 'KeyT') this.emit({ type: 'warp' });
     else if (COMMANDS[c]) this.emit({ type: 'command', command: COMMANDS[c], source: 'key' });
     else if (SKILLS[c]) this.skillKey(SKILLS[c]);
   };
+  /** A skill on a key or a controller button. */
+  skill(shape: ShapeId): void { if (this.on) this.skillKey(shape); }
   private skillKey(shape: ShapeId): void {
     if (shape === 'cross' && !this.cross) shape = 'basic';
     const angle = shape === 'slash' || shape === 'basic' ? this.nextAngle() : shape === 'cross' ? Math.PI * 3 / 4 : 0;
@@ -125,13 +134,14 @@ export class Input {
     const unit = e.deltaMode === 1 ? 16 : 1;
     // a vertical scroll always leaks a little sideways movement; ignore it
     if (Math.abs(e.deltaX) > Math.abs(e.deltaY) * 0.6) this.look += Math.max(-120, Math.min(120, e.deltaX * unit)) * WHEEL;
+    else this.lift -= Math.max(-120, Math.min(120, e.deltaY * unit)) * WHEEL * 0.6;
   };
 
   private pointerDown = (e: PointerEvent): void => {
     if (!this.on || !this.mine(e)) return;
     if (e.button === 1) { this.emit({ type: 'lock' }); return; }
     try { this.target.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
-    if (e.button === 2 || (e.button === 0 && e.ctrlKey)) { this.turnId = e.pointerId; this.lastX = e.clientX; return; }
+    if (e.button === 2 || (e.button === 0 && e.ctrlKey)) { this.turnId = e.pointerId; this.lastX = e.clientX; this.lastY = e.clientY; return; }
     if (e.button !== 0 || this.pts) return;
     this.fire(this.gate.down(now()));
     this.arm();
@@ -147,7 +157,7 @@ export class Input {
   private pointerMove = (e: PointerEvent): void => {
     if (e.pointerId === this.turnId) {
       if (!(e.buttons & 3)) { this.turnId = -1; return; }
-      this.look += (e.clientX - this.lastX) * DRAG; this.lastX = e.clientX; return;
+      this.look += (e.clientX - this.lastX) * DRAG; this.lift -= (e.clientY - this.lastY) * DRAG * 0.8; this.lastX = e.clientX; this.lastY = e.clientY; return;
     }
     if (!this.pts) {
       if (this.gate.waiting) { this.gate.hover(Math.hypot(e.clientX - this.hoverX, e.clientY - this.hoverY)); this.arm(); }

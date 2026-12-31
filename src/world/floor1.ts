@@ -1,3 +1,4 @@
+import { focusOf } from '../core/focus';
 import { Material, Matrix, Mesh, Quaternion, RenderingGroup, StandardMaterial, Vector3 } from '@babylonjs/core';
 import { FLOORS, LAYOUT } from '../core/data';
 import type { Circle } from '../core/types';
@@ -7,11 +8,14 @@ import { buildCitadel, crystal, fallStrip, floatIsle, n3 } from './citadel';
 import { arcadeTower, house, roundTower, sign } from './floor1-build';
 import { clamp, cross, fallMaterial, Halos, hex, hullMaterial, Kit, mix, mul, rng, smooth, Stamp, VEIL, veilMaterial, WindPlugin, windClock, type P3, type RGB } from './floor1-geo';
 import { landGrid, pathD, trackD, wildD, wildGround, WOOD_LINE, woodA } from './floor1-land';
-import { buildWilds } from './floor1-wilds';
+import { buildWilds, downsPlot } from './floor1-wilds';
+import { buildMeadow, type Meadow, type Plot } from './meadow';
 import { armourStand, shield, stall, sword, table, well } from './floor1-market';
 import { balustrade, bannerCloth, barrel, bush, C, column, crate, Dresser, fallenColumn, ivy, lampPost, lantern, leaves, pot, rockPile, rubble, sack, tree, wallRun } from './floor1-props';
 import { buildForestPath } from './forest-path';
 import { buildFarms, withFarms, FARM_SOUNDS } from './floor1-farms';
+import { buildVale, type Painted } from './floor1-vale';
+import { valeD, VALE_SOUNDS } from './floor1-vale-plan';
 import { skyLight } from '../render/skylight';
 import { createSky } from './sky';
 import { bumpOf, texArena, texBlob, texCobble, texFlag, texFrieze, texGrass, texLeaf, texPlanks, texPlaster, texRock, texRoof, texStone, texTimber, texWater } from './textures';
@@ -62,7 +66,7 @@ export const buildFloor1: BuildFloor = async (stage: Stage): Promise<FloorWorld>
 
   // ---------- land ----------
   const GA = hex('#c3cb92'), GB = hex('#8ca56a'), GC = hex('#e2d199'), RO = hex('#f2dcc0'), RD = hex('#b397a0');
-  const gTint = (x: number, z: number): RGB => { const a = clamp(0.5 + n3(x * 0.045, 2, z * 0.045) * 1.2), b = clamp(n3(x * 0.16, 8, z * 0.16) * 1.4); const far = smooth(-13, -26, x), lush = mix(hex('#bfe07a'), hex('#86bd58'), a); return mix(mix(mix(GA, GB, a), GC, b * 0.5), mix(lush, hex('#e6e08c'), b * 0.28), far); };
+  const gTint = (x: number, z: number): RGB => { const a = clamp(0.5 + n3(x * 0.045, 2, z * 0.045) * 1.2), b = clamp(n3(x * 0.16, 8, z * 0.16) * 1.4); const far = smooth(-13, -26, x), lush = mix(hex('#9dbb62'), hex('#6f9c48'), a); return mix(mix(mix(GA, GB, a), GC, b * 0.5), mix(lush, hex('#e6e08c'), b * 0.28), far); };
   const N = [64, 116], ext = [SEAM - 0.4, 100, -136, 40], at = (u: number, v: number): P3 => { const x = ext[0] + u * (ext[1] - ext[0]), z = ext[2] + v * (ext[3] - ext[2]); return [x, ground(x, z), z]; };
   X.k.surf('grass', N[0], N[1], at, { side: [0, 1, 0], ink: 0, keep: (p, n) => n[1] > 0.62 && p[1] > -14, tint: (_u, _v, p) => mul(gTint(p[0], p[2]), 1 - 0.35 * smooth(-0.2, -5, p[1])), map: (_u, _v, p) => [p[0] / 9, p[2] / 9] });
   X.k.surf('rock', N[0], N[1], at, { side: [0, 1, 0], ink: 0, keep: (p, n) => !(n[1] > 0.62 && p[1] > -14) && p[1] > -51, tint: (_u, _v, p) => mix(p[1] > -1.4 ? GB : RO, RD, clamp(-p[1] / 34 + n3(p[0] * 0.09, p[1] * 0.1, p[2] * 0.09) * 0.4)), map: (_u, _v, p) => [(p[0] + p[2]) / 11, p[1] / 9 + (p[0] - p[2]) / 40] });
@@ -227,30 +231,35 @@ export const buildFloor1: BuildFloor = async (stage: Stage): Promise<FloorWorld>
   for (let i = 0; i < 170; i++) { const z = -100 + R() * 122, x = (R() - 0.5) * 34; motes.add(x, 0.4 + R() * 3.5, z, 0.05 + R() * 0.07, i % 5 ? [0.9, 0.7, 0.35] : [0.4, 0.85, 0.95], 0.2, 1, 0); }
 
   // ---------- grass ----------
-  const blades = (tk: Stamp | null, fk: Stamp | null) => { const e = 0.51; for (let i = 0; i < 3; i++) { const t = i * 1.05, c = Math.cos(t) * 0.5, s = Math.sin(t) * 0.5, b: [number, number, number, number] = [0.72, 0.76, 0.66, 0], u: [number, number, number, number] = [1.08, 1.08, 1, 0.8]; tk?.kit.card('leaf', [[-c, -0.04, -s], [c, -0.04, s], [c, 0.82, s], [-c, 0.82, -s]], [[e, 0.004], [0.99, 0.004], [0.99, 0.49], [e, 0.49]], [0, 1, 0.12], [b, b, u, u]); if (i < 2) fk?.kit.card('leaf', [[-c, 0.16, -s], [c, 0.16, s], [c, 0.95, s], [-c, 0.95, -s]], [[e, 0.51], [0.99, 0.51], [0.99, 0.99], [e, 0.99]], [0, 1, 0.12], [u, u, u, u]); } };
-  const tuft = new Stamp(new Kit('f1-tuft')), flower = new Stamp(new Kit('f1-flower')); blades(tuft, flower);
-  const sow = (x: number, z: number, s: number) => tuft.add(x, ground(x, z) + (flatD(x, z) < 0 ? 0.07 : 0), z, R() * 3.1, s * (0.9 + R() * 0.5), s * (0.75 + R() * 0.55), s, mul(gTint(x, z), 0.94 + R() * 0.14));
-  for (let i = 0; i < 6800; i++) { const z = -57 + R() * 23.5, x = (R() - 0.5) * 24, d = Math.abs(x - road(z)); if (d < 2.6 + R() * 1.6 || (z > -37 && d < (z + 41) * 2 + R() * 2)) continue; sow(x, z, 0.36 + R() * 0.22 + smooth(5, 11, d) * 0.16); }
-  for (let i = 0; i < 4200; i++) { const s = i % 2 ? 1 : -1, x = s * (12.4 + R() * R() * 20), z = -62 + R() * 28; if (x < 0 && wildD(x, z) < 9) continue; if (landD(x, z) > -2.5 || flatD(x, z) < 0) continue; sow(x, z, 0.5 + R() * 0.3); }
-  for (let i = 0; i < 520; i++) { const t = R() * TAU, r = 18.6 + R() * 1.6; if (Math.abs(Math.sin(t) * r) < 5 && Math.cos(t) < 0) continue; tuft.add(Math.sin(t) * r, 0.02, Math.cos(t) * r, R() * 3, 0.25 + R() * 0.2, 0.22 + R() * 0.22, 0.25, mul(GB, 1.05)); }
-  const FC = [hex('#ffc2d0'), hex('#ffe58f'), hex('#ffffff'), hex('#d9c0ff')]; for (let i = 0; i < 620; i++) { const s = R() < 0.5 ? 1 : -1, z = -56 + R() * 20.5, x = s * (4.6 + R() * 6.6), g = Math.floor((n3(x * 0.2, 1, z * 0.2) + 1) * 2) % 4; if (Math.abs(x) < 4.2 + (z + 41) * 1.3) continue; flower.add(x, 0, z, R() * 3, 0.24 + R() * 0.14, 0.32 + R() * 0.16, 0.24, FC[g]); }
+  // Lawns beside the road to the citadel and the open downs share one meadow.
+  const lawn = (x: number, z: number, c: number): Plot | null => {
+    const d = Math.abs(x - road(z)), y = ground(x, z) + (flatD(x, z) < 0 ? 0.07 : 0), tint: RGB = [1, 1, 1];
+    if (Math.abs(x) < 12 && z > -57 && z < -33.5) return d < 2.6 + c * 1.2 || (z > -37 && d < (z + 41) * 2 + c * 2) ? null : { y, tall: 0.42 + 0.5 * smooth(4, 10, d), flowers: smooth(4, 7, d), tint };
+    if (Math.abs(x) > 12.4 && Math.abs(x) < 32 && z > -62 && z < -34 && !(landD(x, z) > -2.5 || flatD(x, z) < 0)) return { y, tall: 0.95, flowers: 1, tint };
+    const a = x - T.x, b = z - T.z, e = Math.hypot(a, b); if (e > 18.4 && e < 20.4 && !(Math.abs(a) < 5 && b < 0)) return { y: 0.02, tall: 0.4, flowers: 1, tint }; // along the foot of the town's walls
+    return null;
+  };
+  const chance = rng(515), meadow = buildMeadow({ stage, seed: 2024, box: [[-134, -106, -12, -30], [-12, -62, 32, -33.5], [-12, T.z - 21, 21, -62]], at: (x, z) => { const c = chance(); return (x < -12 ? downsPlot(x, z, land.height, c) : null) ?? lawn(x, z, c); } });
 
   // ---------- assemble ----------
   const meshes: Mesh[] = [], hulls: Mesh[] = [];
   for (const d of [D, F, A]) { const b = d.k.build(scene, mats, hullMat); meshes.push(...b.meshes); if (b.hull) hulls.push(b.hull); hulls.push(...b.meshes.filter((m) => m.name.endsWith('-leaf'))); }
-  meshes.push(...X.k.build(scene, mats, null).meshes, ...vk.build(scene, mats, null).meshes); for (const s of [tuft, flower]) meshes.push(...s.build(scene, mats, null).meshes);
+  meshes.push(...X.k.build(scene, mats, null).meshes, ...vk.build(scene, mats, null).meshes);
   const wheel = mill.build(scene, mats, null).meshes[0]; wheel.position.set(MILL.x, ground(MILL.x, MILL.z) + 2.05, MILL.z); wheel.unfreezeWorldMatrix(); meshes.push(wheel);
   for (const m of meshes) if (/-(blob|veil|fall|lit)$/.test(m.name)) m.receiveShadows = false;
   for (const h of hulls) shadows.addShadowCaster(h, false);
-  const wilds = buildWilds(scene, mats, hullMat, (n, s) => mk(n, s), land.height, halo, () => { const s = new Stamp(new Kit('f1-tuftw')); blades(s, null); return s; }, () => { const s = new Stamp(new Kit('f1-flowerw')); blades(null, s); return s; }, gTint);
+  const wilds = buildWilds(scene, mats, hullMat, (n, s) => mk(n, s), land.height, halo, gTint);
   meshes.push(...wilds.meshes); hulls.push(...wilds.hulls, ...wilds.casters); for (const h of [...wilds.hulls, ...wilds.casters]) shadows.addShadowCaster(h, false); for (const m of wilds.meshes) if (/-(blob|veil|fall|lit)$/.test(m.name)) m.receiveShadows = false;
   // The old wood, south of the Stag's Hollow. It streams in once the player has left the town and comes near.
   const wood = buildForestPath({
     stage, path: WOOD_LINE, height: land.height, depth: 15, back: 10, reach: 85, seed: 4711, close: true, logs: [{ s: 60, over: true, y: 4.9, tilt: 0.72 }, { s: 27, over: false }],
-    avoid: [{ x: -76, z: -86, r: 12 }, { x: -83, z: -95, r: 3.2 }, { x: -86.5, z: -98.6, r: 4.6 }, { x: -62.2, z: -150.3, r: 0.95 }], when: (c) => c.x < -14 && c.x > -190, instead: (at) => { meshes.push(...wilds.instead(at)); },
+    avoid: [{ x: -76, z: -86, r: 12 }, { x: -83, z: -95, r: 3.2 }, { x: -86.5, z: -98.6, r: 4.6 }, { x: -62.2, z: -150.3, r: 0.95 }], when: (c) => c.x < -14 && c.x > -130 && !(c.x < -96 && c.z < -95), instead: (at) => { meshes.push(...wilds.instead(at)); },
   });
   colliders.push(...wood.colliders.filter((c) => LAND.some((w) => dist(c.x, c.z, w.x, w.z) < w.r + c.r + 0.5)));
   const farms = buildFarms(stage, mats, hullMat, land, gTint, meshes); colliders.push(...farms.colliders);
+  // Amberfell and the abbey; once its models are there, grown trees take the place of the painted ones on the downs and the farms.
+  const soft = [...[wilds.soft, farms.soft].flatMap((q) => [...q.oaks.map((s, i) => [s, 'oak' + (i % 2), 0.86] as const), ...q.pines.map((s, i) => [s, i % 2 ? 'pine1' : 'pine0', 0.66] as const), ...q.bushes.map((s) => [s, 'bush1', 0.72] as const)]), ...farms.soft.poplars.map((s) => [s, 'poplar', 0.98] as const), ...farms.soft.apples.map((s) => [s, 'apple', 0.95] as const)];
+  const vale = buildVale({ stage, height: land.height, painted: () => soft.flatMap(([s, kind, k]) => s.spots().map((p): Painted => ({ kind, ...p, y: land.height(p.x, p.z), s: p.s * k, sy: p.sy * k }))), swap() { for (const [s] of soft) for (const m of s.meshes) { m.layerMask = 0; shadows.removeShadowCaster(m, false); } } }); colliders.push(...vale.colliders);
   const flag = new Stamp(new Kit('f1-banner')); bannerCloth(flag.kit, 1.35, 4.2, C.red, C.gold); banners.forEach(() => flag.add(0, 0, 0, 0)); flag.build(scene, mats, null, true);
   const rods = new Stamp(new Kit('f1-rod')); rods.kit.rod('wood', [-0.85, 0, 0], [0.85, 0, 0], 0.045, 8, { color: C.wood }); rods.kit.surf('cloth', 10, 1, (u, v) => [(v - 0.5) * 1.35, -0.06 + Math.sin(u * TAU) * 0.11, 0.05 + Math.cos(u * TAU) * 0.11], { wrap: true, ink: 0, tint: () => [...C.red, 0] }); banners.forEach((b) => rods.add(b.x, 5.55, b.z, b.yaw)); rods.build(scene, mats, null);
   meshes.push(...flag.meshes, ...rods.meshes);
@@ -276,11 +285,13 @@ export const buildFloor1: BuildFloor = async (stage: Stage): Promise<FloorWorld>
     for (const m of new Set([...meshes, ...hulls])) { if (/^f1-(far|fir)/.test(m.name)) continue; const wide = /^f1-(downs|wtree|pine|wrock|shrub|drywall|rail|pebble)/.test(m.name) && inner; const b = m.getBoundingInfo().boundingBox, far = wide || Math.hypot(Math.max(b.minimumWorld.x - c.x, c.x - b.maximumWorld.x, 0), Math.max(b.minimumWorld.z - c.z, c.z - b.maximumWorld.z, 0)) > 38; if (far && !rested.has(m) && m.isEnabled(false)) { m.setEnabled(false); rested.add(m); } else if (!far && rested.delete(m)) m.setEnabled(true); }
   };
   const approach = (v: number, to: number, s: number) => (v < to ? Math.min(to, v + s) : Math.max(to, v - s));
-  return {
-    colliders, portal: { ...PORTAL }, surface: 'stone', settled: () => wood.ready || wood.failed, sounds: FARM_SOUNDS,
+  /** strike: a blade swung here, towards yaw; returns how many old jars break. */
+  const world: FloorWorld & { strike(x: number, z: number, yaw: number): number; meadow: Meadow } = {
+    strike: vale.strike, meadow,
+    colliders, portal: { ...PORTAL }, surface: 'stone', settled: () => { const c = scene.activeCamera?.globalPosition; return vale.ready || vale.failed ? wood.ready || wood.failed || (!!c && valeD(c.x, c.z) < 30) : false; }, sounds: [...FARM_SOUNDS, ...VALE_SOUNDS],
     height: (x, z) => (x > -11 ? 0 : x > -14 ? land.height(x, z) * smooth(-11, -14, x) : land.height(x, z)),
     update(dt, time) {
-      const cam = scene.activeCamera; if (cam) { wood.update(dt, time, cam.globalPosition); rest(dt, cam.globalPosition); } if (skyLight.amount > 0) { daylight(); wood.light(); } /* underground the dungeon owns the light */ windClock.t = time; wheel.rotation.x = time * 0.35; wilds.update(time); if (cam) farms.update(dt, time, cam.globalPosition);
+      const cam = scene.activeCamera; if (cam) { const at = focusOf(cam); wood.update(dt, time, at); vale.update(dt, time, at); rest(dt, at); if (at.x > 60) meadow.hide(); else { const f = cam.getForwardRay(1).direction; meadow.update(dt, at, Math.atan2(f.x, f.z), deep ? 0.6 : 1); } } if (skyLight.amount > 0) { daylight(); wood.light(); vale.light(); } /* underground the dungeon owns the light */ windClock.t = time; wheel.rotation.x = time * 0.35; wilds.update(time); if (cam) farms.update(dt, time, focusOf(cam));
       if (cam) { const g = cam.globalPosition; pillarMat.setVector3('uCam', g); sky.update(dt, time, g); veil.setVector3('uCam', g); fall.setVector3('uCam', g); } citadel.update(dt, time);
       for (const m of [veil, barrierMat, pillarMat]) m.setFloat('uT', time); fall.setFloat('uT', time); halo.update(time); arenaHalo.update(time); motes.update(time);
       if (sealed !== sealTo) { sealed = approach(sealed, sealTo, dt * 2.2); barrier.setEnabled(sealed > 0); barrierMat.setFloat('uOn', sealed); }
@@ -289,8 +300,9 @@ export const buildFloor1: BuildFloor = async (stage: Stage): Promise<FloorWorld>
     },
     setSealed(on) { sealTo = on ? 1 : 0; }, setCleared(on) { clearTo = on ? 1 : 0; },
     dispose() {
-      wood.dispose(); farms.dispose(); daylight(); if (deep) scene.setRenderingOrder(0); hulls.forEach((h) => shadows.removeShadowCaster(h, false)); [...meshes, ...hulls, barrier, pillar].forEach((m) => m.dispose()); [halo, arenaHalo, motes].forEach((h) => h.dispose());
+      wood.dispose(); vale.dispose(); meadow.dispose(); farms.dispose(); daylight(); if (deep) scene.setRenderingOrder(0); hulls.forEach((h) => shadows.removeShadowCaster(h, false)); [...meshes, ...hulls, barrier, pillar].forEach((m) => m.dispose()); [halo, arenaHalo, motes].forEach((h) => h.dispose());
       Object.values(mats).forEach((m) => m.dispose()); [barrierMat, pillarMat, hullMat].forEach((m) => m.dispose()); [...Object.values(tx), ...Object.values(bump)].forEach((t) => t.dispose()); citadel.dispose(); sky.dispose();
     },
   };
+  return world;
 };

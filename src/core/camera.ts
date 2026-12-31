@@ -7,6 +7,7 @@ import type { Circle, Entity, SimState } from './types';
 const damp = (a: number, b: number, k: number, dt: number) => a + (b - a) * (1 - Math.exp(-k * dt));
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
+const FIGHT = { dist: 5, height: 2.35 };
 /** Third-person follow camera; swings behind the player to frame the locked target. */
 export class GameCamera {
   readonly cam: FreeCamera;
@@ -14,14 +15,20 @@ export class GameCamera {
   baseFov = 0.95;
   private pos = new Vector3(0, 3, -96);
   private look = new Vector3(0, 1.4, -88);
-  private dist = 5; private height = 2.3; private floor = 0; private rise = 0;
+  /** How far behind and how high the camera sits while exploring; near enemies it falls back to FIGHT. */
+  roam = { dist: 4, height: 2.02 };
+  private dist = 4; private height = 2.02; private busy = false; private floor = 0; private rise = 0;
   private want = new Vector3(); private aim = new Vector3();
   constructor(scene: Scene) {
     this.cam = new FreeCamera('game', this.pos.clone(), scene);
     this.cam.minZ = 0.15; this.cam.maxZ = 2500; this.cam.fov = this.baseFov; this.cam.inputs.clear();
   }
+  /** Distance it would keep with nothing in the way. */
+  get reach(): number { return this.dist; }
   /** Where the camera is looking. */
-  get lookAt(): Vector3 { return this.look; }
+  get lookAt(): Vector3 { return this.over ?? this.look; }
+  /** Set while another view (core/viewcam.ts) has turned the camera elsewhere. */
+  over: Vector3 | null = null;
   snap(p: Entity) { this.yaw = p.yaw; this.place(p, null, 0, []); this.pos.copyFrom(this.want); this.look.copyFrom(this.aim); }
 
   update(s: SimState, look: number, dt: number, colliders: Circle[], shake: Vector3, fovKick: number) {
@@ -32,6 +39,8 @@ export class GameCamera {
       const to = Math.atan2(target.x - p.x, target.z - p.z);
       this.yaw += wrap(to - this.yaw) * (1 - Math.exp(-5 * dt));
     }
+    // Leave a little later than it came, so the camera does not swing in and out at the edge.
+    const reach = this.busy ? 16 : 12; this.busy = s.entities.some((e) => e.alive && (e.kind === 'mob' || e.kind === 'boss') && Math.abs(e.x - p.x) < reach && Math.abs(e.z - p.z) < reach);
     this.place(p, target, dt, colliders);
     const k = 1 - Math.exp(-9 * dt);
     Vector3.LerpToRef(this.pos, this.want, k, this.pos);
@@ -43,8 +52,8 @@ export class GameCamera {
 
   private place(p: Entity, target: Entity | null, dt: number, colliders: Circle[]) {
     const big = target ? target.kind === 'boss' : false;
-    this.dist = damp(this.dist, big ? 6.4 : target ? 5.4 : 5, 3, dt || 1);
-    this.height = damp(this.height, big ? 2.7 : 2.35, 3, dt || 1);
+    this.dist = damp(this.dist, big ? 6.4 : target ? 5.4 : this.busy ? FIGHT.dist : this.roam.dist, 2.2, dt || 1);
+    this.height = damp(this.height, big ? 2.7 : target || this.busy ? FIGHT.height : this.roam.height, 2.2, dt || 1);
     const sx = Math.sin(this.yaw), sz = Math.cos(this.yaw);
     // Shoulder offset keeps the player off-centre so the guardian stays readable.
     const side = big ? 1.1 : 0.45;

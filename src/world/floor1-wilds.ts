@@ -5,17 +5,27 @@ import { house } from './floor1-build';
 import { clamp, Halos, hex, Kit, mix, mul, smooth, Stamp, type P3, type RGB } from './floor1-geo';
 import { CAVE, PATHS, pathD, trackD, V, wildD, woodA } from './floor1-land';
 import { FARM_X, farmland } from './floor1-farms-plan';
+import { inVale } from './floor1-vale-plan';
 import type { Spot } from './forest-kit';
+import type { Plot } from './meadow';
 import { stall, table, well } from './floor1-market';
 import { bed, climber, dressSquare, villageLife } from './floor1-village';
 import { barrel, bush, C, column, crate, Dresser, fallenColumn, lampPost, lantern, leaves, pot, rockPile, rubble, sack, tree } from './floor1-props';
 
 const TAU = Math.PI * 2, F = FLOORS[1];
 type H = (x: number, z: number) => number;
-export interface Wilds { meshes: Mesh[]; hulls: Mesh[]; casters: Mesh[]; update(t: number): void; /** Painted trees and stones where the old wood would stand, should it fail to load. */ instead(at: ReadonlyMap<string, Spot[]>): Mesh[] }
+export interface Wilds { meshes: Mesh[]; hulls: Mesh[]; casters: Mesh[]; update(t: number): void; /** Painted trees and stones where the old wood would stand, should it fail to load. */ instead(at: ReadonlyMap<string, Spot[]>): Mesh[]; /** Painted trees and bushes: oaks, pines, bushes; their meshes give way to grown ones. */ soft: { oaks: Stamp[]; pines: Stamp[]; bushes: Stamp[] } }
+
+/** What grows at a place on the downs: nothing on the ways, short turf in camps so that warnings on the ground can be seen, long grass elsewhere. */
+export function downsPlot(x: number, z: number, height: H, chance: number): Plot | null {
+  const w = wildD(x, z); if (w > 9 || (w > 0 && chance < w / 9)) return null;
+  const p = pathD(x, z), v = Math.hypot(x - V.x, z - V.z), c = Math.hypot(CAVE.x - x, CAVE.z - z); if (p < 1.3 + chance * 0.5 || v < 8.7 || c < 4 || (c < 12 && (x - CAVE.x) * Math.sin(CAVE.yaw) + (z - CAVE.z) * Math.cos(CAVE.yaw) < 0)) return null;
+  const y = height(x, z); if (y < -0.6) return null; const camp = F.camps.reduce((d, q) => Math.min(d, Math.hypot(q.x - x, q.z - z) - q.r), 99);
+  return { y, tall: Math.max(0.3, smooth(0.9, 2.8, p) * smooth(-1.5, 1.5, camp) * smooth(8.5, 12, v)) * (v < V.r ? 0.72 : 1), flowers: smooth(0, 4, camp), tint: [1, 1, 1] };
+}
 
 /** Everything that stands on the downs. `at` runs a builder in a frame that sits on the ground. */
-export function buildWilds(scene: Scene, mats: Record<string, Material>, hullMat: Material, mk: (n: string, s: number) => Dresser, height: H, halo: Halos, tuftOf: () => Stamp, flowerOf: () => Stamp, tint: (x: number, z: number) => RGB): Wilds {
+export function buildWilds(scene: Scene, mats: Record<string, Material>, hullMat: Material, mk: (n: string, s: number) => Dresser, height: H, halo: Halos, tint: (x: number, z: number) => RGB): Wilds {
   const D = mk('downs', 21), W = mk('village', 22), Q = mk('hollow', 23), R = D.R;
   const at = (d: Dresser, x: number, z: number, yaw: number, f: () => void, dy = 0) => d.k.at(x, height(x, z) + dy, z, yaw, f);
   const clear = (x: number, z: number, r: number) => pathD(x, z) > r && trackD(x, z) > r && woodA(x, z) > 13 && F.finds.every((f) => Math.hypot(f.x - x, f.z - z) > r + 1) && F.npcs.every((n) => Math.hypot(n.x - x, n.z - z) > r + 0.8) && Math.hypot(x - V.x, z - V.z) > V.r - 1 && Math.hypot(CAVE.x - x, CAVE.z - z) > 6 && F.camps.every((c) => Math.hypot(c.x - x, c.z - z) > c.r - 0.5);
@@ -42,7 +52,7 @@ export function buildWilds(scene: Scene, mats: Record<string, Material>, hullMat
   const rail = new Stamp(new Kit('f1-rail')); { const k = rail.kit; for (const x of [-1.25, 1.25]) k.box('wood', x, -0.2, 0, 0.13, 1.3, 0.13, { color: C.woodL }); for (const y of [0.42, 0.82]) k.box('wood', 0, y, 0.05, 2.7, 0.11, 0.06, { color: C.woodL, rz: 0.02 }); }
 
   /** Plants, but never inside the old wood nor on the track to it. */
-  const plant = (s: Stamp, x: number, y: number, z: number, ...o: [yaw: number, sx?: number, sy?: number, sz?: number, tint?: RGB]) => { if (!farmland(x, z) && woodA(x, z) > 13.6 + n3(x * 0.4, 3, z * 0.4) * 2 && trackD(x, z) > 1.7) s.add(x, y, z, ...o); };
+  const plant = (s: Stamp, x: number, y: number, z: number, ...o: [yaw: number, sx?: number, sy?: number, sz?: number, tint?: RGB]) => { if (!farmland(x, z) && !inVale(x, z) && woodA(x, z) > 13.6 + n3(x * 0.4, 3, z * 0.4) * 2 && trackD(x, z) > 1.7) s.add(x, y, z, ...o); };
   /** Natural edges: every stretch of the boundary gets something a person would not walk through. */
   F.wilds.slice(0, 7).forEach((c, n) => {
     const step = 2.45 / c.r;
@@ -59,13 +69,13 @@ export function buildWilds(scene: Scene, mats: Record<string, Material>, hullMat
   });
   // Woods outside the edges, thinning uphill, with pines on the high ground.
   for (let i = 0, n = 0; i < 5200 && n < 330; i++) {
-    const x = -178 + R() * 160, z = -160 + R() * 132, w = wildD(x, z), y = height(x, z); if (w < 2.6 || w > 62 || y < -1.5 || y > 34) continue;
+    const x = -178 + R() * 160, z = -160 + R() * 132, w = wildD(x, z), y = height(x, z); if (w < 2.6 || w > 62 || y < -1.5 || y > 34 || inVale(x, z, 40)) continue;
     const dy = Math.abs(height(x + 1.2, z) - y) + Math.abs(height(x, z + 1.2) - y); if (dy > 1.9 || n3(x * 0.04, 61, z * 0.04) < -0.12 || Math.hypot(x + 74, z + 42) < 7 || (x > -46 && z < -66)) continue;
     n++; const s = 0.75 + R() * 0.6; if (y > 9 || (w > 16 && R() < 0.6)) plant(pine, x, y - 0.2, z, R() * 6, s * 1.1, s * (1 + R() * 0.3)); else plant(kinds[(R() * 4) | 0], x, y - 0.6 * s, z, R() * 6, s);
   }
   // Dark firs on the hills round the old wood: what one sees between its trunks.
   const fir = new Stamp(new Kit('f1-fir')); { const k = fir.kit; k.cyl('wood', 0, -0.4, 0, 0.2, 0.1, 3, 5, { color: hex('#3b2d22'), ink: 0 }); for (let i = 0; i < 5; i++) k.surf('paint', 9, 1, (u, v) => { const a = u * TAU, q = (2.3 - i * 0.4) * v * (1 + 0.12 * Math.sin(a * 4 + i * 2)); return [Math.sin(a) * q, 0.35 + i * 1.6 + 2.3 * (1 - v), Math.cos(a) * q]; }, { wrap: true, ink: 0, side: [0, 1, 0], tint: (_u, v) => mul(hex('#46602f'), 0.6 + v * 0.35 + i * 0.05) }); }
-  for (let i = 0, n = 0; i < 6000 && n < 300; i++) { const x = -122 + R() * 104, z = -194 + R() * 104, a = woodA(x, z); if (a < 23 || a > 46 || R() < (a - 30) / 34 || wildD(x, z) < 4) continue; const y = height(x, z); if (y < 0) continue; n++; const s = 0.85 + R() * 0.75; fir.add(x, y, z, R() * 6, s, s * (0.95 + R() * 0.45), s, mul([1, 1, 1], 0.8 + R() * 0.35)); }
+  for (let i = 0, n = 0; i < 6000 && n < 300; i++) { const x = -122 + R() * 104, z = -194 + R() * 104, a = woodA(x, z); if (a < 23 || a > 46 || R() < (a - 30) / 34 || wildD(x, z) < 4 || inVale(x, z, 26)) continue; const y = height(x, z); if (y < 0) continue; n++; const s = 0.85 + R() * 0.75; fir.add(x, y, z, R() * 6, s, s * (0.95 + R() * 0.45), s, mul([1, 1, 1], 0.8 + R() * 0.35)); }
   // A few trees and boulders on the walkable grass, as cover and landmarks.
   for (let i = 0, n = 0; i < 900 && n < 24; i++) {
     const x = -104 + R() * 86, z = -98 + R() * 64; if (wildD(x, z) > -1.6 || !clear(x, z, 3.1)) continue;
@@ -158,26 +168,12 @@ export function buildWilds(scene: Scene, mats: Record<string, Material>, hullMat
     rubble(Q, 4.8, 1.2, 6, 1.4, 0.6); for (const [x, z] of [[-4.8, 1.2], [4.4, 2.8]] as const) { leaves(k, R, x, 0.3, z, 0.8, 16, hex('#9fb86a'), 'leaf', 0.9, 0.3); }
   });
 
-  // ---------- grass and flowers, in patches so that far ones are skipped ----------
-  const cells = new Map<string, { t: Stamp; f: Stamp }>(), cell = (x: number, z: number) => { const k = `${Math.floor(x / 26)},${Math.floor(z / 26)}`; let c = cells.get(k); if (!c) cells.set(k, (c = { t: tuftOf(), f: flowerOf() })); return c; };
-  const FC = [hex('#ffc2d0'), hex('#ffe58f'), hex('#ffffff'), hex('#d9c0ff'), hex('#ff9f8f')];
-  for (let i = 0, n = 0; i < 160000 && n < 46000; i++) {
-    const x = -134 + R() * 122, z = -106 + R() * 76, w = wildD(x, z); if (w > 9 || (w > 0 && R() < w / 9)) continue;
-    const p = pathD(x, z), v = Math.hypot(x - V.x, z - V.z); if (p < 1.9 + R() * 0.7 || v < 9.6 || Math.hypot(CAVE.x - x, CAVE.z - z) < 4 || (Math.hypot(CAVE.x - x, CAVE.z - z) < 12 && (x - CAVE.x) * Math.sin(CAVE.yaw) + (z - CAVE.z) * Math.cos(CAVE.yaw) < 0)) continue;
-    const y = height(x, z); if (y < -0.6) continue;
-    // Camps stay short, so red warnings on the ground can be seen.
-    const camp = F.camps.some((c) => Math.hypot(c.x - x, c.z - z) < c.r), long = smooth(-0.1, 0.35, n3(x * 0.06, 71, z * 0.06)), tall = !camp && R() < 0.3, s = camp ? 0.2 + R() * 0.09 : tall ? (0.36 + R() * 0.24) * (1 + long * 0.7) : 0.25 + R() * 0.12 * (v < V.r ? 0.7 : 1);
-    n++; const c = cell(x, z); plant(c.t, x, y, z, R() * 3.1, s * (1.25 + R() * 0.6), s * (0.8 + R() * 0.6), s * 1.2, mul(mix(tint(x, z), hex('#f0e58a'), long * 0.3), 1.04 + R() * 0.14));
-    if (!camp && R() < 0.02 + (n3(x * 0.13, 81, z * 0.13) > 0.28 ? 0.22 : 0)) plant(c.f, x + 0.2, y, z, R() * 3, 0.26 + R() * 0.14, 0.36 + R() * 0.2, 0.26, FC[Math.floor((n3(x * 0.09, 91, z * 0.09) + 1) * 2.49)]);
-  }
-
-  // short thick growth where the lawns meet the square and the paths, with pebbles trodden out to the sides
+  // Pebbles trodden out to the sides of the square and the paths. The grass itself is meadow.ts, see downsPlot.
   const pebble = new Stamp(new Kit('f1-pebble')); pebble.kit.ball('rock', 0, 0.2, 0, 0.5, 0.34, 0.42, 7, { ink: 0, color: hex('#eadbc4') });
-  for (let i = 0, n = 0, m = 0; i < 90000 && n < 9000; i++) {
+  for (let i = 0, m = 0; i < 90000 && m < 1500; i++) {
     const near = R() < 0.5, a = R() * TAU, q = 8.5 + R() * R() * 8, x = near ? V.x + Math.sin(a) * q : -134 + R() * 122, z = near ? V.z + Math.cos(a) * q : -106 + R() * 76; if (wildD(x, z) > 2) continue;
     const p = pathD(x, z), v = Math.hypot(x - V.x, z - V.z); if (p < 1.25 || (!near && p > 2.5) || v < 8.5 || Math.hypot(CAVE.x - x, CAVE.z - z) < 12) continue; const y = height(x, z); if (y < -0.6) continue;
-    if (p < 2 && m < 1500 && R() < 0.3) { m++; const s = 0.07 + R() * R() * 0.22; plant(pebble, x, y - s * 0.1, z, R() * 6, s, s, s, mul([1, 1, 1], 0.8 + R() * 0.3)); continue; }
-    n++; const s = 0.15 + R() * 0.13, c = cell(x, z); plant(c.t, x, y, z, R() * 3.1, s * 1.9, s * (0.8 + R() * 0.6), s * 1.6, mul(tint(x, z), 1 + R() * 0.16)); if (R() < 0.05) plant(c.f, x, y, z, R() * 3, 0.2, 0.24 + R() * 0.1, 0.2, FC[(R() * 5) | 0]);
+    if (p < 2 && R() < 0.3) { m++; const s = 0.07 + R() * R() * 0.22; plant(pebble, x, y - s * 0.1, z, R() * 6, s, s, s, mul([1, 1, 1], 0.8 + R() * 0.3)); }
   }
   const life = villageLife(scene, mats, [V.x, vy, V.z], height);
 
@@ -185,7 +181,6 @@ export function buildWilds(scene: Scene, mats: Record<string, Material>, hullMat
   const meshes: Mesh[] = [], hulls: Mesh[] = [], casters: Mesh[] = [];
   for (const d of [D, W, Q]) { const b = d.k.build(scene, mats, hullMat); meshes.push(...b.meshes); if (b.hull) hulls.push(b.hull); hulls.push(...b.meshes.filter((m) => m.name.endsWith('-leaf'))); }
   for (const s of [...kinds, pine, fir, rock, shrub, hedge, rail]) { const m = s.build(scene, mats, null).meshes; meshes.push(...m); if (s !== fir) casters.push(...m.filter((q) => !/-blob$/.test(q.name))); }
-  for (const c of cells.values()) for (const s of [c.t, c.f]) meshes.push(...s.build(scene, mats, null).meshes);
   meshes.push(...pebble.build(scene, mats, null).meshes, ...life.meshes);
   const sail = sails.build(scene, mats, null).meshes; for (const m of sail) { m.position.set(mx + Math.sin(yawM) * 3.4, my + 9.5, mz + Math.cos(yawM) * 3.4); m.rotation.y = yawM; m.unfreezeWorldMatrix(); m.receiveShadows = false; } meshes.push(...sail);
   // Its own copies of a few shapes: the shaders are already there, so this costs one short frame.
@@ -194,5 +189,5 @@ export function buildWilds(scene: Scene, mats: Record<string, Material>, hullMat
     for (const [n, l] of spots) for (const p of l) { if (/^tree/.test(n)) oak.add(p.x, p.y - 0.4, p.z, p.ry, p.s * 1.25, p.s * 1.5, p.s * 1.25); else if (/^(tan)?rock/.test(n)) stone.add(p.x, p.y - 0.1, p.z, p.ry, p.s); else if (/^young\d/.test(n)) low.add(p.x, p.y, p.z, p.ry, 0.8, 1.2, 0.8, hex('#a9bd80')); }
     return [oak, stone, low].flatMap((s) => s.build(scene, mats, null).meshes);
   };
-  return { meshes, hulls, casters, instead, update(t) { life.update(t); for (const m of sail) m.rotation.z = t * 0.42 + Math.sin(t * 0.3) * 0.12; } };
+  return { meshes, hulls, casters, instead, soft: { oaks: kinds, pines: [pine], bushes: [shrub] }, update(t) { life.update(t); for (const m of sail) m.rotation.z = t * 0.42 + Math.sin(t * 0.3) * 0.12; } };
 }

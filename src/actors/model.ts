@@ -16,13 +16,13 @@ import type { ActorView } from './types';
  * anything missing, broken or unusable falls back to the built-in one, so the game never depends on them.
  */
 const FILES: Partial<Record<Archetype, string[]>> = {
-  hero: ['hero.glb', 'hero.vrm'], vanguard: ['vanguard.glb', 'partner.glb', 'partner.vrm'],
+  hero: ['hero.glb', 'hero.vrm'], vanguard: ['vanguard.glb', 'partner.glb', 'partner.vrm'], climber: ['climber.glb'],
   ignis: ['boss_ignis.glb'], leviathan: ['boss_leviathan.glb'], sentinel: ['boss_sentinel.glb'],
   shardling: ['mob_shardling.glb'], bogcrawler: ['mob_bogcrawler.glb'], gravewisp: ['mob_gravewisp.glb'],
   cragstag: ['mob_cragstag.glb'], lanternmoth: ['mob_lanternmoth.glb'], oathhusk: ['mob_oathhusk.glb'],
 };
-const HEIGHT: Partial<Record<Archetype, number>> = { hero: 1.75, vanguard: 1.69, ignis: 4.2, leviathan: 3.6, sentinel: 4.6, shardling: 1.1, bogcrawler: 1.2, gravewisp: 1.8, cragstag: 3.5, lanternmoth: 2.2, oathhusk: 2.5 };
-const PEOPLE = new Set<Archetype>(['hero', 'vanguard', 'smith', 'merchant', 'townsfolk', 'guard']);
+const HEIGHT: Partial<Record<Archetype, number>> = { hero: 1.75, vanguard: 1.69, climber: 2.0, ignis: 4.2, leviathan: 3.6, sentinel: 4.6, shardling: 1.1, bogcrawler: 1.2, gravewisp: 1.8, cragstag: 3.5, lanternmoth: 2.2, oathhusk: 2.5 };
+const PEOPLE = new Set<Archetype>(['hero', 'vanguard', 'smith', 'merchant', 'townsfolk', 'guard', 'climber']);
 interface Tune { height?: number; yaw?: number; weapon?: boolean; ink?: boolean }
 interface Loaded { box: AssetContainer; tune: Tune; file: string }
 const loaded = new Map<Archetype, Loaded>();
@@ -69,13 +69,15 @@ function body(stage: Stage, m: Loaded, height: number): Body {
   const root = new TransformNode('model-root', scene), holder = new TransformNode('model-holder', scene); holder.parent = root;
   for (const r of inst.rootNodes) r.parent = holder;
   const nodes = holder.getDescendants(false).filter((n): n is TransformNode => n instanceof TransformNode);
-  const made = new Map<Material | null, StandardMaterial>(), meshes: Mesh[] = []; let face: Texture | null = null, lit = 0;
+  const made = new Map<Material | null, StandardMaterial>(), meshes: Mesh[] = [], glows = new Map<StandardMaterial, Color3>(); let face: Texture | null = null, lit = 0;
   const convert = (src: Material | null) => {
     let t = made.get(src); if (t) return t;
     const p = src as PBRMaterial | null, map = (p?.albedoTexture ?? (p as any)?.diffuseTexture ?? null) as BaseTexture | null, tint = p?.albedoColor ?? Color3.White();
     if (map) map.anisotropicFilteringLevel = 8;
     const metal = Math.min(1, p?.metallicTexture ? 0.25 : p?.metallic ?? 0);
-    t = toon(scene, 'model-' + (src?.name ?? 'plain'), tint.toGammaSpace().toHexString(), { map: map as never, bump: (p?.bumpTexture ?? undefined) as never, rough: Math.max(0.35, p?.roughness ?? 0.8), metal: metal * 0.8, rim: src?.name === 'hair' ? 0.12 : 0.3 });
+    t = toon(scene, 'model-' + (src?.name ?? 'plain'), tint.toGammaSpace().toHexString(), { map: map as never, bump: (p?.bumpTexture ?? undefined) as never, rough: Math.max(src?.name === 'eye' ? 0.12 : src?.name === 'glass' ? 0.22 : 0.35, p?.roughness ?? 0.8), metal: metal * 0.8, rim: src?.name === 'hair' ? 0.12 : src?.name === 'eye' ? 0 : 0.3, ...(src?.name === 'glass' && { sss: 1, sssTint: '#ffb050' }) });
+    // Molten glass, lamps: light of their own, which must survive a flash.
+    if (p?.emissiveColor && p.emissiveColor.r + p.emissiveColor.g + p.emissiveColor.b > 0) glows.set(t, p.emissiveColor.scale(p.emissiveIntensity ?? 1));
     if (src) {
       t.sideOrientation = src.sideOrientation; t.backFaceCulling = src.backFaceCulling; t.twoSidedLighting = !src.backFaceCulling;
       t.invertNormalMapX = p!.invertNormalMapX; t.invertNormalMapY = p!.invertNormalMapY;
@@ -100,16 +102,16 @@ function body(stage: Stage, m: Loaded, height: number): Body {
   }
   if (!(hi - lo > 1e-6)) throw new Error('the model has no height');
   const k = (m.tune.height ?? height) / (hi - lo); holder.scaling.setAll(k); holder.position.y = -lo * k;
-  if (m.tune.ink !== false) for (const x of meshes) ink(x, 0.006 / Math.max(1e-6, k * size(x)));
+  if (m.tune.ink !== false) for (const x of meshes) if (!/ember|eye|trim/.test(x.material!.name)) ink(x, 0.006 / Math.max(1e-6, k * size(x)));
   root.computeWorldMatrix(true); for (const n of nodes) n.computeWorldMatrix(true);
   // Soft fill for faces. It follows the scene's own shade colour, so it lifts a face in shadow by day and stays dark at night.
-  const mats = [...made.values()], soft = mats.map((q) => (/^model-(face|skin)$/.test(q.name) ? (q.diffuseColor.set(1.14, 1.11, 1.08), 1) : 0)), base = mats.map((q) => q.diffuseColor.clone()), c = new Color3(); let t = 0, d = 1;
+  const mats = [...made.values()], soft = mats.map((q) => (/^model-(face|skin)$/.test(q.name) ? (q.diffuseColor.set(1.14, 1.11, 1.08), 1) : 0)), base = mats.map((q) => q.diffuseColor.clone()), own = mats.map((q) => glows.get(q)), c = new Color3(); let t = 0, d = 1; mats.forEach((q, i) => own[i] && q.emissiveColor.copyFrom(own[i]!));
   return {
     root, holder, nodes, meshes, mats, groups: inst.animationGroups, face,
-    fill(k) { if (k === lit) return; lit = k; mats.forEach((q, i) => { const b = base[i]; q.diffuseColor.set(b.r * (1 + k), b.g * (1 + k * 0.95), b.b * (1 + k * 0.88)); }); },
+    fill(k) { if (k === lit) return; lit = k; mats.forEach((q, i) => { const b = base[i], k = soft[i] ? lit * 0.3 : lit; /* faces are pale already: full fill washes them out */ q.diffuseColor.set(b.r * (1 + k), b.g * (1 + k * 0.95), b.b * (1 + k * 0.88)); }); },
     flash(color, dur) { c.copyFrom(Color3.FromHexString(color)); t = d = Math.max(0.01, dur); },
     tick(dt) {
-      if (t > 0) { t = Math.max(0, t - dt); for (const q of mats) c.scaleToRef((t / d) * 0.7, q.emissiveColor); }
+      if (t > 0) { t = Math.max(0, t - dt); mats.forEach((q, i) => { c.scaleToRef((t / d) * 0.7, q.emissiveColor); if (own[i]) q.emissiveColor.addInPlace(own[i]!); }); }
       const s = toonLook.shadow, f = 1 - t / d; mats.forEach((q, i) => { if (!soft[i]) return; if (t <= 0) q.emissiveColor.set(0, 0, 0); q.emissiveColor.r += s.r * 0.07 * f; q.emissiveColor.g += s.g * 0.05 * f; q.emissiveColor.b += s.b * 0.03 * f; });
     },
     dispose() { for (const x of meshes) shadows.removeShadowCaster(x); inst.dispose(); for (const q of mats) q.dispose(); holder.dispose(); root.dispose(); },
@@ -183,7 +185,7 @@ function wearModel(stage: Stage, kind: PersonKind, id: number, m: Loaded): Actor
   };
   // Cloth and hair chains, if the file has them.
   const J = (k: string) => joints[index.get(found.get(k)!)!].post, limb = (a: string, b: string, r: number, kind: Limb['kind']): Limb => ({ a: J(a), b: J(b), r, kind });
-  const legR = (s: number) => [limb('thigh' + s, 'shin' + s, 0.098, 'leg'), limb('shin' + s, 'foot' + s, 0.084, 'leg')];
+  const wide = kind === 'climber' ? 1.25 : 1, legR = (s: number) => [limb('thigh' + s, 'shin' + s, 0.098 * wide, 'leg'), limb('shin' + s, 'foot' + s, 0.084 * wide, 'leg')]; // knee plates and wide trousers
   const drape = new Drape([...legR(1), ...legR(-1), limb('arm1', 'fore1', 0.06, 'arm'), limb('arm-1', 'fore-1', 0.06, 'arm'), { a: J('hips0'), b: J('head0'), r: 0.135, kind: 'body' }]), loose: { j: Joint; r: Quaternion }[] = [];
   const cols = new Map<string, TransformNode[]>(); for (const n of bd.nodes) { const m = /^spring_([a-z]+[LR]?)_(\d+)_(\d+|end)$/.exec(n.name); if (m) { const k = `${m[1]}_${m[2]}`, l = cols.get(k) ?? []; l[m[3] === 'end' ? 99 : +m[3]] = n; cols.set(k, l); } }
   for (const [k, sparse] of [...cols].sort(([a], [b]) => +b.startsWith('skirt') - +a.startsWith('skirt'))) {
@@ -220,18 +222,32 @@ function wearModel(stage: Stage, kind: PersonKind, id: number, m: Loaded): Actor
     // A shield is strapped to the forearm, so it moves by as much as the two forearms differ.
     J('fore-1').pos.addToRef(J('hand-1').pos, w).scaleInPlace(0.5); w.y += settle; rig.P[B.foreL].addToRef(rig.P[B.handL], v).scaleInPlace(0.5); rig.P[B.twL].addInPlace(w).subtractInPlace(v); palmDir(-1).scaleToRef(-0.014, v); v.applyRotationQuaternionInPlace(rig.Q[B.twL]); rig.P[B.twL].addInPlace(v);
   };
-  bd.root.parent = own.root;
+  bd.root.parent = own.root; const mime = features(bd.nodes);
   const arms = own.meshes.filter((x) => { const keep = m.tune.weapon !== false && keepWeapon(x as Mesh); if (!keep) { stage.shadows.removeShadowCaster(x); x.setEnabled(false); } return keep; });
   return {
     root: own.root, meshes: [...bd.meshes, ...arms], height: own.height,
     sync(e, dt, time) {
-      own.sync(e, dt, time); sway(dt, time); bd.fill((e as Entity & { fill?: number }).fill ?? 0); bd.tick(dt);
+      own.sync(e, dt, time); sway(dt, time); bd.fill((e as Entity & { fill?: number }).fill ?? 0); bd.tick(dt); mime?.(e.action.name, dt, time);
       if (bd.face && face.next(e.action.name, dt, time)) setFace(bd.face, face.mood, face.col, 1);
     },
     blades: own.blades, flash(c, d) { own.flash(c, d); bd.flash(c, d); },
     dispose() { rig.post = null; bd.dispose(); own.dispose(); },
   };
 }
+/** A modelled face has bones for its lids and jaw (face_LidL, face_LidR, face_Jaw): it blinks, narrows its eyes in a fight and speaks. */
+function features(nodes: TransformNode[]): ((what: ActionName, dt: number, time: number) => void) | null {
+  const get = (n: string) => nodes.find((q) => q.name === n), lids = [get('face_LidL'), get('face_LidR')].filter((n) => !!n), jaw = get('face_Jaw'); if (!lids.length && !jaw) return null;
+  for (const n of [...lids, jaw]) if (n) n.rotationQuaternion ??= Quaternion.Identity();
+  let wait = 1.5, blink = 1, lid = 0, open = 0;
+  return (what, dt, time) => {
+    if ((wait -= dt) < 0) { blink = 0; wait = Math.random() < 0.18 ? 0.28 : 1.8 + Math.random() * 3.6; }
+    blink = Math.min(1, blink + dt / 0.19); const shut = what === 'downed' || what === 'death' ? 1 : 0, b = Math.sin(Math.PI * Math.sqrt(blink)), rest = what === 'windup' || what === 'attack' || what === 'skill' ? 0.22 : 0.04 + 0.03 * Math.sin(time * 0.7);
+    lid += (rest - lid) * Math.min(1, dt * 8); for (const n of lids) Quaternion.RotationAxisToRef(X, LID * Math.max(shut, lid, b), n.rotationQuaternion!);
+    const say = what === 'talk' ? Math.max(0, 0.42 + 0.4 * Math.sin(time * 13.1) + 0.3 * Math.sin(time * 7.7 + 1)) * (Math.sin(time * 1.9) > -0.75 ? 1 : 0) : 0;
+    open += (say - open) * Math.min(1, dt * 18); if (jaw) Quaternion.RotationAxisToRef(X, 0.1 * open, jaw.rotationQuaternion!);
+  };
+}
+const X = new Vector3(1, 0, 0), LID = 0.62;
 const depth = (n: TransformNode) => { let d = 0, p = n.parent; while (p) { d++; p = p.parent; } return d; };
 /** Strip a built-in body part down to what is carried: pieces that hang on a weapon bone, or on the shield arm alone, as a whole. */
 function keepWeapon(m: Mesh): boolean {

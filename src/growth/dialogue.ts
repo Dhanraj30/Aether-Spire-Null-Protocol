@@ -241,9 +241,21 @@ function tolly(g: Growth, who: string): Dialogue {
     ...(g.count('wick') >= 3 ? favour(g, who, 'tolly-wicks', 'Give him three Blue Wicks', () => { g.take('wick', 3); g.gainXp(200); }, 'Look at that. You can see the end of the street. There is an end of the street!') : []), bye()] };
 }
 
+/** A glassmaker on the way up. He sends you to the ruined abbey and asks what became of his lamp. */
+function climber(g: Growth, who: string): Dialogue {
+  const seen = LAMP.some((id) => g.hasFound(id));
+  if (g.flags.has('lamp-done')) return { who, lines: ['I can see it from here at night. One small light, exactly where I left it.', g.state.cleared.includes(1) ? 'The stair is open, then. Go on ahead. I climb slowly, and I like it that way.' : 'I will climb again when the glass has cooled. It never quite does.'] };
+  if (!g.flags.has('lamp-asked')) return { who, lines: ['Another climber. Sit, if you like. The next stair is always further than it looks.', 'This? I call it the Gather. It is only glass that has not decided what to be yet.'], choices: [
+    ...begin(g, who, 'lamp-asked', 'The Lamp in the Abbey', 'What are you doing down here?', 'Looking for the nerve to go back. There is an abbey beyond the crossroads, with ivy where the roof was.', 'I hung a lamp there when I was young, and promised to keep it lit. Would you go and see whether it still burns?'), bye('Good climbing.')] };
+  if (!seen) return { who, lines: ['Take the path into the birches and keep to the side that goes up. You will see the arches before you see the door.', 'If it has gone out, tell me gently.'] };
+  return { who, lines: ['You have been there. There is candle smoke on your coat.', 'Well? Say it quickly.'], choices: finish(g, who, 'lamp-done', 'Somebody has been keeping it lit.', () => { g.gainXp(260); g.addKarma(10); }, 'Somebody. All these years, and I never sent word, and somebody carried on.', 'Then I had better make them a second lamp. Thank you. That is worth more than it weighs.') };
+}
+/** The chest stands under the lamp itself; seeing the abbey from the lookout is not enough. */
+const LAMP = ['f1-abbey'];
+
 const NPCS: Record<string, (g: Growth, who: string) => Dialogue> = {
   Brannoc: brannoc, Maren: maren, Pell: pell, Isolde: isolde, 'Gate Guard': guard, Tobin: tobin, Wynn: wynn, 'Last Watcher': watcher,
-  Odalys: odalys, Nim: nim, Corin: corin, Berrin: berrin, 'Old Harrow': harrow, Fenn: fenn, 'Ferrywarden Ode': ode, 'Sister Vey': vey, Tolly: tolly,
+  'The Climber': climber, Odalys: odalys, Nim: nim, Corin: corin, Berrin: berrin, 'Old Harrow': harrow, Fenn: fenn, 'Ferrywarden Ode': ode, 'Sister Vey': vey, Tolly: tolly,
 };
 export function talk(g: Growth, name: string): Dialogue {
   const f = Object.hasOwn(NPCS, name) ? NPCS[name] : null;

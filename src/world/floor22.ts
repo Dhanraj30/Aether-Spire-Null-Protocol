@@ -1,3 +1,4 @@
+import { focusOf } from '../core/focus';
 import { Color3, Constants, Material, Mesh, Vector3 } from '@babylonjs/core';
 import { LAYOUT } from '../core/data';
 import type { Circle } from '../core/types';
@@ -220,7 +221,7 @@ export const buildFloor22: BuildFloor = async (stage: Stage): Promise<FloorWorld
   return {
     colliders, surface: 'wood', portal: PORTAL, height: land.height,
     update(dt, time) {
-      mood.time = time; const cam = scene.activeCamera; if (!cam) return; const cp = cam.globalPosition;
+      mood.time = time; const cam = scene.activeCamera; if (!cam) return; const cp = focusOf(cam);
       if (clear !== clearT || seal !== sealT) { clear += Math.sign(clearT - clear) * Math.min(Math.abs(clearT - clear), dt * 0.4); seal += Math.sign(sealT - seal) * Math.min(Math.abs(sealT - seal), dt * 2); apply(); }
       // Under the trees the air thickens; by the lake it is as it was.
       // The lake and its mirror rest while the forest hides them.
@@ -235,7 +236,7 @@ export const buildFloor22: BuildFloor = async (stage: Stage): Promise<FloorWorld
         // The gorge: no sun gets down here. Grey light from above, thick haze, everything wet.
         Color3.LerpToRef(sun.diffuse, dSun, ng, sun.diffuse); sun.intensity = lerp(lerp(0.92, 1.06, clear), 0.3, ng); Color3.LerpToRef(scene.fogColor, dFog, ng, scene.fogColor); scene.fogDensity = lerp(scene.fogDensity, 0.0225, ng); look.mistDensity = lerp(look.mistDensity, 0.004, ng); Color3.LerpToRef(look.mist, dFog, ng, look.mist); Color3.LerpToRef(look.shadow, dShade, ng, look.shadow); Color3.LerpToRef(base.sky, dSky, ng, look.sky); Color3.LerpToRef(base.hor, dSky, ng, look.horizon); natLook.amb = lerp(0.62, 1.25, ng); natLook.sun = lerp(2.2, 1.5, ng); }
       const pulse = 0.8 + 0.2 * Math.sin(time * 1.7); Color3.LerpToRef(rA, rS, seal, tmp); Color3.LerpToRef(tmp, rB, clear, tmp); tmp.scaleToRef(pulse, mRune.emissiveColor); tmp.scaleToRef(0.30 + 0.16 * seal + 0.10 * clear, ring.color); ring.update(dt);
-      bindFx(bag, time, cp); sky.update(dt, time, cp); water.update(); pane.update(); flames.update(); halos.update(); pools.update(); mist.update(); motes.update(); shafts.update(); veil.update(dt);
+      bindFx(bag, time, cam.globalPosition); sky.update(dt, time, cam.globalPosition); water.update(); pane.update(); flames.update(); halos.update(); pools.update(); mist.update(); motes.update(); shafts.update(); veil.update(dt);
     },
     setSealed(on) { sealT = on ? 1 : 0; veil.target = sealT; },
     setCleared(on) { clearT = on ? 1 : 0; if (on) { sealT = 0; veil.target = 0; } },

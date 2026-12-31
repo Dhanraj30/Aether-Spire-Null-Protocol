@@ -7,7 +7,7 @@ import { gfx, type Quality } from './gfx';
  * is taken back: then the processor, or a browser that caps the frame rate, is the limit and a softer picture helps nobody.
  */
 interface Step { scale: number; off: ('ao' | 'shafts' | 'valley' | 'particles')[] }
-const STEPS: Step[] = [{ scale: 1, off: [] }, { scale: 1, off: ['ao', 'shafts'] }, { scale: 1.12, off: ['ao', 'shafts', 'valley', 'particles'] }, { scale: 1.25, off: ['ao', 'shafts', 'valley', 'particles'] }];
+const STEPS: Step[] = [{ scale: 1, off: [] }, { scale: 1, off: ['ao', 'shafts'] }, { scale: 1.12, off: ['ao', 'shafts', 'valley', 'particles'] }, { scale: 1.25, off: ['ao', 'shafts', 'valley', 'particles'] }, { scale: 1.5, off: ['ao', 'shafts', 'valley', 'particles'] }];
 /** Frames slower than this, in ms, count as late: about 43 a second. */
 const LATE = 23, GOOD = 18.5, WINDOW = 1800;
 /** Coarsest picture allowed, in screen points per drawn pixel; Low has its own. */

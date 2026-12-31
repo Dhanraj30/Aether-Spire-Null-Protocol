@@ -2,7 +2,7 @@ import type { Archetype, Circle, Find, FloorId, NpcSpawn, SkillId, V2 } from './
 /** Every player-facing name lives here, so renaming never touches game code. */
 export const TITLE = 'Aether Spire: Null Protocol';
 export const NAMES = {
-  hero: 'Kael', partner: 'Lyra', smith: 'Brannoc',
+  hero: 'Kael', partner: 'Lyra', smith: 'Brannoc', climber: 'The Climber',
   switch: 'Switch', heal: 'Heal', burst: 'Burst', assist: 'System Assist',
 } as const;
 export const SKILLS: Record<SkillId, { name: string; hits: number; dur: number; gesture: string }> = {
@@ -25,6 +25,8 @@ export const LAYOUT = {
   gateZ: -18,
   spawn: { x: 0, z: -90, yaw: 0 },
   smith: { x: -14, z: -76, yaw: Math.PI / 2 },
+  /** Moves to the crossroads when that country is built. */
+  climber: { x: -151.4, z: -134.6, yaw: -0.24 },
 };
 /**
  * The dungeon under every floor: one plan, built far to the east of the floor and dressed differently each time.
@@ -46,6 +48,8 @@ export interface FloorDef {
   mobs: V2[]; npcs: NpcSpawn[];
   /** Open country beside the road, as overlapping circles. The first one opens onto the field; keep z + r below -20. */
   wilds: Circle[]; wildsName: string;
+  /** Named spots inside the open country; the first match counts. */
+  places?: (Circle & { id: string; name: string; note: string })[];
   /** Flat ground for fights: drawn level, so warnings lie flat on it. */
   camps: Circle[];
   wildMobs: V2[];
@@ -70,6 +74,7 @@ export const FLOORS: Record<FloorId, FloorDef> = {
       { archetype: 'guard', name: 'Gate Guard', x: 4.5, z: -58, yaw: Math.PI },
       { archetype: 'townsfolk', name: 'Odalys', x: -17, z: -39, yaw: 2.2 },
       { archetype: 'townsfolk', name: 'Corin', x: -52, z: -57, yaw: 1.2 },
+      { archetype: 'climber', name: NAMES.climber, ...LAYOUT.climber },
       { archetype: 'townsfolk', name: 'Nim', x: -105, z: -46, yaw: 2 },
       { archetype: 'merchant', name: 'Berrin', x: -115, z: -54, yaw: 1 },
       { archetype: 'guard', name: 'Old Harrow', x: -108, z: -66, yaw: 0.2 },
@@ -81,10 +86,13 @@ export const FLOORS: Record<FloorId, FloorDef> = {
       // Larkmere, the farm country west of Hollowbrook. floor1-farms-plan.ts counts on this order.
       { x: -135, z: -42, r: 8.5 }, { x: -149, z: -46, r: 17 }, { x: -150, z: -66, r: 13 }, { x: -170, z: -44, r: 20 }, { x: -168, z: -66, r: 16 }, { x: -181, z: -67, r: 11 }, { x: -190, z: -53, r: 17 }, { x: -210, z: -47, r: 20 }, { x: -228, z: -55, r: 14 }, { x: -206, z: -66, r: 12 }, { x: -210, z: -78, r: 14 }, { x: -217, z: -92, r: 14 }, { x: -209, z: -106, r: 13 }, { x: -200, z: -110, r: 8 },
       // Widens the neck between Hollowbrook's meadow and the Stag's Hollow.
-      { x: -80.5, z: -73, r: 6 }],
+      { x: -80.5, z: -73, r: 6 },
+      // Amberfell: the golden hillside, the Woven Cross, the abbey and the lookout. floor1-vale-plan.ts takes everything from here on.
+      { x: -157.5, z: -82, r: 6 }, { x: -154.5, z: -91, r: 9 }, { x: -150, z: -103, r: 12 }, { x: -137.5, z: -104.5, r: 10 }, { x: -153.5, z: -117, r: 9 }, { x: -152, z: -133, r: 10 }, { x: -140.2, z: -141.6, r: 7.5 }, { x: -129.2, z: -149.3, r: 9.5 }, { x: -121.9, z: -154.5, r: 11 }, { x: -114.5, z: -159.6, r: 10 }, { x: -108.8, z: -163.6, r: 6.5 }, { x: -106.4, z: -165.3, r: 4.5 }, { x: -159.5, z: -139, r: 6 }, { x: -167, z: -145, r: 6 }, { x: -175, z: -150, r: 6.5 }],
+    places: [{ x: -120, z: -156, r: 19, id: 'abbey', name: 'Hollin Abbey', note: 'an old house of the climbers' }, { x: -137.6, z: -144.6, r: 6.2, id: 'abbey', name: 'Hollin Abbey', note: 'an old house of the climbers' }, { x: -152, z: -133, r: 16.5, id: 'cross', name: 'The Woven Cross', note: 'three ways, one basket-maker' }, { x: -175, z: -150, r: 14, id: 'lookout', name: 'Heron\'s Lean', note: 'the end of the ground' }, { x: -148, z: -101, r: 21, id: 'meadow', name: 'Amberfell', note: 'golden grass to the shoulder' }],
     village: { x: -110, z: -50, r: 20, name: 'Hollowbrook' }, cave: { x: -114, z: -91, yaw: 0.35, name: 'The Ember Deep' }, elderName: 'Elder Shardling',
-    camps: [{ x: -40, z: -52, r: 8 }, { x: -63, z: -66, r: 9 }, { x: -78, z: -88, r: 9 }, { x: -229, z: -55, r: 9 }],
-    wildMobs: [{ x: -38, z: -54 }, { x: -42, z: -49 }, { x: -60, z: -63 }, { x: -65, z: -69 }, { x: -66, z: -62 }, { x: -226, z: -51 }, { x: -232, z: -53 }, { x: -230, z: -60 }, { x: -224.5, z: -58 }],
+    camps: [{ x: -40, z: -52, r: 8 }, { x: -63, z: -66, r: 9 }, { x: -78, z: -88, r: 9 }, { x: -229, z: -55, r: 9 }, { x: -137.5, z: -104.5, r: 8.5 }, { x: -140.2, z: -141.6, r: 6.5 }],
+    wildMobs: [{ x: -38, z: -54 }, { x: -42, z: -49 }, { x: -60, z: -63 }, { x: -65, z: -69 }, { x: -66, z: -62 }, { x: -226, z: -51 }, { x: -232, z: -53 }, { x: -230, z: -60 }, { x: -224.5, z: -58 }, { x: -136, z: -108 }, { x: -133, z: -103 }, { x: -139, z: -101 }, { x: -141.5, z: -144.5 }, { x: -138, z: -138.5 }],
     rare: 'cragstag', rareName: 'Old Cragstag', rareAt: { x: -78, z: -88 },
     finds: [
       { id: 'f1-mill', name: 'The Miller\'s Rest', kind: 'chest', x: -20.5, z: -54, yaw: 0.3, reward: { xp: 40, item: 'honey', count: 1 },
@@ -110,6 +118,10 @@ export const FLOORS: Record<FloorId, FloorDef> = {
         lines: ['Nine stones, and nobody in Hollowbrook has ever counted the same number twice.', 'You count them. Then you count them again, and decide not to tell anyone.'] },
       { id: 'f1-larkmere', name: 'Larkmere Rise', kind: 'vista', x: -197.5, z: -112, yaw: 0.6, reward: { xp: 90 },
         lines: ['All of it at once: the wheat, the mill, the brook going over the edge of the world.', 'Lyra sits down in the grass. "They built farms up here," she says. "They meant to stay."'] },
+      { id: 'f1-abbey', name: 'The Lamp at Hollin', kind: 'chest', x: -105.8, z: -161.5, yaw: -1.2, reward: { xp: 130, item: 'songleaf', count: 1 },
+        lines: ['Somebody still fills the lamp over the chapel door. The oil is fresh, and nobody is here.', 'The box beneath it is not locked. On the lid, in three different hands: "Take what helps. Leave the light."'] },
+      { id: 'f1-abbey-view', name: 'Heron\'s Lean', kind: 'vista', x: -175.6, z: -151.4, yaw: 0.9, reward: { xp: 100 },
+        lines: ['The hill stops here, and so does the wind. Past the bent tree there is only mountain, and light, and a long way down.', 'Lyra leans the way the tree leans. "It has been trying to leave for a hundred years," she says. "Look how well it holds on."'] },
     ],
   },
   22: {
@@ -206,6 +218,7 @@ export function placeAt(floor: FloorId, x: number, z: number, zone: 'town' | 'fi
   if (zone === 'town') return { id: 'town', name: f.town, note: `${note}, safe ground` };
   if (zone === 'arena') return { id: 'arena', name: f.arena, note: `${note}, guardian ahead` };
   if (Math.hypot(x - f.village.x, z - f.village.z) < f.village.r) return { id: 'village', name: f.village.name, note: `${note}, village` };
+  for (const p of f.places ?? []) if (Math.hypot(x - p.x, z - p.z) < p.r) return { id: p.id, name: p.name, note: `${note}, ${p.note}` };
   if (x < -LAYOUT.field.halfW - 1) return { id: 'wilds', name: f.wildsName, note };
   return { id: 'field', name: f.name, note };
 }

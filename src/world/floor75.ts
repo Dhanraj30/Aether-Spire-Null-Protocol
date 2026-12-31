@@ -1,3 +1,4 @@
+import { focusOf } from '../core/focus';
 import { Color3, MeshBuilder, MirrorTexture, Plane, Scene, Vector3 } from '@babylonjs/core';
 import type { Circle } from '../core/types';
 import type { Stage } from '../render/stage';
@@ -161,7 +162,7 @@ export const buildFloor75: BuildFloor = async (stage: Stage): Promise<FloorWorld
   return {
     colliders, surface: 'stone', portal: PORTAL, height: heightAt,
     update(dt, time) {
-      mood.time = time; const cam = scene.activeCamera; if (!cam) return; const cp = cam.globalPosition;
+      mood.time = time; const cam = scene.activeCamera; if (!cam) return; const cp = focusOf(cam);
       // The dungeon has its own light: leave it alone down there, and set ours again on the way back.
       if ((cp.x > 100) !== under) { under = !under; if (!under) apply(); } wilds.dawn = clear;
       const near = !under && cp.x > -40; if (near !== inside) { inside = near; for (const m of inner) m.setEnabled(near); dusk.setEnabled(!near && !under); }
@@ -172,7 +173,7 @@ export const buildFloor75: BuildFloor = async (stage: Stage): Promise<FloorWorld
       // The gate slams in a quarter of a second, overshoots a touch, and sinks slowly.
       slam = barT ? Math.min(1, slam + dt * 4) : Math.max(0, slam - dt * 0.7); const up = slam > 0; if (gate.isEnabled() !== up) gate.setEnabled(up); if (up) gate.position.y = (slam * slam - 1) * 5.6 + (slam === 1 ? 0 : 0.1);
       flare = Math.max(0, flare - dt * 0.9); mood.flare = 1 + flare * 0.9 + seal * 0.22; const spin = seal * 0.45 + flare * 1.2; arenaO.spin = 0.02 + spin; arenaI.spin = -0.03 - spin * 1.6;
-      bindFx(bag, time, cp); wilds.update(dt, time, cp); if (inside) { flames.update(); halos.update(); pools.update(); pane.update(); mistLow.update(); mistPit.update(); shafts.update(); roseShafts.update(); ash.update(); sparks.update(); glassL.update(); glassR.update(); shards.update(); arenaO.update(dt); arenaI.update(dt); redS.update(dt); redO.update(dt); } veil.update(dt);
+      bindFx(bag, time, cam.globalPosition); wilds.update(dt, time, cp); if (inside) { flames.update(); halos.update(); pools.update(); pane.update(); mistLow.update(); mistPit.update(); shafts.update(); roseShafts.update(); ash.update(); sparks.update(); glassL.update(); glassR.update(); shards.update(); arenaO.update(dt); arenaI.update(dt); redS.update(dt); redO.update(dt); } veil.update(dt);
     },
     // A gate that waits for its sigil only drops its bars; the violet hour begins when the guardian wakes with the player near.
     setSealed(on) { const c = scene.activeCamera?.globalPosition, fight = on && !!c && c.z > -27 && Math.abs(c.x) < 19; if (fight && !sealT) flare = 1; sealT = fight ? 1 : 0; barT = on ? 1 : 0; veil.target = barT; },

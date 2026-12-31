@@ -54,6 +54,9 @@ To start somewhere else, add `?go=farm`, `hills`, `forest`, `village`, `bamboo` 
 | X | Change who leads, Kael or Lyra (outside fights) |
 | E | Talk, open, enter, use the gate |
 | L | Lock on |
+| G | Change the view: behind, first person, diorama |
+| Shift+G | Tune the diorama: presets, sharp band, blur, lens, pitch |
+| Scroll up/down | Look up and down in first person, zoom in the diorama |
 | T | Use a teleport crystal |
 | Tab | Menu |
 

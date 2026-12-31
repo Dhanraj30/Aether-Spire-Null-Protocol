@@ -59,6 +59,9 @@ export class Sim {
     p.dual = m.twinFang && p.archetype === 'hero';
   }
 
+  /** First person: the player faces where the camera looks and steps sideways, instead of turning to walk. */
+  set facing(on: boolean) { this.core.player.facing = on; }
+
   /** camYaw: movement is camera-relative when not locked on. rawDt is unscaled seconds. */
   step(rawDt: number, axes: MoveAxes, intents: Intent[], camYaw: number): void {
     const raw = Number.isFinite(rawDt) ? Math.min(TIME.maxStep, Math.max(0, rawDt)) : 0;

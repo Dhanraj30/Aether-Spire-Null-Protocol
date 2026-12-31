@@ -209,6 +209,7 @@ export class Growth {
     });
     if (this.flags.has('map-asked')) { const n = this.placesFound(), done = this.flags.has('map-done'); q.push({ id: 'map', title: 'The Unfinished Map', done, hidden: false, steps: [{ text: `Visit the places worth marking (${n}/${PLACES})`, done: n >= PLACES }, { text: 'Tell Odalys about them', done }] }); }
     if (this.flags.has('lights-asked')) { const n = this.lightsFound(), done = this.flags.has('lights-done'); q.push({ id: 'lights', title: 'Nine Small Lights', done, hidden: false, steps: [{ text: `Find Nim's lost lights, three on each floor (${n}/${LIGHTS})`, done: n >= LIGHTS }, { text: 'Bring them back to Nim', done }] }); }
+    if (this.flags.has('lamp-asked')) { const seen = this.hasFound('f1-abbey'), done = this.flags.has('lamp-done'); q.push({ id: 'lamp', title: 'The Lamp in the Abbey', done, hidden: false, steps: [{ text: 'Find the ruined abbey beyond the crossroads', done: seen || done }, { text: 'Tell the Climber about his lamp', done }] }); }
     if (this.count('songleaf') || this.flags.has('song-done')) { const done = this.flags.has('song-done'), n = done ? VERSES : Math.min(VERSES, this.count('songleaf')); q.push({ id: 'song', title: 'Three Verses', done, hidden: false, steps: [{ text: `Find the pages of the song (${n}/${VERSES})`, done: n >= VERSES }, { text: 'Find someone who remembers the tune', done }] }); }
     if (this.stage !== 'unknown') {
       const past = this.stage === 'trial' || this.stage === 'done', done = this.stage === 'done', have = Math.min(SHARDS_NEEDED, this.count('ember'));

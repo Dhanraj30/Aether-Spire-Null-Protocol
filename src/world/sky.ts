@@ -1,8 +1,10 @@
-import { Color3, Constants, Effect, Mesh, MeshBuilder, RawTexture, Scene, ShaderMaterial, Texture, Vector3, type Vector4, VertexBuffer, VertexData } from '@babylonjs/core';
+import { Color3, Constants, Effect, Mesh, MeshBuilder, RawTexture, Scene, ShaderMaterial, Texture, Vector3, Vector4, VertexBuffer, VertexData } from '@babylonjs/core';
 import type { Stage } from '../render/stage';
 import { CloudPano, PANO_FN } from '../render/clouds';
 import { weatherNow } from '../render/weather';
+import { gfx } from '../render/gfx';
 import { gatherSky, neutralSky } from '../render/skylight';
+import { ENV_FN, openSky, skyEnv } from '../render/skyenv';
 import { painted, toonLook } from '../render/toon';
 
 export type SkyPreset = 'sunset' | 'lake' | 'night';
@@ -27,8 +29,8 @@ const LOOKS: Record<SkyPreset, Look> = {
   sunset: {
     top: '#4a7fbe', mid: '#a9c0d2', warm: '#ffd68c', cool: '#f0c8a6', sunCol: '#ffd68a', lit: '#ffedcc', shade: '#94798f', high: '#ffe9c6',
     sunAz: 34, sunEl: 12, lightAz: 96, lightEl: 40, disc: 1, cover: 0.485, cards: 1,
-    sun: '#ffe3b6', sunI: 1.0, fill: '#ffe4cc', ground: '#7a6484', fillI: 0.3, fog: '#f0cba0', fogD: 0.00125, shadow: [0.54, 0.47, 0.585], rim: [1, 0.86, 0.64],
-    bounce: '#76605f', reflect: '#c3d3ee', horizon: '#ffd3a0', mist: '#fbdcb2', mistD: 0.0030, mistF: 0.17,
+    sun: '#ffeccb', sunI: 1.06, fill: '#eee6e4', ground: '#6d6684', fillI: 0.26, fog: '#ecd2b4', fogD: 0.00125, shadow: [0.45, 0.45, 0.56], rim: [1, 0.86, 0.64],
+    bounce: '#6c5d58', reflect: '#b9d0f0', horizon: '#ffdcb4', mist: '#f0dcc4', mistD: 0.0024, mistF: 0.17,
     seaY: -30,
   },
   lake: {
@@ -57,7 +59,10 @@ uniform vec3 uSunCol;
 uniform vec3 uSun;
 
 uniform float uFlash;
-vec3 skyBase(vec3 d){
+uniform sampler2D envMap;
+uniform vec4 envP;
+${ENV_FN}
+vec3 skyPaint(vec3 d){
   float az=dot(normalize(d.xz+vec2(1e-5)),normalize(uSun.xz))*.5+.5;
   vec3 hor=mix(uCool,uWarm,smoothstep(.25,1.,az));
   float e=max(d.y,0.);
@@ -66,7 +71,9 @@ vec3 skyBase(vec3 d){
   float s=max(dot(d,uSun),0.);
   c=mix(c,uSunCol,pow(s,5.)*.30); c+=(uSunCol*1.1-c*.35)*(pow(s,40.)*.22+pow(s,400.)*.45);
   return c+uFlash*vec3(.25,.34,.55);
-}`;
+}
+// envP.z: 1 real sky .. 0 painted, which also takes over in bad weather. This is the clear, blurred sky that clouds and sea fade into.
+vec3 skyBase(vec3 d){ if(envP.z<=0.) return skyPaint(d); return mix(skyPaint(d),envSky(normalize(vec3(d.x,max(d.y,.02),d.z)),5.5),envP.z)+uFlash*vec3(.25,.34,.55)*envP.z; }`;
 Effect.ShadersStore['aeSkyVertexShader'] = `precision highp float; 
 attribute vec3 position;
 
@@ -102,8 +109,9 @@ float dens(vec2 u){
   float n=texture2D(noise,u*.5+w).r*.62+texture2D(noise,u*1.7+w*2.).a*.28+texture2D(noise,u*5.6+w).r*.10;
   return n; }
 void main(){
-  vec3 d=normalize(vD); vec3 c=skyBase(d);
-  float s=max(dot(d,uSun),0.);
+  vec3 d=normalize(vD); vec3 real=vec3(0.); float s=max(dot(d,uSun),0.);
+  if(envP.z>0.){ real=envSky(d,0.); if(d.y<0.) real=mix(real,envSky(vec3(d.x,.01,d.z),4.),smoothstep(0.,-.02,d.y)); if(envP.w>.5){ float m=max(real.r,max(real.g,real.b)); if(m>.62) real*=(.62+.36*(1.-exp(-(m-.62)/.5)))/m; } real+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5)-.5)*.006; if(envP.z>=1.){ gl_FragColor=vec4(real,1.); return; } }
+  vec3 c=skyPaint(d);
   c=max(c,vec3(1.,.985,.9)*uDisc*smoothstep(.99925,.99955,s));
   if(d.y>0.005){
     vec2 q=d.xz/(d.y+.16);
@@ -130,7 +138,7 @@ void main(){
     c=mix(c,cc,cov*.8*smoothstep(.05,.22,d.y));
     }
   }
-  gl_FragColor=vec4(c,1.); }`;
+  gl_FragColor=vec4(mix(c,real,envP.z),1.); }`;
 
 const SEA_H = `
 
@@ -320,13 +328,14 @@ export function createSky(stage: Stage, preset: SkyPreset, opts: SkyOpts = {}): 
     toonLook.ground.copyFrom(c3(L.bounce)); toonLook.sky.copyFrom(c3(L.reflect)); toonLook.horizon.copyFrom(c3(L.horizon)); toonLook.mist.copyFrom(c3(L.mist)); toonLook.mistDensity = L.mistD; toonLook.mistFalloff = L.mistF;
   }
   gatherSky(skyColour(L, sunDir), c3(L.bounce));
+  const open = openSky(scene, preset, L.sunAz, skyColour(L, sunDir), c3(L.fog)), env4 = new Vector4(skyEnv.turn, skyEnv.lod, 0, 0);
   const { tex: noise, data } = noiseTex(scene), atlas = cloudAtlas(scene, data), mats: ShaderMaterial[] = [], meshes: Mesh[] = [];
-  const base = ['uTop', 'uMid', 'uWarm', 'uCool', 'uSunCol', 'uSun', 'uFlash', 'uT', 'uCam', 'viewProjection'];
+  const base = ['uTop', 'uMid', 'uWarm', 'uCool', 'uSunCol', 'uSun', 'uFlash', 'uT', 'uCam', 'viewProjection', 'envP'];
   const mk = (name: string, shader: string, attributes: string[], extra: string[], samplers: string[], blend = false) => {
-    const m = new ShaderMaterial(name, scene, shader, { attributes, uniforms: [...base, ...extra], samplers, needAlphaBlending: blend });
+    const m = new ShaderMaterial(name, scene, shader, { attributes, uniforms: [...base, ...extra], samplers: [...samplers, 'envMap'], needAlphaBlending: blend });
     m.setColor3('uTop', c3(L.top)); m.setColor3('uMid', c3(L.mid)); m.setColor3('uWarm', c3(L.warm)); m.setColor3('uCool', c3(L.cool)); m.setColor3('uSunCol', c3(L.sunCol));
     m.setVector3('uSun', sunDir); m.setFloat('uFlash', 0); m.setFloat('uT', 0); m.setVector3('uCam', Vector3.Zero()); m.setColor3('uLit', c3(L.lit)); m.setColor3('uShade', c3(L.shade));
-    m.backFaceCulling = false; mats.push(m); return m;
+    m.setTexture('envMap', skyEnv.tex!); m.setVector4('envP', env4); m.backFaceCulling = false; mats.push(m); return m;
   };
   const add = (m: Mesh, mat: ShaderMaterial) => { m.material = mat; m.isPickable = false; m.alwaysSelectAsActiveMesh = true; m.receiveShadows = false; m.freezeWorldMatrix(); meshes.push(m); return m; };
 
@@ -383,13 +392,14 @@ export function createSky(stage: Stage, preset: SkyPreset, opts: SkyOpts = {}): 
     update(dt, time, camPos) {
       if (preset === 'night') { nextFlash -= dt; if (nextFlash < 0) { flash = 1; nextFlash = 5 + Math.random() * 9; } flash = Math.max(0, flash - dt * 2.6); }
       const g = Math.min(1, weatherNow.rain + weatherNow.snow * 0.8); weather(g);
-      const vol = pano.update(time, (preset === 'lake' ? 0.50 : 0.54) + g * 0.36); dm.setTexture('panoA', vol ? pano.a! : noise); dm.setTexture('panoB', vol ? pano.b! : noise); dm.setVector4('uPano', { x: vol ? 1 : 0, y: pano.mix, z: g, w: 0 } as Vector4);
+      const real = open.photo(); env4.set(skyEnv.turn, skyEnv.lod, real ? Math.max(0, 1 - g * 1.6) : 0, gfx.on('aces') ? 0 : 1); /* w: no film curve follows, so the sky limits its own glare */ for (const m of mats) { m.setTexture('envMap', skyEnv.tex!); m.setVector4('envP', env4); }
+      const vol = env4.z < 1 && pano.update(time, (preset === 'lake' ? 0.50 : 0.54) + g * 0.36); dm.setTexture('panoA', vol ? pano.a! : noise); dm.setTexture('panoB', vol ? pano.b! : noise); dm.setVector4('uPano', { x: vol ? 1 : 0, y: pano.mix, z: g, w: 0 } as Vector4);
       const f = flash * flash * (0.6 + 0.4 * Math.sin(time * 60));
       for (const m of mats) { m.setFloat('uT', time); m.setVector3('uCam', camPos); m.setFloat('uFlash', f); }
       if (Vector3.DistanceSquared(last, camPos) > 400) { last.copyFrom(camPos); sortCards(camPos); cmesh.updateIndices(idx); }
     },
     dispose() {
-      meshes.forEach((m) => m.dispose()); mats.forEach((m) => m.dispose()); noise.dispose(); atlas.dispose(); pano.dispose(); neutralSky();
+      meshes.forEach((m) => m.dispose()); mats.forEach((m) => m.dispose()); noise.dispose(); atlas.dispose(); pano.dispose(); open.dispose(); neutralSky();
       if (!opts.keepLights) {
         sun.direction = saved.dir; sun.diffuse = saved.d; sun.intensity = saved.i; sky.diffuse = saved.sd; sky.groundColor = saved.sg; sky.intensity = saved.si;
         scene.fogMode = saved.fm; scene.fogColor = saved.fc; scene.fogDensity = saved.fd; scene.clearColor = saved.cc; toonLook.shadow.copyFrom(saved.sh); toonLook.rim.copyFrom(saved.rm); Object.assign(toonLook, saved.look);

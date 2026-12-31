@@ -7,6 +7,7 @@ import { appleTree, barnFront, bridge, bushStamp, cabbage, cart, cow, crag, crop
 import { BARN, BOULDERS, CAMP, cropD, CROW, FARM_X, farmColliders, farmD, farmGrid, FIELDS, HOUSE, laneD, LAND, LANES, MILL, openD, ORCHARD, POPLARS, RING, RUNS, SPAN, STACKS, STONES, STREAM, VIEW, waterY } from './floor1-farms-plan';
 import { clamp, Halos, hex, Kit, mix, mul, rng, smooth, type P3, type RGB, type Stamp } from './floor1-geo';
 import { V } from './floor1-land';
+import { inVale, wayD } from './floor1-vale-plan';
 import { barrel, C, crate, Dresser, pot, sack } from './floor1-props';
 import { climber } from './floor1-village';
 
@@ -120,18 +121,18 @@ export function buildFarms(stage: Stage, mats: Record<string, Material>, hullMat
   for (const [x, z, s] of BOULDERS) { rock(x, z, s); if (s > 1.2) stones.add(x + s * 1.05, height(x + s, z) - 0.05, z + s * 0.4, R() * 6, 0.35 * s); }
   const oaks = [treeStamp('oakA', 60, 6.6, '#a9c266', 0.85), treeStamp('oakB', 61, 8, '#8fae5e', 0.85), treeStamp('oakC', 62, 5.8, '#d2bd62', 0.85)], pines = pineStamp(), pops = poplar(), apples = appleTree();
   for (const c of [...LAND, { x: V.x, z: V.z, r: V.r }]) for (let a = R() * 0.1, st = 2.42 / c.r; a < TAU; a += st) {
-    const x = c.x + Math.sin(a) * (c.r + 0.75), z = c.z + Math.cos(a) * (c.r + 0.75); if (x > FARM_X || openD(x, z) < 0.5) continue; const y = height(x, z), s = Math.abs(STREAM.at(x, z).d);
+    const x = c.x + Math.sin(a) * (c.r + 0.75), z = c.z + Math.cos(a) * (c.r + 0.75); if (x > FARM_X || openD(x, z) < 0.5) continue; if (inVale(x, z)) continue; const y = height(x, z), s = Math.abs(STREAM.at(x, z).d);
     if (c.r === V.r && c.x === V.x) lay(fence, x, z, a); else if (s < 3.6) { stones.add(x, y - 0.05, z, R() * 6, 0.5 + R() * 0.4); }
     else if (y > 9.5 || z < -83) { if (R() < 0.62) rock(x + Math.sin(a) * 0.9, z + Math.cos(a) * 0.9, 0.9 + R() * 1.1); else shrubs.add(x, y, z, R() * 6, 0.7 + R() * 0.5, 0.6 + R() * 0.4, 0.8, hex('#e6d9a0')); }
     else if (z > -37) lay(wall, x, z, a, 1, 0.95 + R() * 0.12, mul([1, 1, 1], 0.92 + R() * 0.12)); else { for (const e of [0, 1]) shrubs.add(x + Math.cos(a) * e * 1.2 + Math.sin(a) * R() * 0.5, y - 0.1, z - Math.sin(a) * e * 1.2 + Math.cos(a) * R() * 0.5, R() * 6, 0.95 + R() * 0.35, 1.05 + R() * 0.5, 0.95 + R() * 0.3, mul([1, 1, 1], 0.86 + R() * 0.2)); if (R() < 0.12) oaks[(R() * 3) | 0].add(x + Math.sin(a) * 1.6, y - 0.4, z + Math.cos(a) * 1.6, R() * 6, 0.8 + R() * 0.3); }
   }
   for (const p of POPLARS) { const s = 0.88 + R() * 0.26; pops.add(p.x, height(p.x, p.z), p.z, R() * 6, 0.95, s, 0.95, mul([1, 1, 1], 0.92 + R() * 0.14)); } for (const t of ORCHARD) apples.add(t.x, height(t.x, t.z) - 0.45, t.z, R() * 6, 0.9 + R() * 0.2);
   for (let i = 0, n = 0; i < 5000 && n < 150; i++) {
-    const x = -262 + R() * 132, z = -158 + R() * 128, w = openD(x, z), y = height(x, z); if (w < 3 || w > 52 || y < 0 || y > 30 || Math.abs(STREAM.at(x, z).d) < 4) continue; if (Math.abs(height(x + 1.2, z) - y) + Math.abs(height(x, z + 1.2) - y) > 2 || n3(x * 0.035, 261, z * 0.035) < -0.05 || (hyp(x - VIEW.x, z - VIEW.z) < 24 && z > VIEW.z - 6)) continue;
+    const x = -262 + R() * 132, z = -158 + R() * 128, w = openD(x, z), y = height(x, z); if (w < 3 || w > 52 || inVale(x, z, 46) || y < 0 || y > 30 || Math.abs(STREAM.at(x, z).d) < 4) continue; if (Math.abs(height(x + 1.2, z) - y) + Math.abs(height(x, z + 1.2) - y) > 2 || n3(x * 0.035, 261, z * 0.035) < -0.05 || (hyp(x - VIEW.x, z - VIEW.z) < 24 && z > VIEW.z - 6)) continue;
     n++; const s = 0.78 + R() * 0.55; if (y > 9 || (w > 14 && R() < 0.5)) pines.add(x, y - 0.3, z, R() * 6, s * 1.1, s * (1 + R() * 0.35)); else oaks[(R() * 3) | 0].add(x, y - 0.6 * s, z, R() * 6, s, s, s, mul([1, 1, 1], 0.9 + R() * 0.16));
   }
   // outcrops above the edges of the upland, and stones along the water
-  for (let i = 0, n = 0; i < 2600 && n < 44; i++) { const x = -250 + R() * 72, z = -140 + R() * 66, w = openD(x, z); if (w < 1.6 || w > 20 || Math.abs(STREAM.at(x, z).d) < 2.5 || (hyp(x - VIEW.x, z - VIEW.z) < 12 && z > VIEW.z)) continue; n++; rock(x, z, 1.2 + R() * R() * 3.2, 0.3); }
+  for (let i = 0, n = 0; i < 2600 && n < 44; i++) { const x = -250 + R() * 72, z = -140 + R() * 66, w = openD(x, z); if (w < 1.6 || w > 20 || inVale(x, z) || Math.abs(STREAM.at(x, z).d) < 2.5 || (hyp(x - VIEW.x, z - VIEW.z) < 12 && z > VIEW.z)) continue; n++; rock(x, z, 1.2 + R() * R() * 3.2, 0.3); }
   for (let s = 2; s < STREAM.len - 6; s += 0.55) { const e = R() < 0.5 ? -1 : 1, [x, z] = STREAM.along(s, e * (1.5 + R() * 1.6)); if (hyp(x - SPAN.x, z - SPAN.z) < 4) continue; const q = 0.12 + R() * R() * 0.42; stones.add(x, height(x, z) - q * 0.15, z, R() * 6, q, q * 0.8, q, mul([1, 1, 1], 0.8 + R() * 0.25)); }
   for (const [s, w, q] of WET) { const [x, z] = STREAM.along(s, w); stones.add(x, waterY(s) - q * 0.22, z, s * 7, q, q * 0.95, q, mul(hex('#cfc4b4'), 0.72 + n3(s, 1, 9) * 0.2)); }
   stamps(wall, -160, -48, 125); stamps(fence, -165, -46, 105); for (const s of crags) stamps(s, -210, -92, 150); stamps(stones, -192, -70, 95, false); stamps(shrubs, -185, -65, 130); for (const s of oaks) stamps(s, -185, -70, 170); stamps(pines, -200, -95, 190); stamps(pops, -178, -52, 150); stamps(apples, -149, -71, 90);
@@ -148,7 +149,7 @@ export function buildFarms(stage: Stage, mats: Record<string, Material>, hullMat
   const FC = ['#fff6ea', '#ffe27a', '#ffb7cb', '#c9b2ff', '#ff8a6a', '#ffffff'].map(hex);
   const sow = (x0: number, z0: number, size: number, dense: number, layer: 'near' | 'far') => {
     const g = new Sown(), f = new Sown(), PARTS = 6, n = size * size * dense / PARTS; for (let part = 0; part < PARTS; part++) jobs.push(() => { for (let i = 0; i < n; i++) {
-      const x = x0 + R() * size, z = z0 + R() * size; if (x > FARM_X + 0.4) continue; const w = openD(x, z); if (w > 8 || (w > 0 && R() < w / 8)) continue; const v = hyp(x - V.x, z - V.z); if (v < 14 || cropD(x, z) < 0.25) continue;
+      const x = x0 + R() * size, z = z0 + R() * size; if (x > FARM_X + 0.4) continue; const w = openD(x, z); if (inVale(x, z, 9) || (x < -154 && z < -51 && wayD(x, z) < 1.3)) continue; if (w > 8 || (w > 0 && R() < w / 8)) continue; const v = hyp(x - V.x, z - V.z); if (v < 14 || cropD(x, z) < 0.25) continue;
       const p = laneAt(x, z) + n3(x * 0.3, 21, z * 0.3) * 0.5; if (p < 1.5 + R() * 0.7) continue; const y = height(x, z); if (y < -0.6 || Math.abs(STREAM.at(x, z).d) < 2.1 || hyp(x - MILL.x, z - MILL.z) < 4 || (hyp(x + 177, z + 40.5) < 6.5 && R() < 0.85) || hyp(x - RING.x, z - RING.z) < 3.4) continue;
       const camp = hyp(x - CAMP.x, z - CAMP.z) < CAMP.r + 0.5, long = smooth(-0.15, 0.35, n3(x * 0.055, 71, z * 0.055)), up = smooth(7, 13, y), lawn = smooth(4.5, 1.5, p), s = camp ? 0.17 + R() * 0.08 : (0.3 + R() * 0.26) * (1 + long * 0.75) * (1 - lawn * 0.4) * (1 - up * 0.25) * (layer === 'far' ? 1.05 : 1), t = mul(mix(mix(tint(x, z), hex('#e6dc8a'), long * 0.26 + R() * 0.08), hex('#cfc07c'), up * 0.4), 0.84 + R() * 0.16);
       g.add(x, y, z, R() * 3.1, s * (1.3 + R() * 0.7), s * (0.9 + R() * 0.6), t, (R() - 0.5) * 0.2); if (layer === 'near' && !camp && R() < 0.012 + (n3(x * 0.12, 81, z * 0.12) > 0.22 ? 0.17 : 0)) f.add(x + 0.15, y, z, R() * 3, 0.36 + R() * 0.16, (0.34 + R() * 0.2) * (1 + long * 0.4), FC[Math.floor((n3(x * 0.08, 91, z * 0.08) + 1) * 2.99) % 6]);
@@ -182,9 +183,9 @@ export function buildFarms(stage: Stage, mats: Record<string, Material>, hullMat
   const small = others.filter((m) => /^f1-(tuft|flower|pebble|hen|fly|rail|rod|drywall|shrub|wrock)/.test(m.name)).map((m) => { const b = m.getBoundingInfo().boundingSphere; return { m, x: b.centerWorld.x, z: b.centerWorld.z, r: b.radiusWorld + 72, off: false, mask: m.layerMask }; });
   let clock = 0, active = false, hidden = false;
   return {
-    colliders, /** True once everything has been made. */ get ready() { return !jobs.length; },
+    colliders, soft: { oaks, pines: [pines], poplars: [pops], apples: [apples], bushes: [shrubs] }, /** True once everything has been made. */ get ready() { return !jobs.length; },
     update(_dt: number, time: number, cam: Vector3) {
-      eye.p.copyFrom(cam); water.setVector3('uCam', cam); water.setFloat('uT', time); const wood = cam.x > -100 && cam.z < -100, open = cam.x < -64 && cam.x > -400 && !wood; // later than the old wood, so the two never load at once
+      eye.p.copyFrom(cam); water.setVector3('uCam', cam); water.setFloat('uT', time); const wood = cam.x > -92 && cam.z < -100, open = cam.x < -64 && cam.x > -400 && !wood; // later than the old wood, so the two never load at once
      
       if (wood !== hidden) { hidden = wood; for (const m of [...quads, ...far]) m.setEnabled(!wood); } // nothing of this shows between the old trees
       if (open && jobs.length) { const t0 = performance.now(); do jobs.shift()!(); while (jobs.length && performance.now() - t0 < 5); }

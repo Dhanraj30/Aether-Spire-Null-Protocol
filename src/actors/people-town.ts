@@ -3,7 +3,7 @@ import { D, Tailor, border, type Look, type Parts } from './people-body';
 import { V, clamp01, cloth, flat, leather, metal, mix, rng, shade, sstep, tint } from './people-geo';
 
 export interface Outfit { main: string; second: string; pants: string; leather: string; trim: string; seed: number; skirt?: boolean; vest?: boolean; hat?: boolean }
-export function buildTownsfolk(l: Look, o: Outfit, role: 'smith' | 'merchant' | 'townsfolk' | 'guard'): Parts {
+export function buildTownsfolk(l: Look, o: Outfit, role: 'smith' | 'merchant' | 'townsfolk' | 'guard' | 'climber'): Parts {
   const t = new Tailor(l), r = rng(o.seed), smith = role === 'smith', guard = role === 'guard', skin = l.face.skin;
   const boot = t.rect(120, 150, leather(o.leather, { stitch: false })), sole = t.rect(24, 12, leather('#3b2a24', { stitch: false })), cuff = t.rect(110, 30, leather(shade(o.leather, 0.14))), gold = t.rect(32, 32, metal('#c79a4c')), belt = t.rect(180, 26, leather(shade(o.leather, -0.15))), rim = t.rect(48, 10, flat(o.trim)), inner = t.rect(50, 50, cloth(shade(o.main, -0.3), { folds: 4 }));
   const steel = guard ? t.rect(200, 120, metal('#b0b8c1', '#8c97a4')) : boot;

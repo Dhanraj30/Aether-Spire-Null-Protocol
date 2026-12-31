@@ -1,0 +1,18 @@
+Textures in this folder and the model public/models/land.glb.
+Built by model-lab/land (fetch.py downloads, tex.py paints the pictures, kit.py builds the models). Every source is CC0 1.0 (public domain).
+
+Poly Haven, https://polyhaven.com/a/<name>, licence https://polyhaven.com/license
+  withered_grass            straw_c, straw_n   golden ground
+  grass_path_2              way_c, way_n       trodden earth of the ways
+  pine_bark                 leaf_c, leaf_n     the bark cell of the leaf atlas
+  large_castle_door         prop_c, prop_n and land.glb   chapel door
+  gothic_statue             prop_c, prop_n and land.glb   statue in the abbey
+  rock_moss_set_01          prop_c, prop_n and land.glb   boulders
+  antique_ceramic_vase_01   prop_c, prop_n and land.glb   jars, whole and broken (recoloured)
+
+ambientCG, https://ambientcg.com/view?id=<name>, licence https://docs.ambientcg.com/license/
+  LeafSet001, LeafSet014, LeafSet017, LeafSet019, LeafSet024, LeafSet026, LeafSet029, FlowerSet001
+                            leaf_c, leaf_n     single leaves and flowers, arranged into boughs, tufts and hanging ivy
+
+Made here, no outside source: birch_c, birch_n (painted bark), all grass blades and seed heads, all trees, bushes, masonry, rubble, crags, fences, candles, lamp.
+Shared with the rest of the game, see their own LICENSES.txt: tex/forest/bark1, tex/nature/slab, tex/nature/moss, tex/nature/wood.
