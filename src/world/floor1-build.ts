@@ -1,5 +1,5 @@
 import { hex, mix, mul, type P3, type RGB } from './floor1-geo';
-import { C, Dresser, lantern, leaves } from './floor1-props';
+import { bannerCloth, C, Dresser, lantern, leaves } from './floor1-props';
 import { n3 } from './citadel';
 
 // ---------- buildings ----------
@@ -44,6 +44,21 @@ export function house(d: Dresser, w: number, dep: number, o: HouseOpts = {}) {
   const rx = !!o.ridgeX, rise = o.rise ?? (rx ? D : W) * 0.62; k.at(0, y, zc, rx ? Math.PI / 2 : 0, () => roof(d, rx ? D : W, rx ? W : D, rise, rc, pl, shut, !rx));
   if (o.chimney !== false) { const cx = W * 0.27, cz = zc - D * 0.2; k.box('stone', cx, y, cz, 0.85, rise * 0.98, 0.75, { color: C.stoneD, taper: 0.86 }); k.box('stone', cx, y + rise * 0.98, cz, 0.95, 0.18, 0.85, { color: C.stone }); for (const s of [-1, 1]) k.cyl('paint', cx + s * 0.18, y + rise * 0.98 + 0.18, cz, 0.12, 0.1, 0.34, 8, { color: hex('#c9825e') }); }
   if (o.sign) k.at(w * 0.42, h0 - 0.45, 0.05, 0, () => sign(d, o.sign!));
+}
+/** Porch, banners and the crystal over the door of the Climbers' Hall. Origin as in house(). */
+export function hallFront(d: Dresser) {
+  const k = d.k, gold = hex('#e0b45c'), red = hex('#a8382f');
+  for (const s of [-1, 1]) {
+    k.lathe('stone', s * 1.5, 0, 0.95, [[0.3, 0], [0.3, 0.3], [0.2, 0.4]], 12, { color: C.stone }); k.lathe('wood', s * 1.5, 0.38, 0.95, [[0.17, 0], [0.13, 0.5], [0.12, 2.1], [0.2, 2.3], [0.2, 2.5]], 12, { color: C.woodL }); lantern(d, s * 1.5, 2.15, 1.3, 1.1);
+    k.at(s * 3.1, 3.2, 0.12, 0, () => bannerCloth(k, 0.95, 2.4, red, gold)); k.rod('steel', [s * 3.1 - 0.6, 3.22, 0.16], [s * 3.1 + 0.6, 3.22, 0.16], 0.03, 6, { color: C.iron });
+    paneWindow(d, s * 2.85, 1.05, 1.1, 1.0, {});
+    k.rod('wood', [s * 0.98, 3.74, 0.72], [s * 2.03, 3.0, 0.72], 0.09, 6, { color: C.wood });
+  }
+  k.box('wood', 0, 2.85, 0.95, 3.7, 0.2, 0.24, { color: C.wood }); k.box('plank', 0, 3.02, 0.6, 3.9, 0.1, 1.2, { color: hex('#4f7f96') }); k.box('stone', 0, 0, 0.8, 3.7, 0.1, 1.5, { color: C.stone });
+  // The board above the door: the spire's crystal between two crossed swords.
+  k.box('plank', 0, 3.22, 0.98, 2.5, 0.86, 0.1, { color: C.woodL }); for (const y of [3.2, 4.06]) k.box('wood', 0, y, 1.0, 2.66, 0.08, 0.16, { color: C.wood });
+  for (const s of [-1, 1]) { k.rod('steel', [s * 0.95, 3.36, 1.07], [s * 0.18, 3.95, 1.07], 0.026, 6, { color: hex('#dfe6ee') }); k.rod('paint', [s * 0.98, 3.52, 1.08], [s * 0.78, 3.32, 1.08], 0.025, 5, { color: gold }); }
+  k.ball('gloss', 0, 3.65, 1.05, 0.13, 0.3, 0.07, 6, { color: hex('#7fe6f2') });
 }
 export function sign(d: Dresser, kind: string) {
   const k = d.k; k.rod('steel', [0, 0.35, 0], [0, 0.35, 1.05], 0.022, 6, { color: C.iron }); k.rod('steel', [0, -0.05, 0], [0, 0.33, 0.6], 0.016, 6, { color: C.iron, ink: 0 }); for (const z of [0.35, 0.85]) k.rod('steel', [0, 0.35, z], [0, 0.18, z], 0.01, 4, { color: C.iron, ink: 0 });

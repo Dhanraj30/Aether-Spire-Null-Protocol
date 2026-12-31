@@ -404,6 +404,13 @@ export class Enemies {
     if (s.lockId === b.id) s.lockId = null;
     if (s.sealed) { s.sealed = false; core.bus.emit('sealed', { on: false }); }
   }
+  /** Fallen monsters around a place stand up again: somebody was sent to clear it. */
+  revive(x: number, z: number, r: number): void {
+    for (const f of this.core.foes) if (f.kind === 'mob' && !f.alive) {
+      const m = this.mind(f); if (Math.hypot(m.homeX - x, m.homeZ - z) > r) continue;
+      this.cancel(f); f.alive = true; f.hp = f.maxHp; f.x = m.homeX; f.z = m.homeZ; m.aggro = false; m.stun = 0; this.core.act(f, 'idle', 1);
+    }
+  }
   resetAll(): void {
     this.resetBoss();
     for (const f of this.core.foes) if (f.kind === 'mob' && f.alive) { this.cancel(f); const m = this.mind(f); m.aggro = false; m.stun = 0; }

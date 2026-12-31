@@ -6,24 +6,17 @@ One part at a time. Each part is its own module, has a test or a picture check, 
 
 Three floors with towns, villages and open country; a dungeon under each floor; forests, a gorge, farms, an abbey; showers; travel gates; swords that change with the smith's work; combos, perfect parry and dodge, finishing moves; guardians with phases; hidden quests, shrines, lookouts and lost lights; playing as either lead; three camera views.
 
-## Now: the opening
+The opening: you build a character, start alone, find your partner holding the road and walk on as two. A living town with modelled people and trades. Arcs, rings and light of its own for every skill, and smoother movement.
 
-| Part | Done when |
-|---|---|
-| Character building | You choose who you are, a name, hair, eyes, skin, coat and height, and see it live |
-| The partner joins | You start alone; you find your partner holding the road, fight together and walk on as two |
-| A living town | More people with modelled faces and trades; some walk about; everyone has something to say |
-| Attack and spell effects | Each skill has its own arcs, rings, sparks and light |
-| Smoother movement | Weight, late follow-through, no sliding feet |
+The Climbers' Hall in the Celestial Market: a hall to enter, Ysolt's ledger, and a notice board with twelve jobs (hunts, lookouts, parcels) that send you to places on every open floor. Finished work raises how your name is written, from Fresh Ink to Gold Ink. New jobs are rows in `src/growth/jobs.ts`.
 
 ## Next
 
-1. **Climbers' Hall.** The guild hall as a room to enter: ledger, quest board, small jobs that send you to places already built.
-2. **Sword and seal rooms.** The last room of a dungeon and the finding of a legendary sword.
-3. **Camp and bond.** Rest at a fire: talk, cook, grow closer. Bond steps unlock a joint attack.
-4. **Gliding.** Leap from lookouts, reach small islands around floor 1.
-5. **World event.** The golem on the Downs, with a clock and helpers.
-6. **Day and night.** Light, people's habits and creatures follow the hour.
+1. **Sword and seal rooms.** The last room of a dungeon and the finding of a legendary sword.
+2. **Camp and bond.** Rest at a fire: talk, cook, grow closer. Bond steps unlock a joint attack.
+3. **Gliding.** Leap from lookouts, reach small islands around floor 1.
+4. **World event.** The golem on the Downs, with a clock and helpers.
+5. **Day and night.** Light, people's habits and creatures follow the hour.
 
 ## New floors
 

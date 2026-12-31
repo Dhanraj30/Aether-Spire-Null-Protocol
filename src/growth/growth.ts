@@ -7,6 +7,7 @@ import { BASE_MODS, FLOOR_XP } from '../combat/tuning';
 import { FLOOR_REWARD, forgeCost, ITEMS, MAX_FORGE, powerOf, WEAPONS, type ItemId } from './content';
 import { NODES, opened, PATH_OF, PATHS, spent } from './paths';
 import { talk } from './dialogue';
+import { JOB, Jobs, tidyJobs } from './jobs';
 
 const SKILL_IDS: SkillId[] = ['basic', 'heavy', 'slash', 'zed', 'circle', 'cross', 'burst'];
 const TRAITS: Trait[] = ['vanguard', 'tactician', 'lonewolf', 'altruist', 'reckless'];
@@ -33,6 +34,9 @@ export class Growth {
   onDialogue: ((d: Dialogue) => void) | null = null;
   /** Set this to open the smith's bench. */
   onForge: (() => void) | null = null;
+  /** Set this to open the notice board. */
+  onBoard: (() => void) | null = null;
+  readonly jobs: Jobs;
   stage: QuestStage = 'unknown';
   /** Ignis was beaten at least once without a potion. */
   cleanWin = false;
@@ -50,6 +54,7 @@ export class Growth {
 
   constructor(readonly bus: Bus, saved?: string) {
     this.state = this.load(saved);
+    this.jobs = new Jobs(this);
     this.refreshQuests();
     this.listen();
   }
@@ -107,6 +112,7 @@ export class Growth {
       if (!this.flags.has('ledger')) return { title, text: `Sign ${NAMES.registrar}'s ledger`, at: LEDGER };
       return this.joined ? { title, text: `Walk to ${F.village.name} together`, at: F.village } : { title, text: `Find ${this.partnerName} on the road`, at: MEET };
     }
+    const job = this.jobs.goal(); if (job) return job;
     if (g.cleared.includes(f)) return null;
     const title = `The Way to ${F.bossName}`;
     if (this.gateOpen(f)) return { title, text: 'Pass the great gate', at: { x: 0, z: LAYOUT.gateZ } };
@@ -124,7 +130,7 @@ export class Growth {
     }
     return best;
   }
-  dialogue(npcName: string): Dialogue { return talk(this, npcName); }
+  dialogue(npcName: string): Dialogue { return this.jobs.meet(npcName) ?? talk(this, npcName); }
   reply(d: Dialogue): void { this.onDialogue?.(d); }
 
   count(id: ItemId): number { return this.state.items.find((i) => i.id === id)?.count ?? 0; }
@@ -240,6 +246,7 @@ export class Growth {
         { text: `Pass the gate and defeat ${FLOORS[f].bossName}`, done: false },
       ],
     });
+    for (const a of g.jobs.active) { const j = JOB[a.id], full = a.n >= j.need; q.push({ id: `job-${j.id}`, title: j.title, done: false, hidden: false, steps: [{ text: `${j.floor === this.floor ? '' : `Floor ${j.floor}: `}${j.what}${j.need > 1 ? ` (${a.n}/${j.need})` : ''}`, done: full }, { text: 'Report to the Climbers\' Hall', done: false }] }); }
     if (this.flags.has('map-asked')) { const n = this.placesFound(), done = this.flags.has('map-done'); q.push({ id: 'map', title: 'The Unfinished Map', done, hidden: false, steps: [{ text: `Visit the places worth marking (${n}/${PLACES})`, done: n >= PLACES }, { text: 'Tell Odalys about them', done }] }); }
     if (this.flags.has('lights-asked')) { const n = this.lightsFound(), done = this.flags.has('lights-done'); q.push({ id: 'lights', title: 'Nine Small Lights', done, hidden: false, steps: [{ text: `Find Nim's lost lights, three on each floor (${n}/${LIGHTS})`, done: n >= LIGHTS }, { text: 'Bring them back to Nim', done }] }); }
     if (this.flags.has('lamp-asked')) { const seen = this.hasFound('f1-abbey'), done = this.flags.has('lamp-done'); q.push({ id: 'lamp', title: 'The Lamp in the Abbey', done, hidden: false, steps: [{ text: 'Find the ruined abbey beyond the crossroads', done: seen || done }, { text: 'Tell the Climber about his lamp', done }] }); }
@@ -358,7 +365,7 @@ export class Growth {
     return JSON.stringify({
       v: 1, level: g.level, xp: g.xp, skills: g.skills, traits: g.traits, karma: g.karmaValue, bond: g.bond, twinFang: g.twinFang,
       weapons: g.weapons.map((w) => w.id), forged: Object.fromEntries(g.weapons.filter((w) => w.level).map((w) => [w.id, w.level])), equipped: g.equipped, nodes: g.nodes, lead: g.lead, names: g.names, look: g.look, items: g.items.map((i) => [i.id, i.count]),
-      cleared: g.cleared, unlocked: g.unlocked, stage: this.stage, cleanWin: this.cleanWin, flags: [...this.flags],
+      cleared: g.cleared, unlocked: g.unlocked, jobs: g.jobs, stage: this.stage, cleanWin: this.cleanWin, flags: [...this.flags],
     });
   }
   /** Every field is checked on its own, so a damaged save loses only its damaged parts. */
@@ -397,7 +404,7 @@ export class Growth {
       weapons, equipped: weapons.some((w) => w.id === d.equipped) ? (d.equipped as string) : 'wayfarer',
       nodes, points: level - 1 - spent(nodes), lead: d.lead === 'vanguard' ? 'vanguard' : 'hero',
       names: { hero: tidyName(names.hero, NAMES.hero), vanguard: tidyName(names.vanguard, NAMES.partner) }, look: { hero: tidyLook(look.hero, 'hero'), vanguard: tidyLook(look.vanguard, 'vanguard') },
-      items, quests: [], cleared, unlocked,
+      items, quests: [], jobs: tidyJobs(d.jobs), cleared, unlocked,
     };
   }
 }

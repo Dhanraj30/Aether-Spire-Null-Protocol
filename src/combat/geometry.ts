@@ -1,4 +1,4 @@
-import { DUNGEON, FLOORS, LAYOUT } from '../core/data';
+import { DUNGEON, FLOORS, HALL, inHall, LAYOUT } from '../core/data';
 import type { Circle, FloorId, Telegraph, V2, ZoneId } from '../core/types';
 import { GATE_HALF } from './tuning';
 
@@ -36,11 +36,11 @@ const MOB_FIELD: Region = { x0: -field.halfW, x1: field.halfW, z0: town.z + town
 export type AreaId = 'all' | 'arena' | 'mobs';
 export const AREAS: Record<AreaId, readonly Region[]> = { all: [], arena: [ARENA], mobs: [] };
 /** Each floor has its own open country. The simulation calls this when it starts on a floor. */
-const DEEP: Region[] = [DUNGEON.hall, DUNGEON.gallery, DUNGEON.secret, DUNGEON.vault, ...DUNGEON.ways];
+const DEEP: Region[] = [DUNGEON.hall, DUNGEON.gallery, DUNGEON.secret, DUNGEON.vault, ...DUNGEON.ways], ROOM: Region = { x0: HALL.x0, x1: HALL.x1, z0: HALL.z0, z1: HALL.z1 };
 /** With the gate shut, the arena cannot be reached on foot. */
 export function useFloor(floor: FloorId, gate = true): void {
   const w = FLOORS[floor].wilds;
-  AREAS.all = [TOWN, FIELD, ...(gate ? [GATE] : []), ARENA, ...w, ...DEEP];
+  AREAS.all = [TOWN, FIELD, ...(gate ? [GATE] : []), ARENA, ...w, ...DEEP, ROOM];
   AREAS.mobs = [MOB_FIELD, ...w, ...DEEP];
 }
 export const underground = (x: number): boolean => x > DUNGEON.x;
@@ -49,7 +49,7 @@ useFloor(1);
 export function bounds(deep: boolean): { x0: number; x1: number; z0: number; z1: number } {
   const b = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
   for (const r of AREAS.all) {
-    if (DEEP.includes(r) !== deep) continue;
+    if ((r === ROOM || DEEP.includes(r)) !== deep) continue;
     const [x0, x1, z0, z1] = 'r' in r ? [r.x - r.r, r.x + r.r, r.z - r.r, r.z + r.r] : [r.x0, r.x1, r.z0, r.z1];
     b.x0 = Math.min(b.x0, x0); b.x1 = Math.max(b.x1, x1); b.z0 = Math.min(b.z0, z0); b.z1 = Math.max(b.z1, z1);
   }
@@ -83,7 +83,7 @@ export function isWalkable(x: number, z: number, margin = 0): boolean {
 }
 export function zoneAt(x: number, z: number): ZoneId {
   if (z >= LAYOUT.gateZ && !underground(x)) return 'arena';
-  return Math.hypot(x - town.x, z - town.z) <= town.r ? 'town' : 'field';
+  return inHall(x, z) || Math.hypot(x - town.x, z - town.z) <= town.r ? 'town' : 'field';
 }
 export function pushOut(p: V2, r: number, c: Circle): void {
   const dx = p.x - c.x, dz = p.z - c.z, min = c.r + r, d = Math.hypot(dx, dz);

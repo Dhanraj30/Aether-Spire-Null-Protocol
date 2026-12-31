@@ -47,6 +47,18 @@ export const DUNGEON = {
   mobs: [{ x: 194, z: -70 }, { x: 206, z: -62 }, { x: 201, z: -58 }, { x: 194, z: -27 }, { x: 206, z: -27 }] as V2[],
   elder: { x: 200, z: -24 },
 };
+/**
+ * The Climbers' Hall: one room, built far from the floor like the dungeon and entered through a door in the market.
+ * x runs across the room, z from the door to the notice board.
+ */
+export const HALL = {
+  x0: 189.6, x1: 210.4, z0: 31.4, z1: 50.4,
+  start: { x: 200, z: 33.6, yaw: 0 }, exit: { x: 200, z: 31.8 },
+  /** Where the board is read from, across the counter. */
+  board: { x: 199.4, z: 44.3 },
+  door: { x: 12.8, z: -93.2, yaw: -0.698 },
+};
+export const inHall = (x: number, z: number): boolean => x > 150 && z > 10;
 export interface FloorDef {
   id: FloorId; name: string; town: string; arena: string;
   boss: Archetype; bossName: string; bossHp: number; mob: Archetype; mobName: string;
@@ -221,6 +233,7 @@ export interface Place { id: string; name: string; note: string }
 /** The named area under a point, for the header, the banner and the map. */
 export function placeAt(floor: FloorId, x: number, z: number, zone: 'town' | 'field' | 'arena'): Place {
   const f = FLOORS[floor], note = `Floor ${f.id}`;
+  if (inHall(x, z)) return { id: 'hall', name: 'Climbers\' Hall', note: `${note}, safe ground` };
   if (x > DUNGEON.x) return { id: 'cave', name: f.cave.name, note: `${note}, underground` };
   if (zone === 'town') return { id: 'town', name: f.town, note: `${note}, safe ground` };
   if (zone === 'arena') return { id: 'arena', name: f.arena, note: `${note}, guardian ahead` };

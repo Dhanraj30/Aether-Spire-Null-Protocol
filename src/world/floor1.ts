@@ -5,7 +5,7 @@ import type { Circle } from '../core/types';
 import type { Stage } from '../render/stage';
 import { glow, toon, toonLook } from '../render/toon';
 import { buildCitadel, crystal, fallStrip, floatIsle, n3 } from './citadel';
-import { arcadeTower, house, roundTower, sign } from './floor1-build';
+import { arcadeTower, hallFront, house, roundTower, sign } from './floor1-build';
 import { clamp, cross, fallMaterial, Halos, hex, hullMaterial, Kit, mix, mul, rng, smooth, Stamp, VEIL, veilMaterial, WindPlugin, windClock, type P3, type RGB } from './floor1-geo';
 import { landGrid, pathD, trackD, wildD, wildGround, WOOD_LINE, woodA } from './floor1-land';
 import { buildWilds, downsPlot } from './floor1-wilds';
@@ -87,7 +87,8 @@ export const buildFloor1: BuildFloor = async (stage: Stage): Promise<FloorWorld>
   place(68, 21.4, () => house(D, 8.6, 6.6, { floors: 2, h1: 2.6, roof: roofs[0], bays: '/wfw\\', ground: 'ss', shut: hex('#6f8f6a'), bloom: hex('#ffd36e'), sign: 'mug' }));
   place(93, 22.4, () => house(D, 7.4, 6.4, { floors: 1, roof: roofs[1], bays: 'xwx', ground: 's', shut: hex('#547d9c'), ridgeX: true }));
   place(116, 21.0, () => house(D, 7.6, 6.6, { floors: 2, h1: 2.5, roof: roofs[2], bays: 'wfw', shut: hex('#a4574a'), bloom: hex('#ffb1c4'), plaster: hex('#ffe9c6') }));
-  place(140, 21.6, () => house(D, 7.8, 6.6, { floors: 1, h1: 2.9, roof: roofs[3], bays: '/ww\\', shut: C.teal }));
+  // The Climbers' Hall. Its inside is world/hall.ts; the way in is HALL.door.
+  place(140, 21.6, () => { house(D, 8.8, 7.2, { floors: 2, h0: 3.3, h1: 2.6, roof: hex('#4f7f96'), bays: '/wffw\\', shut: hex('#8f3a30'), door: 0, ground: '.' }); hallFront(D); });
   place(164, 25.4, () => house(D, 6.4, 6, { floors: 1, roof: roofs[0], shut: hex('#6f8f6a') }));
   place(196, 25.4, () => house(D, 6.6, 6, { floors: 1, roof: roofs[1], stoneBase: false }));
   place(219, 21.4, () => house(D, 7.6, 6.6, { floors: 2, h1: 2.5, roof: roofs[3], bays: 'xfx', shut: hex('#547d9c'), bloom: hex('#ffd36e') }));
@@ -149,8 +150,8 @@ export const buildFloor1: BuildFloor = async (stage: Stage): Promise<FloorWorld>
   // open side: a balustrade over the cloud sea, with the tavern terrace in front of it
   balustrade(D, [26, 34, 42, 50, 58].map((a) => town(a, 23.4)), 0, 0.8); table(D, 11.6, -63.2); table(D, 15.4, -66.4, 3); table(D, 9.6, -59.6, 3); lampPost(D, 13.2, -60.2, 2.2); pot(D, 18.9, -65.6, 1.3, hex('#ffd36e')); pot(D, 8.6, -57.6, 1.2, hex('#ff9fae'));
   // market
-  stall(D, 16.3, -80, -Math.PI / 2, 'potion', C.teal, C.cream); stall(D, 10.6, -87.4, -1.05, 'arms', C.red, C.cream); stall(D, -10.4, -86.6, 1.1, 'fruit', hex('#dd9440'), C.cream); stall(D, 16.6, -72.6, -1.95, 'cloth', hex('#7a68a8'), C.cream);
-  armourStand(D, 13.6, -86.0, -0.9); armourStand(D, 8.0, -89.4, -0.7); barrel(D, 13.4, -83.6); barrel(D, 14.1, -84.1, 1.08); crate(D, 13.5, -77.2, 0.8, 0.3); crate(D, 14.4, -76.7, 0.7, 0.9); crate(D, 13.8, -76.9, 0.55, 0.5, 0.8); sack(D, 12.8, -76.4); barrel(D, -12.9, -83.8); sack(D, -8.2, -88.6); crate(D, -7.6, -89.2, 0.7, 0.4); pot(D, -12.6, -81.8, 1.2); pot(D, 6.9, -91.2, 1.1, hex('#ffd36e'));
+  stall(D, 16.3, -80, -Math.PI / 2, 'potion', C.teal, C.cream); stall(D, 13.5, -86.5, -1.3, 'arms', C.red, C.cream); stall(D, -10.4, -86.6, 1.1, 'fruit', hex('#dd9440'), C.cream); stall(D, 16.6, -72.6, -1.95, 'cloth', hex('#7a68a8'), C.cream);
+  armourStand(D, 14.5, -89.5, -0.9); armourStand(D, 6.0, -88.8, 0.3); barrel(D, 13.4, -83.6); barrel(D, 14.1, -84.1, 1.08); crate(D, 13.5, -77.2, 0.8, 0.3); crate(D, 14.4, -76.7, 0.7, 0.9); crate(D, 13.8, -76.9, 0.55, 0.5, 0.8); sack(D, 12.8, -76.4); barrel(D, -12.9, -83.8); sack(D, -8.2, -88.6); crate(D, -7.6, -89.2, 0.7, 0.4); pot(D, -12.6, -81.8, 1.2); pot(D, 6.9, -91.2, 1.1, hex('#ffd36e'));
   well(D, 10.2, -69.6 + 1.8 - 7.2); for (const [a, r, y] of [[205, 17, 0.4], [150, 17.5, 2.8], [283, 17.8, 1.9]]) { const [x, z] = town(a, r); lampPost(D, x, z, y); }
   { const [x, z] = town(290, 18.6); tree(D, x, 0, z, 6.4, hex('#a6b873'), 1.2); D.colliders.push({ x, z, r: 0.6 }); k.lathe('stone', x, 0, z, [[1.25, 0], [1.25, 0.42], [1.02, 0.42], [1.0, 0.3], [0, 0.32]], 22, { color: C.stone, ao: 0.6 }); D.contact(x, z, 3.6, 3.6, 0, 0.6); const [p, q] = town(180, 24); tree(D, p, 0, q, 7.5, hex('#a3b571'), 1.2); D.colliders.push({ x: p, z: q, r: 0.7 }); }
   for (const [x, z, y] of [[7.6, -82.4, 2.6], [-5.4, -85.2, 0.5]]) { lampPost(D, x, z, y); pot(D, x + 0.7, z + 0.55, 1.25, hex('#ffb1c4')); pot(D, x - 0.6, z - 0.5, 0.95, hex('#ffe08a')); }

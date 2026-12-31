@@ -265,8 +265,20 @@ function ilse(g: Growth, who: string): Dialogue {
     : [`${g.state.names[g.state.lead]} and ${g.partnerName}. Two lines, both dry. It looks well.`, 'Come back when there is something to write next to them.'] };
 }
 
+/** At the counter of the Climbers' Hall: hands out the board and pays for finished work. */
+function ysolt(g: Growth, who: string): Dialogue {
+  const J = g.jobs, due = J.finished, up = J.nextRank, me = g.state.names[g.state.lead], first = !g.flags.has('hall-met'); g.flags.add('hall-met');
+  const lines = due.length ? [due.length > 1 ? 'All of that? Put it on the counter. Gently, some of it is still warm.' : `${due[0].title}. Done and home again. Put it on the counter.`]
+    : first ? [`${me}, is it? Ilse sends the names over at noon. Yours is still wet.`, 'The board is behind me. Take what you can carry, bring back word, and I pay. Three at a time, no more.']
+    : g.state.jobs.active.length ? ['Still out there, is it? Good work takes the time it takes.', up ? `${up.left} more and I write you in ${up.name}.` : 'Gold Ink. There is no pot after that one.']
+    : ['Quiet morning. The board is full, which means everyone else is asleep.', up ? `Your name stands in ${J.rank}. ${up.left} more and I write you in ${up.name}.` : 'Your name stands in Gold Ink. I let it dry for a whole day.'];
+  return { who, lines, choices: [
+    ...(due.length ? [{ label: due.length > 1 ? `Hand in all ${due.length}` : 'Hand it in', pick: () => { for (const j of due) J.claim(j.id); g.reply({ who, lines: [`Paid, stamped and written down. ${J.rank}, ${me}.`] }); } }] : []),
+    { label: 'Read the board', pick: () => g.onBoard?.() }, bye()] };
+}
+
 const NPCS: Record<string, (g: Growth, who: string) => Dialogue> = {
-  Ilse: ilse, Brannoc: brannoc, Maren: maren, Pell: pell, Isolde: isolde, 'Gate Guard': guard, Tobin: tobin, Wynn: wynn, 'Last Watcher': watcher,
+  Ilse: ilse, Ysolt: ysolt, Brannoc: brannoc, Maren: maren, Pell: pell, Isolde: isolde, 'Gate Guard': guard, Tobin: tobin, Wynn: wynn, 'Last Watcher': watcher,
   'The Climber': climber, Odalys: odalys, Nim: nim, Corin: corin, Berrin: berrin, 'Old Harrow': harrow, Fenn: fenn, 'Ferrywarden Ode': ode, 'Sister Vey': vey, Tolly: tolly,
 };
 export function talk(g: Growth, name: string): Dialogue {

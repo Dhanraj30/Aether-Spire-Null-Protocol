@@ -41,9 +41,24 @@ export const LOOKS: Record<string, Partial<TownLook>> = {
   Bea: { fem: true, outfit: 'apron', hair: 'bob', hairColor: '#8b93a3', skin: '#f3cdb0', main: '#5a4a7a', shirt: '#dcd8e4', legs: '#3a3648', trim: '#8fb0e0', age: 0.6 },
   Ansel: { fem: false, outfit: 'robe', hair: 'swept', hat: 'hood', beard: 'short', hairColor: '#26242c', skin: '#8a5636', main: '#3a3a5c', shirt: '#cfd0dc', legs: '#2c2c3c', trim: '#c9a24e', age: 0.4 },
 };
+/** Regulars of the Climbers' Hall. */
+Object.assign(LOOKS, {
+  Ysolt: { fem: true, outfit: 'vest', hair: 'long', hairColor: '#1f1a20', skin: '#f3cdb0', eye: '#5a7a4a', main: '#5a3a2a', shirt: '#efe6d2', legs: '#3a3030', trim: '#d0a24c', age: 0.25 },
+  Garrick: { fem: false, outfit: 'armour', hair: 'swept', beard: 'full', hairColor: '#b98a4a', skin: '#e8b890', eye: '#4c7fa8', main: '#3f6f7f', shirt: '#6a5a48', legs: '#3f4a52', trim: '#c9a24e', age: 0.5, size: 1.08 },
+  Fenna: { fem: true, outfit: 'coat', hair: 'bob', hairColor: '#241c1a', skin: '#c98f66', eye: '#7a5a2c', main: '#6a4a30', shirt: '#c9b48a', legs: '#2f2a2a', trim: '#8f6a3c', age: 0.2 },
+  Bram: { fem: false, outfit: 'robe', hair: 'long', beard: 'full', hairColor: '#e2ded8', skin: '#efc3a0', eye: '#6d7f8f', main: '#3f5f8f', shirt: '#d8d2c4', legs: '#4a4a5a', trim: '#b9c4d0', age: 1 },
+  Linnet: { fem: true, outfit: 'apron', hair: 'bun', hairColor: '#d8a860', skin: '#f6d3b6', eye: '#4f8f8a', main: '#4f6f4a', shirt: '#efe4cc', legs: '#5a4a3a', trim: '#e0a43c', age: 0.1 },
+  Joss: { fem: false, outfit: 'vest', hair: 'curly', beard: 'none', hairColor: '#b4532a', skin: '#f3cdb0', eye: '#5a7a4a', main: '#8a7038', shirt: '#e8dcc2', legs: '#4a4038', trim: '#6a4a30', age: 0.05 },
+} satisfies Record<string, Partial<TownLook>>);
 /** People besides those the floors were built with. */
 export const MORE: Record<FloorId, NpcSpawn[]> = {
   1: [
+    { archetype: 'townsfolk', name: 'Ysolt', x: 203.8, z: 44, yaw: -2.6 },
+    { archetype: 'townsfolk', name: 'Linnet', x: 198.3, z: 46.75, yaw: 2.9 },
+    { archetype: 'townsfolk', name: 'Garrick', x: 193.4, z: 43.2, yaw: 2.2 },
+    { archetype: 'townsfolk', name: 'Fenna', x: 206.4, z: 38.2, yaw: 1.2 },
+    { archetype: 'townsfolk', name: 'Bram', x: 206.8, z: 35, yaw: -0.4 },
+    { archetype: 'townsfolk', name: 'Joss', x: 196, z: 41, yaw: 0.6, walk: [{ x: 197.5, z: 36 }, { x: 203, z: 36.5 }, { x: 203.5, z: 41 }] },
     { archetype: 'townsfolk', name: 'Marta', x: 12.5, z: -89, yaw: -1.1 },
     { archetype: 'merchant', name: 'Hesper', x: 12, z: -83.5, yaw: -1.4 },
     { archetype: 'townsfolk', name: 'Pia', x: -10.6, z: -76, yaw: 1.9 },

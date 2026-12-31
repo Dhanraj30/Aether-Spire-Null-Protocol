@@ -1,7 +1,7 @@
 import { type AbstractMesh, ArcRotateCamera, type Mesh, SceneInstrumentation, Vector3 } from '@babylonjs/core';
 import { Bus } from './core/bus';
 import { GameCamera } from './core/camera';
-import { DUNGEON, FLOORS, LAYOUT, NAMES } from './core/data';
+import { DUNGEON, FLOORS, HALL, inHall, LAYOUT, NAMES } from './core/data';
 import { setGround, groundAt } from './core/height';
 import { finishCamera } from './core/finishcam';
 import { TalkCamera } from './core/talkcam';
@@ -21,6 +21,7 @@ import type { Difficulty, Entity, Find, FloorId, Intent, MoveAxes } from './core
 import { createStage, setShadowQuality } from './render/stage';
 import { walk } from './world/tread';
 import type { BuildFloor, FloorWorld } from './world/types';
+import type { HallWorld } from './world/hall';
 import type { ActorView } from './actors/types';
 import type { UiCallbacks } from './ui/types';
 import { Sim } from './combat/sim';
@@ -78,6 +79,7 @@ let world: FloorWorld | null = null;
 let nav: Nav | null = null;
 let finds: Finds | null = null;
 let dungeon: DungeonWorld | null = null, inside = false;
+let hall: HallWorld | null = null, indoors = false;
 let skyPic: { dispose(): void } | null = null;
 let floor: FloorId = 1;
 let playing = false, busy = false, voiceOn = false;
@@ -124,9 +126,10 @@ const cb: UiCallbacks = {
   setDifficulty,
   begin: () => void start(),
 };
-const ui = createUi(host, bus, cb, () => growth.goal());
+const ui = createUi(host, bus, cb, () => growth.goal(), growth.jobs);
 // Replies to a dialogue choice arrive after the choice is picked.
-growth.onDialogue = (d) => ui.say(d); growth.onForge = () => ui.openForge();
+growth.onDialogue = (d) => ui.say(d); growth.onForge = () => ui.openForge(); growth.onBoard = () => ui.openBoard();
+growth.jobs.onHunt = (j) => { if (j.floor === floor) sim?.wake(j.at.x, j.at.z, j.r + 2); };
 const cine = new Cine(gcam, host);
 /** Conversations always stand the two face to face and take the camera. */
 const speak = (n: Entity, d: Dialogue) => { const p = sim!.state.player; n.yaw = Math.atan2(p.x - n.x, p.z - n.z); talk.begin(n, sim!.state, world!.colliders); ui.say(d); };
@@ -147,7 +150,8 @@ function hint(): string | null {
   if (sim!.state.finish) return 'F   Finishing move';
   const n = npcNear(); if (n) return `E   Talk to ${n.name}`;
   const f = findNear(); if (f) return `E   ${LOOK[f.kind]} ${f.kind === 'light' ? 'the small light' : f.name}`;
-  const way = wayNear(); if (way) return way === 'in' ? `E   Enter ${FLOORS[floor].cave.name}` : 'E   Climb back out';
+  if (boardNear()) return 'E   Read the notice board';
+  const way = wayNear(); if (way === 'hall') return 'E   Enter the Climbers\' Hall'; if (way === 'street') return 'E   Back to the market'; if (way) return way === 'in' ? `E   Enter ${FLOORS[floor].cave.name}` : 'E   Climb back out';
   if (gateNear()) return 'E   Use the gate';
   const p = sim!.state.player;
   return !growth.gateOpen(floor) && Math.abs(p.x) < 6 && p.z > -24 && p.z < -19 ? `The gate is sealed. Its sigil lies in ${FLOORS[floor].cave.name}, west of here` : null;
@@ -165,31 +169,37 @@ function findNear(): Find | null {
   return best;
 }
 /** The way into or out of the dungeon, when the player stands at it. */
-function wayNear(): 'in' | 'out' | null {
+type Way = 'in' | 'out' | 'hall' | 'street';
+const boardNear = () => { const p = sim!.state.player; return Math.hypot(HALL.board.x - p.x, HALL.board.z - p.z) < 2.6; };
+function wayNear(): Way | null {
   const p = sim!.state.player, c = FLOORS[floor].cave;
+  if (floor === 1 && Math.hypot(HALL.door.x - p.x, HALL.door.z - p.z) < 2.3) return 'hall';
+  if (Math.hypot(HALL.exit.x - p.x, HALL.exit.z - p.z) < 1.9) return 'street';
   if (Math.hypot(c.x - p.x, c.z - p.z) < 3.2) return 'in';
   return Math.hypot(DUNGEON.exit.x - p.x, DUNGEON.exit.z - p.z) < 2.6 ? 'out' : null;
 }
+const setColliders = () => sim?.setColliders([...(world?.colliders ?? []), ...(dungeon?.colliders ?? []), ...(hall?.colliders ?? [])]);
 /** Paths are rebuilt when the walkable world changes: a gate opens, a dungeon is loaded. */
 function buildNav() {
   const mine = sim, land = world;
   if (!mine || !land) return;
   // Loads in the background; until then characters steer straight.
-  import('./combat/nav').then((n) => n.createNav([...land.colliders, ...(dungeon?.colliders ?? [])])).then(
+  import('./combat/nav').then((n) => n.createNav([...land.colliders, ...(dungeon?.colliders ?? []), ...(hall?.colliders ?? [])])).then(
     (n) => { if (sim === mine) { nav?.dispose(); nav = n; mine.setNav(n); } else n.dispose(); },
     (e) => console.warn('Navigation unavailable, using direct steering', e),
   );
 }
 const sealGate = () => { const s = sim?.state; if (s) world?.setSealed(s.bossActive || !growth.gateOpen(floor)); };
-async function passage(way: 'in' | 'out') {
+async function passage(way: Way) {
   if (busy || !sim || sim.state.bossActive) return;
   busy = true; input.setEnabled(false); await fade(1);
   try {
     if (way === 'in' && !dungeon) {
       dungeon = await (await import('./world/dungeon')).buildDungeon(stage, floor); if (growth.gateOpen(floor)) dungeon.calm();
-      sim.setColliders([...world!.colliders, ...dungeon.colliders]); buildNav();
+      setColliders(); buildNav();
     }
-    const c = FLOORS[floor].cave, to = way === 'in' ? DUNGEON.start : { x: c.x + Math.sin(c.yaw) * 4, z: c.z + Math.cos(c.yaw) * 4, yaw: c.yaw };
+    if (way === 'hall' && !hall) { hall = await (await import('./world/hall')).buildHall(stage); setColliders(); buildNav(); }
+    const c = FLOORS[floor].cave, d = HALL.door, to = way === 'hall' ? HALL.start : way === 'street' ? { x: d.x + Math.sin(d.yaw), z: d.z + Math.cos(d.yaw), yaw: d.yaw } : way === 'in' ? DUNGEON.start : { x: c.x + Math.sin(c.yaw) * 4, z: c.z + Math.cos(c.yaw) * 4, yaw: c.yaw };
     sim.place(to.x, to.z, to.yaw);
     if (way === 'in' && !growth.flags.has(`cave-${floor}`)) { growth.flags.add(`cave-${floor}`); growth.refreshQuests(); }
     goInside(); gcam.snap(sim.state.player); chase.reset(); view.reset(); syncActors(0, 0); save();
@@ -199,8 +209,12 @@ async function passage(way: 'in' | 'out') {
 }
 /** Falling, warping and walking out all end up here: the dungeon is lit exactly while the player is in it. */
 function goInside() {
-  const now = !!dungeon && underground(sim!.state.player.x);
-  if (now !== inside) { inside = now; dungeon?.setInside(now); skyLight.amount = now ? 0 : 1; }
+  const p = sim!.state.player, room = !!hall && inHall(p.x, p.z), now = !!dungeon && !room && underground(p.x);
+  // One interior is left before the other is lit, because each puts the daylight back as it found it.
+  if (room !== indoors && !room) { indoors = false; hall!.setInside(false); }
+  if (now !== inside) { inside = now; dungeon?.setInside(now); }
+  if (room !== indoors) { indoors = room; hall!.setInside(true); }
+  skyLight.amount = now || room ? 0 : 1;
 }
 function interact() {
   if (ui.dialogueOpen) return;
@@ -208,6 +222,7 @@ function interact() {
   if (!n) {
     const f = findNear(), way = wayNear();
     if (f) { ui.say(growth.find(f)); finds?.take(f.id); if (f.kind === 'sigil') { sim!.openGate(); buildNav(); sealGate(); dungeon?.calm(); } save(); }
+    else if (boardNear()) ui.openBoard();
     else if (way) void passage(way);
     else if (gateNear()) ui.toggleMenu(true, 'map');
     return;
@@ -248,7 +263,7 @@ async function travel(f: FloorId) {
   input.setEnabled(false); await loading.open(f, 'Opening the gate');
   save();
   actors.forEach((a) => a.dispose()); actors.clear(); skyPic?.dispose(); skyPic = null;
-  if (inside) dungeon?.setInside(false); inside = false; dungeon?.dispose(); dungeon = null; finds?.dispose(); finds = null; world?.dispose(); world = null; setGround();
+  if (indoors) hall?.setInside(false); indoors = false; hall?.dispose(); hall = null; if (inside) dungeon?.setInside(false); inside = false; dungeon?.dispose(); dungeon = null; finds?.dispose(); finds = null; world?.dispose(); world = null; setGround();
   floor = growth.floor = f; intents = [];
   await loading.step(0.08, 'Building the floor'); world = await (await loadFloor(f))(stage); await loading.step(0.45, 'Calling the climbers'); setGround(world.height?.bind(world)); finds = buildFinds(stage, f, (id) => growth.hasFound(id));
   const kept = sim?.state;
@@ -345,7 +360,7 @@ engine.runRenderLoop(() => {
   if (titleScene) titleScene.update(real, time); mirror?.update(real, time);
   if (sim && world && !busy) {
     if (!document.hidden) pace.update(engine.getDeltaTime()); weatherTurn(real);
-    if ((modT -= real) <= 0) { modT = 0.25; const m = growth.modifiers(); sim.setModifiers(m); input.setCrossEnabled(m.twinFang); }
+    if ((modT -= real) <= 0) { modT = 0.25; const m = growth.modifiers(); if (playing) growth.jobs.tick(sim.state.player.x, sim.state.player.z); sim.setModifiers(m); input.setCrossEnabled(m.twinFang); }
     if (playing) story?.update(real);
     const held = ui.dialogueOpen || cine.on;
     const axes = input.axes(!sim.state.player.armed, pad.out);
@@ -364,7 +379,7 @@ engine.runRenderLoop(() => {
     view.after(s); tilt.update(view.model, view.focus);
     fx.update(s, dt, real);
     const feet = (e: Entity) => ({ id: e.id, x: e.x, y: (world!.height?.(e.x, e.z) ?? 0) + (e.air ?? 0), z: e.z, r: Math.min(1.1, 0.42 + e.radius * 0.35) }); walk(feet(s.player), [s.partner, ...s.entities].filter((e) => e.alive && e.id !== s.player.id).map(feet), dt);
-    world.update(dt, time); if (inside) dungeon!.update(dt, time);
+    world.update(dt, time); if (inside) dungeon!.update(dt, time); if (indoors) hall!.update(dt, time);
     finds?.update(s.player.x, s.player.z, time);
     ui.update(s, growth.state, real);
     ui.prompt(held || ui.menuOpen || s.finisher || (s.bossActive && !s.finish) ? null : hint());

@@ -48,6 +48,7 @@ export class Sim {
 
   /** The one who waits on the road starts to fight what is near, or stops. */
   hold(on: boolean): void { this.core.partner.hold(on); }
+  wake(x: number, z: number, r: number): void { this.core.enemies.revive(x, z, r); }
   join(): void { this.core.partner.join(); }
 
   /** Can change at any time; enemies keep the share of health they have left. */

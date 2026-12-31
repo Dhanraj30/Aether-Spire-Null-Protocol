@@ -1,11 +1,13 @@
 import './ui.css';
 import type { Bus } from '../core/bus';
 import type { CommandId, FloorId, GameEvents, GrowthState, SimState, SkillId, Trait } from '../core/types';
-import { DUNGEON, placeAt, FLOORS, FLOOR_ORDER, LAYOUT, NAMES, SKILLS } from '../core/data';
+import { DUNGEON, HALL, inHall, placeAt, FLOORS, FLOOR_ORDER, LAYOUT, NAMES, SKILLS } from '../core/data';
 import type { Dialogue, Quality, Ui, UiCallbacks } from './types';
 import { LEVEL_TEXT } from './title';
 import { ICON } from './icons';
 import { createForge, plus, swordIcon } from './forge';
+import { createBoard, type Board } from './board';
+import type { Jobs } from '../growth/jobs';
 import { powerOf } from '../growth/content';
 import { NODES, opened, PATH_OF, PATHS, type PathId } from '../growth/paths';
 import { COMBOS } from '../combat/tuning';
@@ -19,7 +21,7 @@ const CONTROLS = [['W A S D', 'Move'], ['Shift', 'Sprint'], ['Z', 'Walk or jog']
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const STORE = 'aether-ui';
 
-export function createUi(host: HTMLElement, bus: Bus, cb: UiCallbacks, goal: () => { title: string; text: string; at?: { x: number; z: number } } | null = () => null): Ui {
+export function createUi(host: HTMLElement, bus: Bus, cb: UiCallbacks, goal: () => { title: string; text: string; at?: { x: number; z: number } } | null = () => null, jobs?: Jobs): Ui {
   const root = document.createElement('div'); root.className = 'as-ui'; root.dataset.ui = '1';
   const btn = (id: CommandId, key: string, big = '') => `<button tabindex="-1" class="as-btn hit ${big}" data-cmd="${id}" aria-label="${NAMES[id]}"><div class="as-disc">${ICON[id]}</div><i class="as-key" style="font-style:normal">${key}</i>${id === 'heal' ? '<b class="as-cnt sh" data-e="pot"></b>' : ''}<span class="sh">${NAMES[id]}</span></button>`;
   root.innerHTML = `<div class="as-low"></div><div class="as-frame"><i></i><i></i></div>
@@ -65,11 +67,13 @@ export function createUi(host: HTMLElement, bus: Bus, cb: UiCallbacks, goal: () 
     c.clearRect(0, 0, 256, 256); c.save(); c.beginPath(); c.arc(128, 128, R, 0, 7); c.fillStyle = 'rgba(6,30,43,.8)'; c.fill(); c.clip();
     c.lineWidth = 3; c.strokeStyle = 'rgba(127,234,244,.8)'; c.fillStyle = 'rgba(127,234,244,.15)';
     // Open country first, as one shape: outlines, then fills over the inner lines.
-    const F = FLOORS[s.floor], deep = px > DUNGEON.x, land = deep ? [DUNGEON.hall, DUNGEON.gallery, DUNGEON.vault] : F.wilds; c.save(); c.strokeStyle = 'rgba(159,241,200,.75)'; for (const a of land) { c.beginPath(); c.arc(X(a.x), Y(a.z), a.r * k, 0, 7); c.stroke(); } c.fillStyle = deep ? '#1d3448' : '#17443f'; for (const a of land) { c.beginPath(); c.arc(X(a.x), Y(a.z), a.r * k - 1.5, 0, 7); c.fill(); }
-    if (deep) for (const w of [DUNGEON.ways[0], DUNGEON.ways[2]]) c.fillRect(X(w.x0), Y(w.z1), (w.x1 - w.x0) * k, (w.z1 - w.z0) * k); else { c.fillStyle = 'rgba(255,206,122,.22)'; c.beginPath(); c.arc(X(F.village.x), Y(F.village.z), F.village.r * k * 0.8, 0, 7); c.fill(); }
+    const F = FLOORS[s.floor], deep = px > DUNGEON.x, hall = inHall(px, pz), land = hall ? [] : deep ? [DUNGEON.hall, DUNGEON.gallery, DUNGEON.vault] : F.wilds; c.save(); c.strokeStyle = 'rgba(159,241,200,.75)'; for (const a of land) { c.beginPath(); c.arc(X(a.x), Y(a.z), a.r * k, 0, 7); c.stroke(); } c.fillStyle = deep ? '#1d3448' : '#17443f'; for (const a of land) { c.beginPath(); c.arc(X(a.x), Y(a.z), a.r * k - 1.5, 0, 7); c.fill(); }
+    if (hall) { c.fillStyle = '#4a3524'; c.fillRect(X(HALL.x0), Y(HALL.z1), (HALL.x1 - HALL.x0) * k, (HALL.z1 - HALL.z0) * k); c.strokeRect(X(HALL.x0), Y(HALL.z1), (HALL.x1 - HALL.x0) * k, (HALL.z1 - HALL.z0) * k); c.fillStyle = '#ffce7a'; c.fillRect(X(195.4), Y(49.6), 9.2 * k, 5); } else if (deep) for (const w of [DUNGEON.ways[0], DUNGEON.ways[2]]) c.fillRect(X(w.x0), Y(w.z1), (w.x1 - w.x0) * k, (w.z1 - w.z0) * k); else { c.fillStyle = 'rgba(255,206,122,.22)'; c.beginPath(); c.arc(X(F.village.x), Y(F.village.z), F.village.r * k * 0.8, 0, 7); c.fill(); }
     c.restore();
     for (const f of F.finds) { if (f.kind === 'light' || f.id.endsWith('secret')) continue; const x = X(f.x), y = Y(f.z); if (Math.hypot(x - 128, y - 128) > R - 10) continue; c.fillStyle = '#ffce7a'; c.beginPath(); c.moveTo(x, y - 7); c.lineTo(x + 5, y); c.lineTo(x, y + 7); c.lineTo(x - 5, y); c.fill(); }
-    if (!deep) { const dx = (F.cave.x - px) * k, dy = -(F.cave.z - pz) * k, d = Math.hypot(dx, dy), m = d > R - 14 ? (R - 14) / d : 1; c.fillStyle = '#d9b8ff'; c.strokeStyle = '#071c28'; c.lineWidth = 2; c.beginPath(); c.arc(128 + dx * m, 133 + dy * m, 9, Math.PI, 0); c.closePath(); c.fill(); c.stroke(); }
+    // The Climbers' Hall: a small house, shown only while it is on the map.
+    if (!deep && !hall && s.floor === 1) { const x = X(HALL.door.x), y = Y(HALL.door.z); if (Math.hypot(x - 128, y - 128) < R - 10) { c.fillStyle = '#ffce7a'; c.strokeStyle = '#3a2408'; c.lineWidth = 2; c.beginPath(); c.moveTo(x - 9, y + 8); c.lineTo(x - 9, y - 1); c.lineTo(x, y - 10); c.lineTo(x + 9, y - 1); c.lineTo(x + 9, y + 8); c.closePath(); c.fill(); c.stroke(); } }
+    if (!deep && !hall) { const dx = (F.cave.x - px) * k, dy = -(F.cave.z - pz) * k, d = Math.hypot(dx, dy), m = d > R - 14 ? (R - 14) / d : 1; c.fillStyle = '#d9b8ff'; c.strokeStyle = '#071c28'; c.lineWidth = 2; c.beginPath(); c.arc(128 + dx * m, 133 + dy * m, 9, Math.PI, 0); c.closePath(); c.fill(); c.stroke(); }
     c.lineWidth = 3; c.strokeStyle = 'rgba(127,234,244,.8)'; c.fillStyle = 'rgba(127,234,244,.15)';
     for (const a of [LAYOUT.town, LAYOUT.arena]) { c.beginPath(); c.arc(X(a.x), Y(a.z), a.r * k, 0, 7); c.fill(); c.stroke(); }
     const f = LAYOUT.field; c.beginPath(); c.rect(X(f.x - f.halfW), Y(f.z1), f.halfW * 2 * k, (f.z1 - f.z0) * k); c.fill(); c.stroke();
@@ -108,7 +112,7 @@ export function createUi(host: HTMLElement, bus: Bus, cb: UiCallbacks, goal: () 
   on('respawn', () => { E.over.textContent = ''; combo = 0; comboT = 0; });
   on('unlockTwinFang', () => { E.over.innerHTML = `<div class="as-unl sh">${ICON.cross}<small>A sealed art awakens</small><b>${SKILLS.cross.name}</b><span>Two blades, sixteen cuts. Draw an X in two strokes.</span></div>`; later('unl', 5000, () => { if (E.over.querySelector('.as-unl')) E.over.textContent = ''; }); });
   on('karma', (e) => toast(e.karma === 'green' ? 'Your karma is clear again' : e.karma === 'amber' ? 'Your karma dims to amber' : 'Your karma burns crimson', e.karma === 'green' ? 'info' : 'danger'));
-  on('quest', (e) => { const q = Gr?.quests.find((x) => x.id === e.id); if (q) toast(e.done ? `${q.title}: complete` : `${q.title}: updated`, 'gold'); });
+  on('quest', (e) => { const q = Gr?.quests.find((x) => x.id === e.id); if (q && !e.id.startsWith('job-')) toast(e.done ? `${q.title}: complete` : `${q.title}: updated`, 'gold'); });
   const rewards = (g: GrowthState) => {
     const rows = [`<div>Experience<b>+${Math.round(xpGain).toLocaleString('en')}</b></div>`]; const b = before;
     if (b) { for (const i of g.items) { const d = i.count - (b.items.get(i.id) ?? 0); if (d > 0) rows.push(`<div>${esc(i.name)}<b>x${d}</b></div>`); } for (const w of g.weapons) if (!b.weapons.has(w.id)) rows.push(`<div>${esc(w.name)}<b>New</b></div>`); }
@@ -125,7 +129,7 @@ export function createUi(host: HTMLElement, bus: Bus, cb: UiCallbacks, goal: () 
   E.dlg.addEventListener('click', (e) => { const c = (e.target as HTMLElement).closest<HTMLElement>('[data-i]'); if (c) choose(+c.dataset.i!); else if (!choicesUp()) advance(); });
 
   // ---------- the smith's bench, and the card for a new blade ----------
-  const forge = createForge(root, bus, () => Gr, cb.improve);
+  const forge = createForge(root, bus, () => Gr, cb.improve), board: Board | null = jobs ? createBoard(root, bus, () => Gr, jobs) : null;
 
   // ---------- ribbon menu ----------
   let menuOpen = false, tab = 0, cur = -1, sig = ''; // cur -1: the tab strip has focus
@@ -164,12 +168,12 @@ export function createUi(host: HTMLElement, bus: Bus, cb: UiCallbacks, goal: () 
     else if (a === 'voice') { pref.voice = !pref.voice; cb.setVoice(pref.voice); } else if (a === 'qual') { pref.quality = ({ low: 'high', high: 'ultra', ultra: 'low' } as const)[pref.quality]; cb.setQuality(pref.quality); savePref(); } else if (a === 'music') { pref.music = !pref.music; cb.setMusic(pref.music); savePref(); } else if (a === 'sharp') { pref.sharp = !pref.sharp; cb.setSharp(pref.sharp); savePref(); } else if (a === 'motion') { pref.motion = !pref.motion; cb.setMotion(pref.motion); savePref(); } else if (a === 'view') cb.nextView(); else if (a === 'look') cb.nextLook(); else if (a === 'level') cb.setDifficulty(({ easy: 'medium', medium: 'hard', hard: 'easy' } as const)[cb.difficulty()]); paintMenu();
   };
   const volume = (v: number) => { pref.volume = Math.round(Math.max(0, Math.min(1, v)) * 20) / 20; cb.setVolume(pref.volume); savePref(); paintMenu(); };
-  const toggleMenu = (f?: boolean, to?: 'map') => { const o = f ?? !menuOpen; if (o && forge.open) return; if (o && to === 'map') { tab = 2; if (menuOpen) { cur = -1; paintMenu(true); } } if (o === menuOpen) return; menuOpen = o; cur = -1; if (o) paintMenu(true); E.menu.classList.toggle('on', o); root.classList.toggle('open', o); bus.emit('menu', { open: o }); };
+  const toggleMenu = (f?: boolean, to?: 'map') => { const o = f ?? !menuOpen; if (o && (forge.open || board?.open)) return; if (o && to === 'map') { tab = 2; if (menuOpen) { cur = -1; paintMenu(true); } } if (o === menuOpen) return; menuOpen = o; cur = -1; if (o) paintMenu(true); E.menu.classList.toggle('on', o); root.classList.toggle('open', o); bus.emit('menu', { open: o }); };
   E.menu.addEventListener('pointerover', (e) => { const t = (e.target as HTMLElement).closest('[data-act],[data-tab]'); if (t && !t.contains(e.relatedTarget as Node)) bus.emit('uiHover', {}); });
   E.menu.addEventListener('click', (e) => { const t = (e.target as HTMLElement).closest<HTMLElement>('[data-act],[data-tab]'); if (!t) return; if (t.dataset.tab) { tab = +t.dataset.tab; cur = -1; bus.emit('uiClick', {}); paintMenu(true); } else if (t.dataset.act === 'vol') { const r = t.getBoundingClientRect(); volume((e.clientX - r.left) / r.width); } else { if (tab === 0) cur = acts().indexOf(t); run(t.dataset.act!); } });
   const onKey = (e: KeyboardEvent) => {
     const eat = () => { e.preventDefault(); e.stopImmediatePropagation(); }; const k = e.key;
-    if (forge.open) { forge.key(e); return; }
+    if (forge.open) { forge.key(e); return; } if (board?.open) { board.key(e); return; }
     if (D) { const n = +k; if (choicesUp() && n >= 1 && n <= D.choices!.length) { eat(); choose(n - 1); } else if (choicesUp() && /^Arrow/.test(k)) { eat(); const l = D.choices!.length; pick = (pick + (k === 'ArrowRight' || k === 'ArrowDown' ? 1 : l - 1)) % l; paintDlg(); } else if (k === 'Enter' || k === ' ' || k.toLowerCase() === 'e') { eat(); if (!e.repeat) advance(); } else if (k === 'Escape') { eat(); closeDialogue(); } return; }
     if (!menuOpen) return; const l = acts();
     if (k === 'Escape') { eat(); toggleMenu(false); } else if (k === 'ArrowUp' || k === 'ArrowDown') { eat(); const d = k === 'ArrowDown' ? 1 : -1; bus.emit('uiHover', {}); if (cur < 0) { tab = (tab + d + TABS.length) % TABS.length; paintMenu(true); } else { const step = tab === 0 ? 5 : 1; const n = cur + d * step; cur = tab === 0 ? (n < 0 || n >= l.length ? cur : n) : (n + l.length) % l.length; paintMenu(); mark(); } }
@@ -210,7 +214,7 @@ export function createUi(host: HTMLElement, bus: Bus, cb: UiCallbacks, goal: () 
       if (D && shown < D.lines[line].length) { shown = Math.min(D.lines[line].length, shown + dt * 48); if (shown >= D.lines[line].length) paintDlg(); else E.dlg.querySelector('p')!.textContent = D.lines[line].slice(0, Math.floor(shown)); }
     },
     toggleMenu, get menuOpen() { return menuOpen; },
-    say(d) { D = d; line = 0; shown = 0; pick = 0; if (!d.lines.length) d.lines = ['']; E.dlg.hidden = false; root.classList.add('talk'); paintDlg(); }, closeDialogue() { closeDialogue(); forge.hide(); }, openForge: forge.show, get dialogueOpen() { return !!D || forge.open; }, get dialogueTyping() { return !!D && shown < D.lines[line].length; },
+    say(d) { D = d; line = 0; shown = 0; pick = 0; if (!d.lines.length) d.lines = ['']; E.dlg.hidden = false; root.classList.add('talk'); paintDlg(); }, closeDialogue() { closeDialogue(); forge.hide(); board?.hide(); }, openForge: forge.show, openBoard: () => board?.show(), get dialogueOpen() { return !!D || forge.open || !!board?.open; }, get dialogueTyping() { return !!D && shown < D.lines[line].length; },
     prompt(t) { if (!chg('prm', t)) return; E.prm.hidden = !t; if (t) { const m = t.split(/\s{2,}/); E.prm.innerHTML = m.length > 1 ? `<span class="kc">${esc(m[0])}</span>${esc(m.slice(1).join(' '))}` : esc(t); } },
     voiceStatus(st, heard) { const n = { off: '', listening: 'Listening', unsupported: 'Voice not supported here', denied: 'Microphone blocked' }[st]; pref.voice = st === 'listening'; if (chg('vs', st + heard)) { E.voice.hidden = st === 'off'; E.voice.classList.toggle('bad', st === 'denied' || st === 'unsupported'); E.vt.innerHTML = esc(n) + (heard ? ` <b>${esc(heard)}</b>` : ''); } },
   };

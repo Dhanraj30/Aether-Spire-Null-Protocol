@@ -1,6 +1,6 @@
 import type { NavMesh, NavMeshQuery } from '@recast-navigation/core';
 import type { Circle, V2 } from '../core/types';
-import { bounds, isWalkable, underground } from './geometry';
+import { AREAS, bounds, underground } from './geometry';
 
 export interface Nav {
   /** Writes the next corner on the way from -> to. When nothing is in the way that is `to` itself. */
@@ -15,17 +15,33 @@ const CLEAR = 3;
 const REACHED = 0.3;
 const REACH = { x: 3, y: 2, z: 3 };
 
+/**
+ * Which cells of the ground can be walked on. Regions and obstacles are drawn into the grid one by one: asking every cell
+ * about every obstacle took seconds, and the game stood still meanwhile.
+ */
+export function openCells(colliders: Circle[], deep: boolean): { cells: Uint8Array; cols: number; rows: number; left: number; z0: number } {
+  const b = bounds(deep), left = b.x0 - 1, z0 = b.z0 - 1, cols = Math.ceil((b.x1 + 1 - left) / CELL), rows = Math.ceil((b.z1 + 1 - z0) / CELL), cells = new Uint8Array(cols * rows);
+  const X = (c: number) => left + (c + 0.5) * CELL, Z = (r: number) => z0 + r * CELL + CELL / 2, E = 1e-6;
+  const fill = (x0: number, x1: number, za: number, zb: number, v: 0 | 1, hit: (x: number, z: number) => boolean) => {
+    const c0 = Math.max(0, Math.floor((x0 - left) / CELL) - 1), c1 = Math.min(cols - 1, Math.ceil((x1 - left) / CELL)), r0 = Math.max(0, Math.floor((za - z0) / CELL) - 1), r1 = Math.min(rows - 1, Math.ceil((zb - z0) / CELL));
+    for (let r = r0; r <= r1; r++) for (let c = c0, z = Z(r); c <= c1; c++) if (hit(X(c), z)) cells[r * cols + c] = v;
+  };
+  for (const q of AREAS.all) {
+    if ('r' in q) fill(q.x - q.r, q.x + q.r, q.z - q.r, q.z + q.r, 1, (x, z) => Math.hypot(x - q.x, z - q.z) <= q.r + E);
+    else fill(q.x0, q.x1, q.z0, q.z1, 1, (x, z) => x >= q.x0 - E && x <= q.x1 + E && z >= q.z0 - E && z <= q.z1 + E);
+  }
+  for (const c of colliders) fill(c.x - c.r, c.x + c.r, c.z - c.r, c.z + c.r, 0, (x, z) => Math.hypot(x - c.x, z - c.z) < c.r);
+  return { cells, cols, rows, left, z0 };
+}
+
 /** The walkable area minus obstacles as flat quads, one per run of free cells in each row. */
 function floorMesh(colliders: Circle[], deep: boolean): { positions: number[]; indices: number[] } {
-  const positions: number[] = [], indices: number[] = [];
-  const b = bounds(deep), left = b.x0 - 1;
-  const free = (x: number, z: number): boolean => isWalkable(x, z) && !colliders.some((c) => Math.hypot(x - c.x, z - c.z) < c.r);
-  const cols = Math.ceil((b.x1 + 1 - left) / CELL), z0 = b.z0 - 1, rows = Math.ceil((b.z1 + 1 - z0) / CELL);
+  const positions: number[] = [], indices: number[] = [], { cells, cols, rows, left, z0 } = openCells(colliders, deep);
   for (let r = 0; r < rows; r++) {
     const z = z0 + r * CELL;
     let start = -1;
     for (let c = 0; c <= cols; c++) {
-      const ok = c < cols && free(left + (c + 0.5) * CELL, z + CELL / 2);
+      const ok = c < cols && cells[r * cols + c] === 1;
       if (ok && start < 0) start = c;
       if (ok || start < 0) continue;
       const x0 = left + start * CELL, x1 = left + c * CELL, i = positions.length / 3;

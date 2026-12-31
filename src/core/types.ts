@@ -3,6 +3,7 @@
  * World space: 1 unit = 1 metre, Y up, left-handed (Babylon default).
  * yaw 0 faces +Z; forward = (sin yaw, cos yaw). Town, road and arena lie at y = 0; the wilds roll (core/height.ts).
  */
+import type { JobState } from '../growth/jobs';
 import type { LeadLook, Who } from './look';
 export interface V2 { x: number; z: number }
 
@@ -135,7 +136,7 @@ export interface GrowthState {
   /** What the two are called and how they look; the character screen sets the played one's. */
   names: Record<Who, string>; look: Record<Who, LeadLook>;
   items: { id: string; name: string; desc: string; count: number }[];
-  quests: QuestView[];
+  quests: QuestView[]; jobs: JobState;
   cleared: FloorId[]; unlocked: FloorId[];
 }
 /** What growth feeds back to combat. */
