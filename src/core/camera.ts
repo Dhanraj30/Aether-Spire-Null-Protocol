@@ -1,6 +1,7 @@
 import { FreeCamera, Scene, Vector3 } from '@babylonjs/core';
 import { LAYOUT } from './data';
 import { groundAt } from './height';
+import { toonHole } from '../render/toon';
 import { isWalkable, underground } from '../combat/geometry';
 import type { Circle, Entity, SimState } from './types';
 
@@ -41,6 +42,7 @@ export class GameCamera {
     }
     // Leave a little later than it came, so the camera does not swing in and out at the edge.
     const reach = this.busy ? 16 : 12; this.busy = s.entities.some((e) => e.alive && (e.kind === 'mob' || e.kind === 'boss') && Math.abs(e.x - p.x) < reach && Math.abs(e.z - p.z) < reach);
+    toonHole.x = p.x; toonHole.y = this.floor; toonHole.z = p.z;
     this.place(p, target, dt, colliders);
     const k = 1 - Math.exp(-9 * dt);
     Vector3.LerpToRef(this.pos, this.want, k, this.pos);
@@ -72,7 +74,8 @@ export class GameCamera {
     }
     // Underground there are walls all round: come closer rather than look through them.
     if (underground(p.x)) { let q = 0.6; while (q < d && isWalkable(px - sx * q, pz - sz * q, 0.25)) q += 0.25; d = Math.max(1.5, Math.min(d, q)); }
-    const lift = (this.dist - d) * 0.35;
+    // Held close by a tree or a wall: stay level instead of rising, or the player would slide out at the bottom of the picture.
+    const lift = 0;
     this.floor = dt ? damp(this.floor, groundAt(p.x, p.z), 9, dt) : groundAt(p.x, p.z);
     // A jump is followed part of the way, so the leap is seen instead of the ground dropping.
     this.rise = damp(this.rise, (p.air ?? 0) * 0.45, 10, dt || 1);
@@ -80,7 +83,8 @@ export class GameCamera {
     let y = gy + this.height + lift;
     // Stay above the hill behind the player, and above any crest between the two.
     for (let q = 1; q <= 4; q++) { const t = q / 4, h = groundAt(px - sx * d * t, pz - sz * d * t) + 0.55; y = Math.max(y, gy + 1.3 + (h - gy - 1.3) / t); }
-    this.want.set(px - sx * d, Math.min(y, gy + 6), pz - sz * d);
+    const over = Math.max(0, Math.min(1, (2.9 - d) / 1.3)) * -0.95; // up close, over the other shoulder: the partner walks on this one
+    this.want.set(px - sx * d + sz * over, Math.min(y, gy + 6), pz - sz * d - sx * over);
     if (target) {
       const m = big ? 0.38 : 0.45, h = big ? 1.75 : 1.15;
       this.aim.set(px + (target.x - px) * m, h + gy + (groundAt(target.x, target.z) - gy) * m, pz + (target.z - pz) * m);

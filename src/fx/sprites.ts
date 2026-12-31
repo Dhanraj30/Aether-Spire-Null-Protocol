@@ -2,7 +2,7 @@ import { groundAt } from '../core/height';
 import { Camera, Mesh, Scene, ShaderMaterial, Texture, VertexData, Vector3 } from '@babylonjs/core';
 
 /** Sprite looks, all drawn by one shader so every particle in the game is a single draw call. */
-export const K = { spark: 0, star: 1, ring: 2, chip: 3, soft: 4, beam: 5, bubble: 6, orb: 7, reticle: 8, dust: 9, cut: 10, glyph: 11, cross: 12 } as const;
+export const K = { spark: 0, star: 1, ring: 2, chip: 3, soft: 4, beam: 5, bubble: 6, orb: 7, reticle: 8, dust: 9, cut: 10, glyph: 11, cross: 12, comet: 13, blade: 14 } as const;
 
 // Glyph atlas: 8 x 2 cells of digits and marks, then one wide row holding the critical label.
 const GLYPHS = '0123456789+,-';
@@ -38,7 +38,7 @@ void main(){
 const FS = `precision highp float;
 varying vec2 vQ; varying vec4 vC; varying vec4 vP; uniform sampler2D uAtlas;
 void main(){
-  float k=vP.x, gain=vP.z, e=vP.w; vec2 q=vQ; float r=length(q); float a=0.0; float core=0.0; float opa=0.35;
+  float k=vP.x, gain=vP.z, e=vP.w; vec2 q=clamp(vQ,-1.0,1.0); float r=length(q); float a=0.0; float core=0.0; float opa=0.35;
   if(k<0.5){ float w=1.0-abs(q.x); float t=1.0-abs(q.y); float taper=smoothstep(0.0,0.9,t); a=smoothstep(1.0-taper,1.0,w*1.02)*taper; core=smoothstep(0.55,1.0,w)*t; opa=0.6; }
   else if(k<1.5){ float s1=max(0.0,1.0-abs(q.x)*14.0*(0.25+abs(q.y)))*max(0.0,1.0-abs(q.y)); float s2=max(0.0,1.0-abs(q.y)*14.0*(0.25+abs(q.x)))*max(0.0,1.0-abs(q.x));
     vec2 d=vec2(q.x+q.y,q.x-q.y)*0.95; float s3=max(0.0,1.0-abs(d.x)*18.0*(0.3+abs(d.y)))*max(0.0,1.0-abs(d.y)*1.5)+max(0.0,1.0-abs(d.y)*18.0*(0.3+abs(d.x)))*max(0.0,1.0-abs(d.x)*1.5);
@@ -54,6 +54,9 @@ void main(){
   else if(k<10.5){ float t=1.0-abs(q.y); float w=abs(q.x)/max(0.001,pow(t,0.75)); a=smoothstep(1.0,0.0,w); core=smoothstep(0.42,0.15,w); opa=0.7; }
   else if(k<11.5){ vec2 uv; if(e<20.0){ vec2 cell=vec2(mod(e,8.0),floor(e/8.0)); uv=vec2((cell.x+q.x*0.5+0.5)/8.0,(cell.y+0.5-q.y*0.5)*0.25); } else uv=vec2(q.x*0.5+0.5,0.75-q.y*0.125);
     vec4 t=texture2D(uAtlas,uv); float A=t.a*vC.a; if(A<0.01) discard; vec3 col=mix(vec3(0.11,0.07,0.12),vC.rgb*mix(0.86,1.12,q.y*0.5+0.5),t.r); gl_FragColor=vec4(col*A,A); return; }
+  else if(k<13.5&&k>12.5){ // meteor: white head at +y, streaming tail
+    float y=q.y*0.5+0.5; float w=mix(0.10,0.85,pow(y,1.6))*sqrt(max(0.0,1.0-pow(y,14.0))); float n=0.6+0.4*sin(q.x*23.0+vP.y*9.0+sin(q.y*9.0+e*20.0))*sin(q.x*11.0-q.y*4.0); float x=abs(q.x)/max(w,0.001); float f=pow(max(0.0,1.0-x),1.3); a=f*n*pow(y,1.3)+smoothstep(0.35,0.0,x)*pow(y,2.0); core=smoothstep(0.45,0.0,x)*pow(y,3.0); opa=0.4; }
+  else if(k>13.5){ float x=abs(q.x), y=abs(q.y); float en=smoothstep(1.0,0.7,y); a=(pow(max(0.0,1.0-x),3.0)*0.75+smoothstep(0.16,0.0,x)*0.5)*en; core=smoothstep(0.2,0.0,x)*en*0.7; opa=0.2; }
   else { // four long crescents crossing at the centre: the partner parry
     float x=0.0; for(int i=0;i<2;i++){ vec2 d=i==0?vec2(q.x+q.y,q.x-q.y)*0.7071:vec2(q.x-q.y,q.x+q.y)*0.7071; float bow=d.x-0.22*(1.0-d.y*d.y)+0.22; float w=0.075*max(0.0,1.0-abs(d.y)); x+=smoothstep(w,0.0,abs(bow)); }
     a=clamp(x+pow(max(0.0,1.0-r),5.0),0.0,1.0); core=a*a; opa=0.7; }
@@ -95,6 +98,8 @@ export class Sprites {
   }
   /** Heights are above the ground, here and in spawn(). */
   draw(k: number, x: number, y: number, z: number, s: number, r: number, g: number, b: number, a: number, gain = 1.4, rot = 0, p = 0, stretch = 1): void { this.raw(k, x, y + groundAt(x, z), z, s, r, g, b, a, gain, rot, p, stretch); }
+  /** A streak between two world points, for this frame only. */
+  line(k: number, ax: number, ay: number, az: number, bx: number, by: number, bz: number, w: number, r: number, g: number, b: number, a: number, gain = 1.2): void { const l = Math.hypot(bx - ax, by - ay, bz - az) || 0.01; this.raw(k, (ax + bx) / 2, (ay + by) / 2, (az + bz) / 2, w, r, g, b, a, gain, 0, 0, l / (2 * w), bx - ax, by - ay, bz - az); }
   private raw(k: number, x: number, y: number, z: number, s: number, r: number, g: number, b: number, a: number, gain = 1.4, rot = 0, p = 0, stretch = 1, ax = 0, ay = 0, az = 0): void {
     if (this.m >= this.cap + this.extra) return;
     const o = this.out, j = this.m++ * 16;
@@ -118,7 +123,7 @@ export class Sprites {
       let a = d[i + 14] * (u < 0.55 ? 1 : 1 - (u - 0.55) / 0.45);
       if (fl & 2) { s *= u < 0.12 ? 1.7 - 5.8 * u : 1; a = d[i + 14] * Math.min(1, (1 - u) * 3.5); }
       let ax = d[i + 22], ay = d[i + 23], az = d[i + 24];
-      if (k === K.spark && !ax && !ay && !az) { ax = d[i + 3]; ay = d[i + 4]; az = d[i + 5]; }
+      if ((k === K.spark || k === K.comet) && !ax && !ay && !az) { ax = d[i + 3]; ay = d[i + 4]; az = d[i + 5]; }
       this.raw(k, d[i], d[i + 1], d[i + 2], s, d[i + 11], d[i + 12], d[i + 13], a, d[i + 20], d[i + 16], d[i + 21] < 0 ? u : d[i + 21], d[i + 10], ax, ay, az);
     }
     const on = this.m > 0 || warm.on; if (this.mesh.isEnabled(false) !== on) this.mesh.setEnabled(on);

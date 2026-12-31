@@ -167,14 +167,20 @@
 @media (max-height:640px){.as-forge{scale:.86}}
 /* title */
 .as-ui:has(~ .as-title:not(.out)),.as-title:not(.out) ~ .as-ui{visibility:hidden}
-.as-title{position:absolute;inset:0;z-index:30;pointer-events:auto;display:flex;flex-direction:column;justify-content:flex-end;padding:0 0 54px 70px;color:#fff;font:600 16px/1.4 "Avenir Next Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif;background:linear-gradient(78deg,rgba(16,20,44,.82),rgba(16,20,44,.35) 42%,transparent 66%);transition:opacity .7s}
-.as-title.out{opacity:0;pointer-events:none}.as-title h1{margin:0;font-weight:500;font-size:92px;line-height:.95;letter-spacing:.05em;text-shadow:0 2px 26px rgba(20,16,50,.7)}.as-title h2{margin:8px 0 26px;font-weight:500;font-size:25px;letter-spacing:.3em;color:#ffdca0}
-.as-title button{font:inherit;color:#062534;background:linear-gradient(100deg,#e0fcff,#86e6f2);border:0;font-size:21px;padding:12px 46px 12px 30px;cursor:pointer;clip-path:polygon(0 0,calc(100% - 18px) 0,100% 50%,calc(100% - 18px) 100%,0 100%)}.as-title button:hover,.as-title button:focus-visible{background:#fff;outline:0}
-.as-title button.q{background:none;color:#e4eef6;font-size:16px;padding:12px 20px;clip-path:none;text-decoration:underline;text-underline-offset:4px}
-.as-title p{margin:24px 0 0;font-size:15px;font-weight:500;color:#e8f2f8;text-shadow:0 1px 4px #101428}
 @media (prefers-reduced-motion:reduce){.as-ui *,.as-title{animation-duration:.01s!important;transition-duration:.01s!important}.as-ui .as-spl.on,.as-ui .as-ban.on,.as-ui .as-unl{animation:as-still 3s both!important}.as-ui.low .as-low{animation:none!important;opacity:.6}}
 @keyframes as-still{0%,99%{opacity:1}100%{opacity:0}}
 @media (max-height:640px){.as-menu{scale:.84}.as-leg{display:none}}
 
-.as-title .lv{display:flex;align-items:center;gap:6px;margin-top:14px}.as-title .lv button.q{padding:8px 16px;text-decoration:none;border-bottom:2px solid transparent;opacity:.75}
-.as-title .lv button.q[aria-checked=true]{opacity:1;color:#fff;border-bottom-color:#86e6f2}.as-title .lv small{margin-left:12px;font-size:15px;font-weight:500;color:#e8f2f8;text-shadow:0 1px 4px #101428}
+
+/* ---------- goal line, short films, before the partner joins ---------- */
+.as-goal{position:absolute;left:22px;top:158px;max-width:300px;padding:6px 16px 7px 30px;background:linear-gradient(90deg,rgba(7,28,40,.72),rgba(7,28,40,.45) 70%,transparent);font-size:15px;line-height:1.3}
+.as-goal::before{content:'';position:absolute;left:11px;top:12px;width:9px;height:9px;transform:rotate(45deg);background:var(--g);box-shadow:0 0 8px #ffb84a}
+.as-goal b{display:block;color:var(--g);font-size:14px;font-weight:600}.as-goal em{font-style:normal;color:var(--c2);margin-left:8px}.as-goal em:empty{display:none}
+.as-ui.solo .as-pt,.as-ui.solo [data-cmd=switch]{display:none}.as-ui.solo .as-goal{top:122px}
+.as-ui.film>*{opacity:0!important;transition:opacity .25s}.as-ui.film::before,.as-ui.film::after{transform:none}
+.as-film{position:absolute;inset:0;z-index:20;pointer-events:auto;color:#fff;font:500 23px/1.4 "Avenir Next Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif;letter-spacing:.03em;text-align:center}
+.as-film[hidden]{display:none}.as-film-t{position:absolute;left:12%;right:12%;bottom:calc(11vh + 22px);text-shadow:0 0 4px #060a14,0 2px 14px #060a14;animation:as-film .5s both}.as-film-t b{display:block;color:#ffce7a;font-size:18px;font-weight:600}
+.as-film small{position:absolute;right:30px;bottom:calc(5.5vh - 10px);font-size:14px;opacity:.6}
+@keyframes as-film{from{opacity:0;transform:translateY(8px)}}
+.as-ui.talk .as-goal{opacity:0}
+@media (max-width:1100px){.as-ui:not(.talk) .as-call{bottom:132px}}

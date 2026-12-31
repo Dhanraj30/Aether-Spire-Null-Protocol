@@ -1,8 +1,9 @@
+import { LOOKS, MORE } from './folk';
 import type { Archetype, Circle, Find, FloorId, NpcSpawn, SkillId, V2 } from './types';
 /** Every player-facing name lives here, so renaming never touches game code. */
 export const TITLE = 'Aether Spire: Null Protocol';
 export const NAMES = {
-  hero: 'Kael', partner: 'Lyra', smith: 'Brannoc', climber: 'The Climber',
+  hero: 'Kael', partner: 'Lyra', smith: 'Brannoc', climber: 'The Climber', registrar: 'Ilse',
   switch: 'Switch', heal: 'Heal', burst: 'Burst', assist: 'System Assist',
 } as const;
 export const SKILLS: Record<SkillId, { name: string; hits: number; dur: number; gesture: string }> = {
@@ -28,6 +29,10 @@ export const LAYOUT = {
   /** Moves to the crossroads when that country is built. */
   climber: { x: -151.4, z: -134.6, yaw: -0.24 },
 };
+/** The climbers' ledger, a few steps from where a new climb begins. */
+export const LEDGER = { x: 1.6, z: -86.2, yaw: -2.75 };
+/** Where the partner holds the road until the two meet. */
+export const MEET = { x: 0.8, z: -44.5, yaw: Math.PI };
 /**
  * The dungeon under every floor: one plan, built far to the east of the floor and dressed differently each time.
  * Entered through FloorDef.cave. hall -> gallery -> vault (the sigil); a side passage leads to the secret room.
@@ -98,7 +103,7 @@ export const FLOORS: Record<FloorId, FloorDef> = {
       { id: 'f1-mill', name: 'The Miller\'s Rest', kind: 'chest', x: -20.5, z: -54, yaw: 0.3, reward: { xp: 40, item: 'honey', count: 1 },
         lines: ['A lunch box, wedged under a loose stone. The note says: "For whoever is hungry."', 'There is honeycomb inside, wrapped in a clean cloth.'] },
       { id: 'f1-vista', name: 'Cloudfall Edge', kind: 'vista', x: -45, z: -41.5, yaw: 0.2, reward: { xp: 60 },
-        lines: ['The meadow ends and the sky starts. Far below, the clouds move like slow water.', 'Lyra says nothing for a while. Then: "All right. That was worth the walk."'] },
+        lines: ['The meadow ends and the sky starts. Far below, the clouds move like slow water.', '{p} says nothing for a while. Then: "All right. That was worth the walk."'] },
       { id: 'f1-shrine', name: 'Shrine of the First Climb', kind: 'shrine', x: -72, z: -57, yaw: 2.4, reward: { xp: 80, karma: 6 },
         lines: ['Names are cut into the stone, hundreds of them, each one by a different hand.', 'You leave yours, small, near the bottom.'] },
       { id: 'f1-stag', name: 'The Stag\'s Hollow', kind: 'relic', x: -83, z: -95, yaw: 0.6, reward: { xp: 120, weapon: 'hartsong' },
@@ -117,11 +122,11 @@ export const FLOORS: Record<FloorId, FloorDef> = {
       { id: 'f1-ring', name: 'The Counting Stones', kind: 'shrine', x: -209.5, z: -107, yaw: 0.7, reward: { xp: 110, karma: 6 },
         lines: ['Nine stones, and nobody in Hollowbrook has ever counted the same number twice.', 'You count them. Then you count them again, and decide not to tell anyone.'] },
       { id: 'f1-larkmere', name: 'Larkmere Rise', kind: 'vista', x: -197.5, z: -112, yaw: 0.6, reward: { xp: 90 },
-        lines: ['All of it at once: the wheat, the mill, the brook going over the edge of the world.', 'Lyra sits down in the grass. "They built farms up here," she says. "They meant to stay."'] },
+        lines: ['All of it at once: the wheat, the mill, the brook going over the edge of the world.', '{p} sits down in the grass. "They built farms up here," {she} says. "They meant to stay."'] },
       { id: 'f1-abbey', name: 'The Lamp at Hollin', kind: 'chest', x: -105.8, z: -161.5, yaw: -1.2, reward: { xp: 130, item: 'songleaf', count: 1 },
         lines: ['Somebody still fills the lamp over the chapel door. The oil is fresh, and nobody is here.', 'The box beneath it is not locked. On the lid, in three different hands: "Take what helps. Leave the light."'] },
       { id: 'f1-abbey-view', name: 'Heron\'s Lean', kind: 'vista', x: -175.6, z: -151.4, yaw: 0.9, reward: { xp: 100 },
-        lines: ['The hill stops here, and so does the wind. Past the bent tree there is only mountain, and light, and a long way down.', 'Lyra leans the way the tree leans. "It has been trying to leave for a hundred years," she says. "Look how well it holds on."'] },
+        lines: ['The hill stops here, and so does the wind. Past the bent tree there is only mountain, and light, and a long way down.', '{p} leans the way the tree leans. "It has been trying to leave for a hundred years," {she} says. "Look how well it holds on."'] },
     ],
   },
   22: {
@@ -201,6 +206,8 @@ export const FLOORS: Record<FloorId, FloorDef> = {
     ],
   },
 };
+FLOORS[1].npcs.push({ archetype: 'townsfolk', name: NAMES.registrar, ...LEDGER });
+for (const f of [1, 22, 75] as FloorId[]) { FLOORS[f].npcs.push(...MORE[f]); for (const n of FLOORS[f].npcs) n.look ??= LOOKS[n.name]; }
 export const FLOOR_ORDER: FloorId[] = [1, 22, 75];
 /** Shared palette, sampled from the concept art. */
 export const PAL = {

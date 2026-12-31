@@ -3,6 +3,7 @@
  * World space: 1 unit = 1 metre, Y up, left-handed (Babylon default).
  * yaw 0 faces +Z; forward = (sin yaw, cos yaw). Town, road and arena lie at y = 0; the wilds roll (core/height.ts).
  */
+import type { LeadLook, Who } from './look';
 export interface V2 { x: number; z: number }
 
 export type FloorId = 1 | 22 | 75;
@@ -71,6 +72,7 @@ export interface Entity {
   armed?: boolean;          // sword drawn; false = in its scabbard, undefined = always in hand
   air?: number;             // metres above the ground during a jump
   size?: number;            // drawn this much larger than its kind (elders); default 1
+  look?: Partial<TownLook>; // townspeople only
   action: ActionState;
 }
 export type TelegraphShape = 'circle' | 'ring' | 'cone' | 'line';
@@ -89,6 +91,8 @@ export interface SimState {
   timeScale: number;        // < 1 during System Assist slow motion
   floor: FloorId; zone: ZoneId;
   player: Entity; partner: Entity;
+  /** The partner has not joined yet: she or he stands somewhere on the road and does not follow. */
+  alone?: boolean;
   entities: Entity[];       // everything, including player and partner
   telegraphs: Telegraph[]; projectiles: Projectile[];
   lockId: number | null;
@@ -127,7 +131,9 @@ export interface GrowthState {
   twinFang: boolean;                  // hidden unique skill unlocked
   weapons: Weapon[]; equipped: string;
   /** Weapon paths: nodes learned, points left, and who is being played. */
-  nodes: string[]; points: number; lead: 'hero' | 'vanguard';
+  nodes: string[]; points: number; lead: Who;
+  /** What the two are called and how they look; the character screen sets the played one's. */
+  names: Record<Who, string>; look: Record<Who, LeadLook>;
   items: { id: string; name: string; desc: string; count: number }[];
   quests: QuestView[];
   cleared: FloorId[]; unlocked: FloorId[];
@@ -186,6 +192,7 @@ export interface GameEvents {
   unlockTwinFang: Record<string, never>;
   karma: { karma: Karma };
   quest: { id: string; done: boolean };
+  joined: { name: string };                                         // the partner walks with the player from now on
   townHit: { id: number };                                          // player struck a townsperson
   helped: { who: string };
   found: { id: string; name: string };                              // a place in the wilds, the first time
@@ -203,4 +210,19 @@ export interface Find extends V2 {
   yaw?: number; lines: string[];
   reward: { xp?: number; item?: string; count?: number; weapon?: string; karma?: number };
 }
-export interface NpcSpawn extends V2 { archetype: Archetype; name: string; yaw: number }
+export interface NpcSpawn extends V2 { archetype: Archetype; name: string; yaw: number; look?: Partial<TownLook>;
+  /** Walks between these points, with a rest at each; `pace` in m/s. */ walk?: V2[]; pace?: number }
+/** How a townsperson looks. Anything left out is chosen from the name, so the same person always looks the same. */
+export interface TownLook {
+  fem: boolean;
+  hair: 'short' | 'swept' | 'curly' | 'balding' | 'bob' | 'bun' | 'braid' | 'long' | 'ponytail';
+  beard: 'none' | 'short' | 'full';
+  hat: 'none' | 'beret' | 'straw' | 'hood' | 'kettle' | 'goggles';
+  outfit: 'vest' | 'coat' | 'dress' | 'apron' | 'robe' | 'smith' | 'guard' | 'armour';
+  /** Colours as #rrggbb: skin, hair, eyes, main cloth, shirt, trousers or underskirt, border and scarf. */
+  skin: string; hairColor: string; eye: string; main: string; shirt: string; legs: string; trim: string;
+  /** 0 young .. 1 old. */
+  age: number;
+  /** Body size, 1 = 1.75 m man or 1.66 m woman; children about 0.72. */
+  size: number;
+}

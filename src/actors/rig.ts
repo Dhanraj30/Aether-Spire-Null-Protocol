@@ -1,6 +1,9 @@
 import { Bone, Matrix, Quaternion, Scene, Skeleton, Vector3 } from '@babylonjs/core';
 import { groundAt } from '../core/height';
-import type { Entity } from '../core/types';
+import { SKILLS } from '../core/data';
+import type { Entity, SkillId } from '../core/types';
+import { habit } from './habits';
+import { Settle, Swing, settleAll } from './inertia';
 import { F, FIELDS, choreography, type Clip, type Style } from './people-moves';
 
 /**
@@ -52,7 +55,7 @@ export function joints(f: Frame): Vector3[] {
 /** A strip of cloth or a lock of hair: points hang from `parent`, each segment becomes one bone. */
 export interface Chain { parent: number; pts: Vector3[]; out: Vector3; stiff: number; legs?: boolean; group?: number; gravity?: number }
 
-const X = new Vector3(), Y = new Vector3(), Z = new Vector3(), T0 = new Vector3(), T1 = new Vector3(), T2 = new Vector3(), T3 = new Vector3(), T4 = new Vector3(), T5 = new Vector3(), GRIP = new Vector3();
+const X = new Vector3(), Y = new Vector3(), Z = new Vector3(), T0 = new Vector3(), T1 = new Vector3(), T2 = new Vector3(), T3 = new Vector3(), T4 = new Vector3(), T5 = new Vector3(), GRIP = new Vector3(), HINGE = new Vector3(), ROLL = new Vector3();
 const Q0 = new Quaternion(), Q1 = new Quaternion(), Q2 = new Quaternion(), ONE = Vector3.One(), UP = Vector3.Up(), FWD = new Vector3(0, 0, 1);
 /** Rotation taking +Z to z and +Y as close as possible to y. */
 function look(z: Vector3, y: Vector3, out: Quaternion): Quaternion {
@@ -76,9 +79,11 @@ const pulse = (q: number, period: number, len: number) => { const t = (((q % per
 const wrap = (a: number) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
 
 /** Where one foot really is. It keeps its place on the ground until the pose wants it elsewhere, then it steps. */
-interface Foot { x: number; z: number; yaw: number; down: boolean; t: number; dur: number; ox: number; oz: number; oyaw: number; hop: number; gy: number; slope: number; raw: Float32Array }
-const newFoot = (): Foot => ({ x: 0, z: 0, yaw: 0, down: true, t: 1, dur: 0.15, ox: 0, oz: 0, oyaw: 0, hop: 0, gy: 0, slope: 0, raw: new Float32Array(5) });
+interface Foot { x: number; z: number; yaw: number; down: boolean; t: number; dur: number; ox: number; oz: number; oyaw: number; hop: number; /** Height of the ground under heel and ball. */ gy: number; ball: number; slope: number; raw: Float32Array }
+const newFoot = (): Foot => ({ x: 0, z: 0, yaw: 0, down: true, t: 1, dur: 0.15, ox: 0, oz: 0, oyaw: 0, hop: 0, gy: 0, ball: 0, slope: 0, raw: new Float32Array(5) });
 /** Actions that carry the body themselves: their speed is not walking. */
+/** When the last blow of a skill lands, as a share of its time. */
+const lastBlow = (v?: string) => (v?.startsWith('finish-') ? 0.8 : v === 'heavy' ? 0.62 : v && v in SKILLS ? SKILLS[v as SkillId].hits / (SKILLS[v as SkillId].hits + 1) : 0.5);
 const CARRIED = new Set(['skill', 'attack', 'dodge', 'dash', 'windup', 'stagger', 'downed', 'death']);
 const FIGHT = new Set(['skill', 'parry', 'hurt', 'dodge', 'attack', 'windup', 'dash', 'stagger']);
 /** Seconds from the hand leaving to the guard being up, and back. The first swing takes the blade along in passing. */
@@ -94,11 +99,15 @@ export class Rig {
   readonly skeleton: Skeleton;
   readonly pose = new Float32Array(FIELDS); private readonly target = new Float32Array(FIELDS);
   private readonly offset = new Float32Array(FIELDS); private readonly alt = new Float32Array(FIELDS);
-  private blendT = 1; private blendDur = 0.15; private seq = -1; private act = ''; private started = false;
+  /** After a change of action the old movement carries on and dies away at `rate`; `fresh` counts the frames until the new movement's own speed is known. */
+  private rate = 20; private fresh = 0; private seq = -1; private act = ''; private started = false;
   private phase = 0; private spd = 0; private fwd = 1; private side = 0; private turn = 0; private lastYaw = 0; private heat = 0;
   private px = 0; private pz = 0; private seed: number;
-  private slow = 0; private lean = 0; private leanV = 0; private bank = 0; private walking = 0; private dt = 0;
-  private readonly speedOf = new Float32Array(FIELDS); private readonly before = new Float32Array(FIELDS);
+  private slow = 0; /** 0 = arms as when walking, 1 = as when running; they take longer than the legs. */ private ready = 0; private stir = 0; /** Out of breath, 0..1. */ private effort = 0; private breath = 0; /** How far she or he is at ease (0..1): habits fade out softly when something happens. */ private ease = 0; private ease1 = 0; private busy = false; private readonly grip = new Float32Array(F.LCURL - F.LX + 1); /** Seen from inside (Entity.eyes, set by whoever holds the camera): hands stay quiet and the arms follow the look closely. */ private eyes = false; private lean = 0; private leanV = 0; private bank = 0; private walking = 0; private dt = 0;
+  private readonly speedOf = new Float32Array(FIELDS); private readonly pace = new Float32Array(FIELDS); private readonly aimed = new Float32Array(FIELDS); /** The pose without what is laid over it afterwards: weight, landing, slope. */ private readonly held = new Float32Array(FIELDS); private grade = 0;
+  private readonly blade = [new Swing(new Vector3(0.8, 0.35, 0.5)), new Swing(new Vector3(-0.8, 0.35, 0.5))]; private readonly wrist = [new Vector3(), new Vector3()];
+  /** The simulation starts, stops and turns at once. The body follows with its weight: metres in the world, and radians for hips and head. */
+  private readonly lagX = new Settle(); private readonly lagZ = new Settle(); private readonly lagYaw = new Settle(); private readonly lagHead = new Settle(); private vx = 0; private vz = 0; private yr = 0;
   private readonly feet: [Foot, Foot] = [newFoot(), newFoot()];
   private clip: Clip | null = null; private clipSeq = NaN; private clipName = ''; private clipWay: string | undefined; private clipDual = false;
   private readonly elbow = [new Vector3(), new Vector3()];
@@ -153,7 +162,7 @@ export class Rig {
     // Direction of travel in local space. Entity has no backwards sign, so the position delta supplies it.
     let mz = Math.sqrt(Math.max(0, e.speed * e.speed - e.strafe * e.strafe)), mx = e.strafe;
     if (dt > 0 && d > 1e-4 && !teleport && e.speed > 0.05) {
-      const s = Math.sin(e.yaw), c = Math.cos(e.yaw); mz = ((dx * s + dz * c) / d) * e.speed; mx = ((dx * c - dz * s) / d) * e.speed;
+      const s = Math.sin(e.yaw + this.lagYaw.x), c = Math.cos(e.yaw + this.lagYaw.x); mz = ((dx * s + dz * c) / d) * e.speed; mx = ((dx * c - dz * s) / d) * e.speed;
     }
     const carried = CARRIED.has(a.name), go = carried ? 0 : e.speed, k = jump ? 1 : 1 - Math.exp(-dt * 11), kd = a.name === 'dodge' || jump ? 1 : k;
     // Setting off: the rear foot pushes, so it is the first to swing.
@@ -162,10 +171,15 @@ export class Rig {
     if (e.speed > 0.05) { this.fwd += (mz / e.speed - this.fwd) * kd; this.side += (mx / e.speed - this.side) * kd; }
     const yr = dt > 0 ? wrap(e.yaw - this.lastYaw) / dt : 0; this.lastYaw = e.yaw;
     this.turn += (clamp(yr, -5, 5) - this.turn) * k * 0.6; this.dt = dt;
+    this.weight(e, dt, jump || teleport, d > 1e-6 ? dx / d : 0, d > 1e-6 ? dz / d : 0, yr);
     this.dual = e.dual; this.gaze = (e as Entity & { gaze?: number }).gaze ?? 0;
 
     const u = a.dur > 0 ? Math.min(1, Math.max(0, a.t / a.dur)) : 0;
     this.arming(e, dt, jump);
+    // Touching down: the foot that was in front is the one the next stride stands on.
+    const down = this.aloft > 0 && (e.air ?? 0) <= 0; if (down) this.phase = this.foot ? 0.53 : 0.03;
+    const loose = (r: number) => 1 - Math.exp(-dt * r); this.ready += (smooth(2.3, 4.4, this.spd) - this.ready) * (jump ? 1 : loose(8));
+    const puff = clamp((e.speed - 4.5) / 3, 0, 1) + (CARRIED.has(a.name) ? 0.9 : 0); this.effort += (Math.min(1, puff) - this.effort) * loose(puff > this.effort ? 0.45 : 0.16);
     // Without the simulation's word on it, a recent blow says that a fight is on, and so does circling a locked target.
     if (e.armed !== undefined) this.heat = clamp(this.heat + (e.armed ? 4 : -2.5) * dt, 0, 1.2); else if (FIGHT.has(a.name)) this.heat = 6; else if (Math.abs(this.side) * this.spd > 2.2 && this.style.armed) this.heat = Math.max(this.heat, Math.min(2, this.heat + dt * 6)); else this.heat = Math.max(0, this.heat - dt);
     // The trunk lags behind changes of speed, then swings back a little past upright.
@@ -173,27 +187,29 @@ export class Rig {
     this.leanV += ((push - this.lean) * 130 - this.leanV * 12.5) * sub; this.lean += this.leanV * sub;
     this.bank += (clamp(this.turn * this.spd * 0.02, -0.34, 0.34) - this.bank) * (1 - Math.exp(-dt * 9));
 
-    if (!this.started || a.seq !== this.seq || a.name !== this.act) {
-      // Inertialised transition: keep the visible difference and let it die away, so new moves start on time.
-      this.evaluate(e, u, time, 0);
-      if (this.started) {
-        for (let i = 0; i < FIELDS; i++) this.offset[i] = this.pose[i] - t[i];
-        this.offset[F.SPIN] = wrap(this.offset[F.SPIN]);
-        this.blendT = 0; this.blendDur = a.name === 'skill' ? 0.11 : a.name === 'hurt' || a.name === 'parry' ? 0.07 : a.name === 'dash' || a.name === 'dodge' ? 0.08 : a.name === 'death' || a.name === 'downed' ? 0.3 : a.name === 'recover' ? clamp(a.dur * 0.75, 0.26, 0.5) : 0.26;
-        // What was moving carries on for a moment: the hand does not stop dead between two moves.
-        for (let i = 0; i < FIELDS; i++) this.speedOf[i] = i < F.FRX && i !== F.GAZE && dt > 0 ? clamp(((this.pose[i] - this.before[i]) / dt) * this.blendDur * 0.5, -0.12, 0.12) : 0;
-        if (a.name === 'recover') this.leanV -= 0.9;
-      }
+    const cut = !this.started || a.seq !== this.seq || a.name !== this.act;
+    this.evaluate(e, u, time, dt); const { pose: p, held: h0, offset: o, speedOf: v, pace, aimed } = this;
+    if (cut) {
+      // The first picture of a new action is where the old one was heading.
+      if (this.started) for (let i = 0; i < FIELDS; i++) { o[i] = h0[i] + (i < F.FRX ? pace[i] * dt : 0) - t[i]; v[i] = 0; }
+      o[F.SPIN] = wrap(o[F.SPIN]); o[F.AIR] = 0; this.fresh = this.started ? 1 : 0;
+      const D = a.name === 'skill' ? 0.12 : a.name === 'parry' ? 0.09 : a.name === 'hurt' ? 0.11 : a.name === 'dash' || a.name === 'dodge' ? 0.1 : a.name === 'jump' ? 0.12 : a.name === 'death' || a.name === 'downed' ? 0.34 : a.name === 'recover' ? clamp(a.dur * 0.8, 0.28, 0.55) : 0.36;
+      this.rate = 5 / D; if (a.name === 'recover') this.leanV -= 0.9;
       this.seq = a.seq; this.act = a.name;
+    } else {
+      // Now the new movement's speed is known too: only the difference has to die away.
+      if (this.fresh && dt > 0) { this.fresh = 0; for (let i = 0; i < F.FRX; i++) if (i !== F.GAZE) v[i] = clamp(pace[i] - (t[i] - aimed[i]) / dt, -5, 5); }
+      settleAll(o, v, this.rate, dt);
     }
-    this.evaluate(e, u, time, dt);
-    this.blendT = Math.min(1, this.blendT + dt / this.blendDur);
-    // A finished strike is held for a beat before the body comes back.
-    const late = a.name === 'recover' ? 0.16 : 0, w = 1 - smooth(late, 1, this.blendT), v = w * this.blendT;
-    this.before.set(this.pose);
-    for (let i = 0; i < FIELDS; i++) this.pose[i] = t[i] + this.offset[i] * w + this.speedOf[i] * v;
+    aimed.set(t);
+    for (let i = 0; i < FIELDS; i++) p[i] = t[i] + o[i];
+    // Blade and thumb directions turn from one to the other instead of being averaged through the middle.
+    for (let h = 0; h < 2; h++) { const i = h ? F.LDX : F.RDX; p[i] = t[i]; p[i + 1] = t[i + 1]; p[i + 2] = t[i + 2]; this.blade[h].step(p, i, cut, !this.started, this.rate, dt); }
+    if (dt > 0) for (let i = 0; i < F.FRX; i++) pace[i] = this.started ? clamp((p[i] - h0[i]) / dt, -9, 9) : 0;
+    p[F.FRY] = Math.max(0, p[F.FRY]); p[F.FLY] = Math.max(0, p[F.FLY]); h0.set(p);
+    this.sway(e, dt);
     this.land(e, dt);
-    this.spin = this.pose[F.SPIN]; this.lift = this.pose[F.LIFT] + (e.air ?? 0) / this.scale;
+    this.spin = this.pose[F.SPIN] + this.lagYaw.x; this.lift = this.pose[F.LIFT] + (e.air ?? 0) / this.scale;
     this.plant(e, dt, jump || teleport);
     this.solve();
     this.unplant();
@@ -203,6 +219,27 @@ export class Rig {
     this.upload();
   }
 
+  /** Every sudden change of speed or heading leaves the body behind for a moment. */
+  private weight(e: Entity, dt: number, reset: boolean, ux: number, uz: number, yr: number) {
+    const { lagX: X, lagZ: Z, lagYaw: Y, lagHead: H } = this, a = e.action.name, vx = ux * e.speed, vz = uz * e.speed;
+    if (reset) { X.clear(); Z.clear(); Y.clear(); H.clear(); this.vx = vx; this.vz = vz; this.yr = 0; return; } if (dt <= 0) return;
+    const hold = CARRIED.has(a), share = a === 'dodge' ? 0.4 : hold ? 0.22 : 1;
+    const ax = (vx - this.vx) * share, az = (vz - this.vz) * share, m = Math.hypot(ax, az), k = m > 7 ? 7 / m : 1; X.v -= ax * k; Z.v -= az * k; this.vx = vx; this.vz = vz;
+    X.step(hold ? 20 : 14, dt); Z.step(hold ? 20 : 14, dt); const far = Math.hypot(X.x, Z.x); if (far > 0.19) { X.x *= 0.19 / far; Z.x *= 0.19 / far; }
+    // A jump of the heading within one frame is a place to come from, not a speed.
+    const w = yr - this.yr, snap = Math.abs(yr) > 25; this.yr = snap ? 0 : yr;
+    for (const [s, rate] of [[Y, this.eyes ? 45 : FIGHT.has(a) ? 25 : 17], [H, 34]] as const) { if (snap) s.x -= yr * dt; else s.v -= w; s.x = wrap(s.x); s.step(rate, dt); }
+  }
+  /** Lays that delay over the pose: hips behind the head, hands behind the hips. */
+  private sway(e: Entity, dt: number) {
+    const p = this.pose, y = this.lagYaw.x, yaw = e.yaw + p[F.SPIN] + y, s = Math.sin(yaw), c = Math.cos(yaw), k = 1 / this.scale, x = (this.lagX.x * c - this.lagZ.x * s) * k, z = (this.lagX.x * s + this.lagZ.x * c) * k, look = clamp(this.lagHead.x - y, -1.15, 1.15);
+    p[F.HX] += x; p[F.HZ] += z; p[F.HY] -= Math.min(0.03, (x * x + z * z) * 1.1);
+    p[F.SYAW] += look * 0.45; p[F.GYAW] += look * 0.9;
+    if (!CARRIED.has(e.action.name)) { p[F.RZ] += z * 0.3; p[F.LZ] += z * 0.3; p[F.RX] += x * 0.2; p[F.LX] += x * 0.2; }
+    // Uphill the body leans in and the knees stay bent, downhill it sits back.
+    const g = groundAt(e.x + s * 0.35, e.z + c * 0.35) - groundAt(e.x - s * 0.35, e.z - c * 0.35); this.grade += (clamp(g / 0.7, -0.6, 0.6) - this.grade) * (1 - Math.exp(-dt * 9));
+    const up = this.grade * this.walking * (1 - clamp(this.lift * 5, 0, 1)); p[F.HPIT] += up * 0.12; p[F.SPIT] += up * (up > 0 ? 0.32 : 0.16); p[F.GPIT] += up * 0.1; p[F.HY] -= Math.abs(up) * 0.13;
+  }
   /** Moves the sword between scabbard and hand. */
   private arming(e: Entity, dt: number, jump: boolean) {
     const a = e.action, want = !this.seats.length || e.armed !== false;
@@ -216,7 +253,7 @@ export class Rig {
   /** Knees and trunk take up the landing, then push back up. */
   private land(e: Entity, dt: number) {
     const air = e.air ?? 0, h = Math.min(dt, 0.05), p = this.pose;
-    if (this.aloft > 0 && air <= 0) { this.dipV -= lerp(3.6, 2.1, smooth(1, 5, e.speed)) * (this.style.weapon === 'rapier' ? 0.85 : 1); this.phase = this.foot ? 0.53 : 0.03; }
+    if (this.aloft > 0 && air <= 0) { this.dipV -= lerp(3.6, 2.1, smooth(1, 5, e.speed)) * (this.style.weapon === 'rapier' ? 0.85 : 1); }
     this.aloft = air;
     this.dipV += (-this.dip * 165 - this.dipV * 17) * h; this.dip += this.dipV * h;
     const d = this.dip; if (Math.abs(d) < 1e-4) return;
@@ -226,13 +263,13 @@ export class Rig {
 
   private evaluate(e: Entity, u: number, time: number, dt: number) {
     const t = this.target, a = e.action, armed = this.style.armed;
-    this.idle(t, time);
-    const m = (this.walking = smooth(0.08, 1.1, this.spd));
-    if (m > 0) {
+    this.eyes = !!(e as Entity & { eyes?: boolean }).eyes; this.busy = a.name !== 'idle' && a.name !== 'move'; this.idle(t, time, dt);
+    const m = (this.walking = smooth(0.08, 1.1, this.spd)); this.stir += (m - this.stir) * (this.started ? 1 - Math.exp(-dt * (m > this.stir ? 18 : 9)) : 1); if (this.stir < 0.004 && m === 0) this.stir = 0;
+    if (this.stir > 0) {
       this.locomotion(this.alt, dt);
       // Weapons stay up while stepping round an enemy.
       const g = armed ? smooth(0, 1, this.heat) * Math.max(Math.abs(this.side), 1 - smooth(1.5, 4, this.spd)) * 0.85 : 0;
-      for (let i = 0; i < FIELDS; i++) t[i] = i >= F.RX && i <= F.LCURL ? lerp(t[i], this.alt[i], m * (1 - g)) : lerp(t[i], this.alt[i], m);
+      for (let i = 0; i < FIELDS; i++) t[i] = i >= F.RX && i <= F.LCURL ? lerp(t[i], this.alt[i], this.stir * (1 - g)) : lerp(t[i], this.alt[i], m);
     }
     if (armed || m > 0) {
       const l = this.lean, b = this.bank * m;
@@ -248,6 +285,10 @@ export class Rig {
     if (!clip) { this.gesture(t); return; }
     const legs = clip.upper ? m : 0, x = clip.loop ? ((time + this.seed) % clip.loop) / clip.loop : u;
     this.alt.set(t); clip.sample(x, this.alt);
+    if (a.name === 'skill') {
+      // After the last blow the body never freezes: the coil lets go a little, the hands sink, the hips come up under it.
+      const last = lastBlow(a.variant), w = smooth(last + (1 - last) * 0.42, 1.15, u), q = this.alt; if (w > 0) { q[F.SYAW] *= 1 - 0.3 * w; q[F.HYAW] *= 1 - 0.22 * w; q[F.SPIT] *= 1 - 0.2 * w; q[F.HY] *= 1 - 0.16 * w; q[F.RY] -= 0.05 * w; q[F.RZ] -= 0.03 * w; q[F.LY] -= 0.05 * w; q[F.RDY] -= 0.16 * w; }
+    }
     for (let i = 0; i < FIELDS; i++) {
       const low = i >= F.FRX || i <= F.HROL;
       t[i] = low ? lerp(this.alt[i], t[i], legs) : this.alt[i];
@@ -262,17 +303,18 @@ export class Rig {
     else { t[F.SYAW] += go * (-0.3 + 0.42 * pull); t[F.HYAW] += go * (-0.06 + 0.12 * pull); t[F.SPIT] += go * (0.09 - 0.09 * pull); t[F.GPIT] += go * 0.13 * (1 - pull); }
   }
   /** Arms of someone whose weapon is put away. */
-  private free(t: Float32Array, run: number, c: number, mid: number, fast: number) {
+  private free(t: Float32Array, run: number, c: number, mid: number, fast: number, late = c) {
     const k = 1 - smooth(HELD, OUT, this.out); if (k <= 0 || !this.seats.length) return;
-    this.open.set(t); this.style.stroll(this.open, run, c, mid, fast); for (let i = F.RX; i <= F.LCURL; i++) t[i] = lerp(t[i], this.open[i], k);
+    this.open.set(t); this.style.stroll(this.open, run, c, mid, fast, late); for (let i = F.RX; i <= F.LCURL; i++) t[i] = lerp(t[i], this.open[i], k);
   }
 
-  private idle(t: Float32Array, time: number) {
+  private idle(t: Float32Array, time: number, dt: number) {
     const s = this.style, h = smooth(0, 1.2, this.heat) * (s.armed ? 1 : 0), r = 1 - h, q = time + this.seed * 7.3;
     // Breathing in is quicker than breathing out.
-    const b0 = q * (1.75 + h * 0.9), br = Math.sin(b0 + 0.35 * Math.sin(b0)), sw = Math.sin(q * 0.55), sw2 = Math.sin(q * 0.37 + 1);
-    s.rest(t, false, this.dual); this.free(t, 0, 0, 0, 0);
-    if (s.armed && r > 0) {
+    const tired = this.effort; this.breath += dt * (1.75 + h * 0.9 + tired * 2.6); const b0 = this.breath + this.seed, deep = 1.35 + 1.5 * tired, br = Math.sin(b0 + 0.35 * Math.sin(b0)) * deep, sw = Math.sin(q * 0.55), sw2 = Math.sin(q * 0.37 + 1);
+    s.rest(t, false, this.dual); if (s.strap) for (let i = F.LX; i <= F.LCURL; i++) this.grip[i - F.LX] = t[i]; this.free(t, 0, 0, 0, 0);
+    const eyes = this.eyes, town = s.weapon === 'none', at = town || s.armed;
+    if (at && r > 0) {
       // Every so often the weight goes over to the other leg, and the feet follow with a small step.
       const w = smooth(-0.25, 0.25, Math.sin(q * 0.31)) * r;
       t[F.HX] = lerp(t[F.HX], -t[F.HX], w); t[F.HROL] = lerp(t[F.HROL], -t[F.HROL], w); t[F.SROL] = lerp(t[F.SROL], -t[F.SROL], w);
@@ -281,9 +323,11 @@ export class Rig {
       // A look around: eyes and head first, the chest a little behind.
       const l1 = pulse(q, 13, 3.2), l2 = pulse(q - 6.1, 17, 2.8);
       t[F.GYAW] += (l1 * 0.62 - l2 * 0.5) * r; t[F.GPIT] += (l1 * -0.03 + l2 * 0.05) * r; t[F.SYAW] += (pulse(q - 0.25, 13, 3.2) * 0.17 - pulse(q - 6.35, 17, 2.8) * 0.14) * r;
-      const g = pulse(q - 9.4, 19, 1.7) * r;
-      if (g > 0 && this.out === 1) s.fidget(t, g);
+      const g = pulse(q - 9.4, 19, 1.7) * r, idle = (s.armed && this.seats.length ? this.out === 0 : true) && this.spd < 0.2 && !this.busy, l = 1 - Math.exp(-dt * (idle ? 5 : 22));
+      this.ease1 += ((idle ? 1 : 0) - this.ease1) * l; this.ease += (this.ease1 - this.ease) * l;
+      if (g > 0 && this.out === 1 && s.armed && this.seats.length) s.fidget(t, g); else if (this.ease > 0.002) habit(t, q, this.seed, r * this.ease * (1 - tired * 0.8), town ? 'town' : 'lead', s.base[F.RX], !eyes, !eyes && !s.strap);
     }
+    if (!at && r > 0) habit(t, q, this.seed, r, 'lead', s.base[F.RX], false, true);
     if (h > 0) {
       this.alt.fill(0); s.rest(this.alt, true, this.dual); for (let i = 0; i < FIELDS; i++) t[i] = lerp(t[i], this.alt[i], h);
       // On guard: light on the feet, weight rocking between them, the point never quite still.
@@ -291,11 +335,13 @@ export class Rig {
       t[F.HZ] += k * 0.017 * h; t[F.HY] -= (0.008 + 0.01 * Math.sin(q * 6.2)) * h; t[F.SPIT] += k2 * 0.02 * h; t[F.HX] += sw * 0.012 * h;
       t[F.RY] += k2 * 0.012 * h; t[F.RDX] += Math.sin(q * 2.3) * 0.045 * h; t[F.RDY] += k2 * 0.05 * h; t[F.LY] -= k2 * 0.01 * h; t[F.LZ] += k * 0.008 * h;
     }
-    t[F.HX] += sw * 0.014 * r; t[F.HROL] += -sw * 0.02 * r; t[F.HY] += br * 0.004;
+    t[F.HX] += sw * 0.02 * r; t[F.HZ] += Math.sin(q * 0.43 + 2) * 0.011 * r; t[F.HROL] += -sw * 0.026 * r; t[F.RCURL] += (town || this.out === 0 ? 0.09 : 0) * Math.sin(q * 0.61 + 1); t[F.LCURL] += this.dual ? 0 : 0.09 * Math.sin(q * 0.52); t[F.HY] += br * 0.004;
     t[F.SPIT] -= br * 0.017; t[F.HPIT] += br * 0.004; t[F.SROL] += sw * 0.026 * r; t[F.SYAW] += sw2 * 0.035;
     t[F.GYAW] += sw2 * 0.1 * r; t[F.GPIT] += br * 0.01 + Math.sin(q * 0.23) * 0.03;
     t[F.RY] += br * 0.009; t[F.LY] += br * 0.009; t[F.RX] += br * 0.004; t[F.LX] -= br * 0.004; t[F.RZ] += sw * 0.008; t[F.LZ] -= sw * 0.008;
     t[F.RDY] += br * 0.02; t[F.RDX] += sw * 0.03;
+    // A hand on a strap rides with the chest.
+    if (s.strap) for (let i = F.LX; i <= F.LCURL; i++) t[i] = this.grip[i - F.LX];
   }
 
   private locomotion(t: Float32Array, dt: number) {
@@ -308,7 +354,7 @@ export class Rig {
     // Length of ground a foot covers while it carries weight; the share of the cycle follows, so it moves exactly with the ground.
     const cyc = lerp((0.72 + 0.3 * v) * g.pace, (0.95 + 0.38 * v) * g.stride * (1 + 0.1 * easy), run), amp = Math.min(lerp(0.62, 0.34, run) * cyc, lerp(0.78, 0.75 + 0.07 * fast + 0.04 * easy, run) - 0.1 * lat), duty = amp / cyc;
     this.phase = (this.phase + (v * dt) / (cyc * s.scale)) % 1;
-    t.set(s.base); s.carry(t, run, this.dual);
+    t.set(s.base); s.carry(t, this.ready, this.dual);
     // Sideways, the hips turn towards the way she or he goes and the chest stays on the enemy.
     const hy0 = sd * 0.75 * ds, cx = Math.cos(hy0), sx = Math.sin(hy0), line = lerp(lerp(g.line, 0.9, lat), 0.55, run), wide = s.hw * line + 0.03 * lat;
     this.stride(t, F.FRX, 1, this.phase, duty, run, fast, amp, g.knee * lerp(0.7, 1 - 0.32 * easy, eager), fw, sd, wide * cx, -wide * sx, hy0);
@@ -318,11 +364,11 @@ export class Rig {
     const c2 = Math.cos(w * (this.phase - 0.07));
     t[F.HY] = lerp(-0.026 + 0.02 * mid, -g.low - 0.02 * fast - (g.bounce + 0.01 * fast - 0.008 * easy) * mid, run) - 0.03 * lat * run;
     t[F.HX] = sn * lerp(0.026, 0.012 + 0.009 * easy, run) * g.sway; t[F.HYAW] = -c * lerp(0.13, 0.2, run) * fw + hy0; t[F.HROL] = -sn * lerp(0.062, 0.04 + 0.015 * easy, run) * g.sway;
-    t[F.HPIT] = lerp(0.015, g.lean[0] * (1 - 0.35 * easy) + g.dash * 0.5 * fast, eager) * fw;
-    t[F.SYAW] = c2 * lerp(g.twist[0], g.twist[1], run) * fw - hy0; t[F.SPIT] = lerp(-0.01 + 0.012 * mid, g.lean[1] * (1 - 0.6 * easy) + g.dash * 0.5 * fast + 0.016 * mid, eager) * (fw > 0 ? 1 : 1 + fw * 0.6) + 0.05 * lat * run;
+    t[F.HPIT] = lerp(0.015, g.lean[0] * (1 - 0.15 * easy) + g.dash * 0.5 * fast, eager) * fw;
+    t[F.SYAW] = c2 * lerp(g.twist[0], g.twist[1], run) * fw - hy0; t[F.SPIT] = lerp(-0.01 + 0.012 * mid, g.lean[1] * (1 - 0.38 * easy) + g.dash * 0.5 * fast + 0.016 * mid, eager) * (fw > 0 ? 1 : 1 + fw * 0.6) + 0.05 * lat * run;
     t[F.SROL] = sn * lerp(0.065, 0.03 + 0.03 * easy, run) * g.sway - sd * 0.07 * run;
     t[F.GPIT] = lerp(-0.01, 0.01, run); t[F.GYAW] = this.turn * 0.09;
-    s.swing(t, eager, c2 * fw, mid, this.dual, fast); this.free(t, eager, c2 * fw, mid, fast);
+    const late = Math.cos(w * (this.phase - 0.13)) * fw, calm = Math.min(1, v / 1.2), arms = Math.min(eager + 0.15, this.ready); s.swing(t, arms, c2 * fw * calm, mid, this.dual, fast, late * calm); this.free(t, arms, c2 * fw * calm, mid, fast, late * calm);
   }
   private stride(t: Float32Array, i: number, hs: number, ph: number, duty: number, run: number, fast: number, amp: number, knee: number, fw: number, sd: number, wx: number, wz: number, yaw: number) {
     const g = this.style.gait, heel = -0.4 * (1 - run * 0.82) * fw, drive = run * smooth(0.2, 0.9, fw), toe = lerp(0.6, 0.95, run); let along: number, y = 0, pit: number, x = hs * wx;
@@ -357,7 +403,7 @@ export class Rig {
     const air = p[F.AIR] > 0.5 || this.lift > 0.015, g0 = groundAt(e.x, e.z), low = 1 - clamp(this.lift * 5, 0, 1);
     for (let n = 0; n < 2; n++) {
       const f = this.feet[n], o = this.feet[1 - n], i = n ? F.FLX : F.FRX; for (let j = 0; j < 5; j++) f.raw[j] = p[i + j];
-      const wx = e.x + (p[i] * c + p[i + 2] * s) * k, wz = e.z + (-p[i] * s + p[i + 2] * c) * k, wy = yaw + p[i + 3], up = air || p[i + 1] > 0.015;
+      const free = low * smooth(0.015, 0.09, p[i + 1]), wx = e.x + (p[i] * c + p[i + 2] * s) * k + this.lagX.x * free, wz = e.z + (-p[i] * s + p[i + 2] * c) * k + this.lagZ.x * free, wy = yaw + p[i + 3], up = air || p[i + 1] > 0.015;
       if (reset) { f.x = wx; f.z = wz; f.yaw = wy; f.down = true; f.t = 1; f.hop = 0; }
       if (f.down) {
         const err = Math.hypot(wx - f.x, wz - f.z) / k, ty = Math.abs(wrap(wy - f.yaw)), lim = lerp(0.075, 0.24, loco), wait = !o.down && o.t < 0.55 && o.hop > 0;
@@ -368,15 +414,15 @@ export class Rig {
         }
       }
       if (!f.down) {
-        f.t = Math.min(1, f.t + dt / f.dur); const w = 1 - smooth(0, 1, f.t);
+        f.t = Math.min(1, f.t + dt / f.dur); const w = 1 - (f.hop > 0 ? smooth(0.13, 0.93, f.t) : smooth(0, 1, f.t)); // up first, then across
         f.x = wx + f.ox * w; f.z = wz + f.oz * w; f.yaw = wy + f.oyaw * w;
         if (!up && (f.t >= 1 || f.hop === 0)) { f.down = true; f.hop = 0; f.t = 1; }
       }
-      const hop = f.down ? 0 : Math.sin(Math.PI * f.t) * f.hop, dx = (f.x - e.x) / k, dz = (f.z - e.z) / k;
+      const hop = f.down ? 0 : smooth(0, 0.36, f.t) * (1 - smooth(0.62, 1, f.t)) * f.hop, dx = (f.x - e.x) / k, dz = (f.z - e.z) / k;
       p[i] = dx * c - dz * s; p[i + 2] = dx * s + dz * c; p[i + 3] = wrap(f.yaw - yaw); p[i + 1] += hop; if (hop > 0) p[i + 4] = Math.max(p[i + 4], hop * 4);
       // Each foot finds its own ground, and lies along it.
-      const g = groundAt(f.x, f.z), a = Math.sin(f.yaw), b = Math.cos(f.yaw), g1 = groundAt(f.x + a * 0.12 * k, f.z + b * 0.12 * k);
-      f.gy = clamp((g - g0) / k, -0.32, 0.32) * low; f.slope = clamp(Math.atan2(g1 - g, 0.12 * k), -0.45, 0.45) * low * (1 - smooth(0.02, 0.15, p[i + 1]));
+      const a = Math.sin(f.yaw) * k, b = Math.cos(f.yaw) * k, heel = clamp((groundAt(f.x - a * 0.055, f.z - b * 0.055) - g0) / k, -0.36, 0.36), ball = clamp((groundAt(f.x + a * 0.115, f.z + b * 0.115) - g0) / k, -0.36, 0.36);
+      const lie = 1 - smooth(0.02, 0.15, p[i + 1]), mid = heel + (ball - heel) * 0.32, rise = clamp((ball - heel) * lie, -0.08, 0.08); f.slope = Math.atan2(rise, 0.17) * low; f.gy = (mid - rise * 0.32) * low; f.ball = (mid + rise * 0.68) * low;
     }
   }
   private unplant() { for (let n = 0; n < 2; n++) { const i = n ? F.FLX : F.FRX, r = this.feet[n].raw; for (let j = 0; j < 5; j++) this.pose[i + j] = r[j]; } }
@@ -391,7 +437,8 @@ export class Rig {
       const i = s > 0 ? F.FRX : F.FLX, ax = p[i] - p[F.HX] - hw * s * Math.cos(p[F.HYAW]), az = p[i + 2] - p[F.HZ] + hw * s * Math.sin(p[F.HYAW]);
       const up = Math.max(0, Math.sin(p[i + 4])) * 0.1, L = (THIGH + SHIN) * 0.996;
       const top = ANKLE + up + p[i + 1] + this.feet[s > 0 ? 0 : 1].gy + Math.sqrt(Math.max(0.05, L * L - ax * ax - az * az)) + (J[B.hips].y - HIP_Y);
-      if (hy > top) hy = Math.max(top, hy - 0.13);
+      // A leg never snaps straight: close to its full length the hips already begin to give.
+      const m = 0.022 * this.walking + 0.004, over = hy - top + m; if (over > 0) hy = Math.max(top - m * Math.exp(-over / m), hy - 0.13);
     }
     // On the move the pelvis gives way softly instead of being pulled down from one frame to the next.
     const want = J[B.hips].y + p[F.HY], sag = want - hy; this.sag = this.started ? lerp(sag, this.sag, this.walking * Math.exp(-this.dt * 22)) : sag; hy = want - this.sag;
@@ -412,8 +459,8 @@ export class Rig {
   private child(a: number, i: number) {
     this.J[i].subtractToRef(this.J[a], T0); T0.applyRotationQuaternionInPlace(this.Q[a]); this.P[a].addToRef(T0, this.P[i]);
   }
-  private bend(S: Vector3, T: Vector3, a: number, b: number, pole: Vector3, mid: Vector3) {
-    T.subtractToRef(S, T0); let d = T0.length(); const max = (a + b) * 0.998, min = 0.12;
+  private bend(S: Vector3, T: Vector3, a: number, b: number, pole: Vector3, mid: Vector3, soft = 0) {
+    T.subtractToRef(S, T0); let d = T0.length(); const min = 0.12, full = (a + b) * 0.998, max = soft > 0 && d > full - soft ? full - soft * Math.exp((full - soft - d) / soft) : full;
     if (d < 1e-4) { T0.set(0, -1, 0); d = 1; }
     T0.scaleInPlace(1 / d); const dc = Math.min(max, Math.max(min, d));
     if (dc !== d) { S.addToRef(T1.copyFrom(T0).scaleInPlace(dc), T); d = dc; }
@@ -457,8 +504,10 @@ export class Rig {
     }
     this.bend(S, W, UPPER, FORE, T4, P[B.foreR + o]);
     Quaternion.InverseToRef(Q[B.chest], Q1); E.copyFrom(T4).applyRotationQuaternionInPlace(Q1);
-    P[B.foreR + o].subtractToRef(S, T5); look(T5, T4, Q0); Q0.multiplyToRef(this.restInv[si], Q[B.armR + o]);
-    W.subtractToRef(P[B.foreR + o], T5); T5.normalize(); look(T5, T4, Q0); Q0.multiplyToRef(this.restInv[si], Q[B.foreR + o]);
+    // Both bones turn about one hinge, so neither can roll over when the joint is folded right up.
+    W.subtractToRef(S, T5); Vector3.CrossToRef(T4, T5, HINGE);
+    P[B.foreR + o].subtractToRef(S, T5); look(T5, Vector3.CrossToRef(T5, HINGE, T2), Q0); Q0.multiplyToRef(this.restInv[si], Q[B.armR + o]);
+    W.subtractToRef(P[B.foreR + o], T5); T5.normalize(); look(T5, Vector3.CrossToRef(T5, HINGE, T2), Q0); Q0.multiplyToRef(this.restInv[si], Q[B.foreR + o]);
     // T5 = forearm direction. Now the blade / thumb direction.
     const b = T3.set(p[f + 3], p[f + 4], p[f + 5]).applyRotationQuaternionInPlace(Q[B.chest]).normalize();
     // On its way out the blade first points down the scabbard, then swings round the outside of the body.
@@ -480,8 +529,7 @@ export class Rig {
     }
     const along = Vector3.Dot(b, T5);
     T1.copyFrom(T5).scaleInPlace(-along).addInPlace(b);
-    if (T1.lengthSquared() < 0.01) T1.addInPlace(T2.copyFrom(T4).scaleInPlace(-0.1));
-    T1.normalize();                                                        // thumb direction square to the forearm
+    this.roll(T1, T5, T4, si);                                         // thumb direction square to the forearm
     const wr = Math.max(-0.85, Math.min(1.0, Math.asin(Math.max(-1, Math.min(1, along))))), cw = Math.cos(wr), sw = Math.sin(wr);
     const g = T0.copyFrom(T1).scaleInPlace(cw).addInPlace(T2.copyFrom(T5).scaleInPlace(sw));
     const fin = T4.copyFrom(T5).scaleInPlace(cw).addInPlace(T2.copyFrom(T1).scaleInPlace(-sw));
@@ -508,6 +556,22 @@ export class Rig {
       Q[seat.bone].multiplyToRef(this.seatQ[si], Q1); Quaternion.SlerpToRef(Q[w], Q1, 1 - h, Q[w]);
     }
   }
+  /**
+   * Blade and forearm in one line leave the roll of the wrist undecided, and a cut passes through that line. The hand keeps the roll it has
+   * there and turns over at a wrist's pace instead of flipping from one side to the other.
+   */
+  private roll(t: Vector3, fore: Vector3, pole: Vector3, si: number) {
+    const sure = t.length(), was = this.wrist[si], q = this.Q[B.chest];
+    if (sure < 0.1) t.addInPlace(T2.copyFrom(pole).scaleInPlace(-0.1)); t.normalize();
+    if (this.started && this.dt > 0) {
+      T2.copyFrom(was).applyRotationQuaternionInPlace(q); T2.addInPlace(ROLL.copyFrom(fore).scaleInPlace(-Vector3.Dot(T2, fore))); const l = T2.length();
+      if (l > 0.05) {
+        T2.scaleInPlace(1 / l); const ang = Math.acos(clamp(Vector3.Dot(T2, t), -1, 1)), k = Math.min(1, (this.dt * 34 * smooth(0, 0.5, sure)) / Math.max(1e-4, ang));
+        if (k < 1) { Vector3.CrossToRef(T2, t, ROLL); const sg = Vector3.Dot(ROLL, fore) < 0 ? -1 : 1; Quaternion.RotationAxisToRef(fore, ang * k * sg, Q1); t.copyFrom(T2).applyRotationQuaternionInPlace(Q1).normalize(); }
+      }
+    }
+    Quaternion.InverseToRef(q, Q1); was.copyFrom(t).applyRotationQuaternionInPlace(Q1);
+  }
   /** Turns blade direction b, held at w, out of a ball of the own body. */
   private clear(b: Vector3, w: Vector3, c: Vector3, up: number, r: number) {
     const cx = c.x - w.x, cy = c.y + up - w.y, cz = c.z - w.z, t = clamp(cx * b.x + cy * b.y + cz * b.z, 0.2, 1.02);
@@ -517,22 +581,23 @@ export class Rig {
   }
   private leg(s: number) {
     const { P, Q } = this, p = this.pose, o = s > 0 ? 0 : 4, f = s > 0 ? F.FRX : F.FLX;
-    const yaw = p[f + 3], ft = this.feet[s > 0 ? 0 : 1], pit = p[f + 4] - ft.slope;
+    const yaw = p[f + 3], ft = this.feet[s > 0 ? 0 : 1], own = p[f + 4], pit = own - ft.slope;
     this.child(B.hips, B.thighR + o);
     Quaternion.RotationYawPitchRollToRef(yaw, pit, 0, Q[B.footR + o]);
     // Heel-up rolls about the ball of the foot, toe-up about the heel.
-    const pz = pit > 0 ? 0.115 : -0.055, py = pit > 0 ? 0.02 : 0;
+    const pz = own > 0 ? 0.115 : -0.055, py = own > 0 ? 0.02 : 0;
     T3.set(0, ANKLE - py, -pz).applyRotationQuaternionInPlace(Q[B.footR + o]);
     const sy = Math.sin(yaw), cy = Math.cos(yaw), A = P[B.footR + o];
-    A.set(p[f] + sy * pz, p[f + 1] + ft.gy + py, p[f + 2] + cy * pz).addInPlace(T3);
+    A.set(p[f] + sy * pz, p[f + 1] + (own > 0 ? ft.ball : ft.gy) + py, p[f + 2] + cy * pz).addInPlace(T3);
     const out = 0.12 + p[F.KNEE];
     T4.set(sy * 0.7 + s * out, 0.05, cy * 0.7).addInPlace(T5.set(0, 0, 0.6).applyRotationQuaternionInPlace(Q[B.hips])).normalize();
-    this.bend(P[B.thighR + o], A, THIGH, SHIN, T4, P[B.shinR + o]);
-    P[B.shinR + o].subtractToRef(P[B.thighR + o], T5); look(T5, T4, Q0); Q0.multiplyToRef(this.restInv[4], Q[B.thighR + o]);
-    A.subtractToRef(P[B.shinR + o], T5); look(T5, T4, Q0); Q0.multiplyToRef(this.restInv[4], Q[B.shinR + o]);
+    this.bend(P[B.thighR + o], A, THIGH, SHIN, T4, P[B.shinR + o], 0.03 * smooth(0.01, 0.08, p[f + 1] + this.lift));
+    A.subtractToRef(P[B.thighR + o], T5); Vector3.CrossToRef(T4, T5, HINGE);
+    P[B.shinR + o].subtractToRef(P[B.thighR + o], T5); look(T5, Vector3.CrossToRef(T5, HINGE, T2), Q0); Q0.multiplyToRef(this.restInv[4], Q[B.thighR + o]);
+    A.subtractToRef(P[B.shinR + o], T5); look(T5, Vector3.CrossToRef(T5, HINGE, T2), Q0); Q0.multiplyToRef(this.restInv[4], Q[B.shinR + o]);
     this.child(B.footR + o, B.toeR + o);
     const ground = 1 - smooth(0.02, 0.12, p[f + 1]);
-    Quaternion.RotationYawPitchRollToRef(yaw, pit > 0 ? pit * (1 - Math.min(1, 1.0 * ground)) - 0.12 * (1 - ground) : pit, 0, Q[B.toeR + o]);
+    Quaternion.RotationYawPitchRollToRef(yaw, own > 0 ? own * (1 - ground) - 0.12 * (1 - ground) - ft.slope : pit, 0, Q[B.toeR + o]);
   }
 
   // ---------------------------------------------------------------- cloth and hair

@@ -19,13 +19,14 @@ const CONTROLS = [['W A S D', 'Move'], ['Shift', 'Sprint'], ['Z', 'Walk or jog']
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const STORE = 'aether-ui';
 
-export function createUi(host: HTMLElement, bus: Bus, cb: UiCallbacks): Ui {
+export function createUi(host: HTMLElement, bus: Bus, cb: UiCallbacks, goal: () => { title: string; text: string; at?: { x: number; z: number } } | null = () => null): Ui {
   const root = document.createElement('div'); root.className = 'as-ui'; root.dataset.ui = '1';
   const btn = (id: CommandId, key: string, big = '') => `<button tabindex="-1" class="as-btn hit ${big}" data-cmd="${id}" aria-label="${NAMES[id]}"><div class="as-disc">${ICON[id]}</div><i class="as-key" style="font-style:normal">${key}</i>${id === 'heal' ? '<b class="as-cnt sh" data-e="pot"></b>' : ''}<span class="sh">${NAMES[id]}</span></button>`;
   root.innerHTML = `<div class="as-low"></div><div class="as-frame"><i></i><i></i></div>
 <div class="as-vit"><div class="as-emb">${ICON.emblem}</div><div class="as-karmaw" data-e="kw"><div class="as-karma" data-e="karma"></div></div><div class="as-name sh"><b data-e="lv"></b><span data-e="hn">${NAMES.hero}</span></div><span class="as-hpn sh" data-e="hpn"></span>
 <div class="as-bar as-hp"><div class="as-ghost" data-e="hpg"></div><div class="as-fill" data-e="hp"></div></div><div class="as-bar as-bm" data-e="bmw"><div class="as-fill" data-e="bm"></div></div><div class="as-bar as-st" data-e="stw"><div class="as-fill" data-e="sta"></div></div><div class="as-zone sh" data-e="zone"></div></div>
-<div class="as-pt">${ICON.partner}<span class="sh" data-e="pn">${NAMES.partner}</span><div class="as-bar"><div class="as-ghost" data-e="ppg"></div><div class="as-fill" data-e="pp"></div></div></div>
+<div class="as-pt" data-e="pt">${ICON.partner}<span class="sh" data-e="pn">${NAMES.partner}</span><div class="as-bar"><div class="as-ghost" data-e="ppg"></div><div class="as-fill" data-e="pp"></div></div></div>
+<div class="as-goal sh" data-e="goal" hidden><b data-e="gt"></b><span data-e="gx"></span><em data-e="gd"></em></div>
 <div class="as-strk sh" data-e="strk">Parry streak <b data-e="stn"></b><span style="display:flex;gap:2px" data-e="stp"></span></div>
 <div class="as-boss" data-e="boss"><div class="as-bn sh" data-e="bn"></div><div class="as-bw l">${ICON.chev}</div><div class="as-bw r">${ICON.chev}</div><div class="as-bb"><div class="as-ghost" data-e="bg"></div><div class="as-fill" data-e="bh"></div></div><div class="as-pips" data-e="pips"><i></i><i></i></div><div class="as-read sh" data-e="read" hidden></div></div>
 <div class="as-map"><canvas width="256" height="256" data-e="map"></canvas></div><div class="as-voice" data-e="voice" hidden>${ICON.mic}<span data-e="vt"></span></div>
@@ -58,7 +59,7 @@ export function createUi(host: HTMLElement, bus: Bus, cb: UiCallbacks): Ui {
   const legend = () => { E.leg.innerHTML = DRAWN.filter((k) => k !== 'cross' || Gr?.twinFang).map((k) => `<div data-k="${k}" ><i></i>${ICON[k as 'slash']}<span>${SKILLS[k].name} <small>${SKILLS[k].gesture}</small></span></div>`).join(''); };
 
   // ---------- minimap ----------
-  const mc = (E.map as HTMLCanvasElement).getContext('2d')!; let mapT = 0;
+  const mc = (E.map as HTMLCanvasElement).getContext('2d')!; let mapT = 0, mark3: { x: number; z: number } | null = null;
   const drawMap = (s: SimState) => {
     const c = mc, R = 118, k = 5, px = s.player.x, pz = s.player.z; const X = (x: number) => 128 + (x - px) * k, Y = (z: number) => 128 - (z - pz) * k;
     c.clearRect(0, 0, 256, 256); c.save(); c.beginPath(); c.arc(128, 128, R, 0, 7); c.fillStyle = 'rgba(6,30,43,.8)'; c.fill(); c.clip();
@@ -75,6 +76,7 @@ export function createUi(host: HTMLElement, bus: Bus, cb: UiCallbacks): Ui {
     c.strokeStyle = s.sealed ? '#ff4a5c' : '#ffce7a'; c.lineWidth = 5; c.beginPath(); c.moveTo(X(-5), Y(LAYOUT.gateZ)); c.lineTo(X(5), Y(LAYOUT.gateZ)); c.stroke();
     for (const e of s.entities) { if (!e.alive || e.kind === 'player') continue; const dx = (e.x - px) * k, dy = -(e.z - pz) * k, d = Math.hypot(dx, dy), m = d > R - 12 ? (R - 12) / d : 1; if (m < 1 && e.kind !== 'boss' && e.kind !== 'partner') continue; const x = 128 + dx * m, y = 128 + dy * m, r = e.kind === 'boss' ? 15 : 10;
       c.fillStyle = e.kind === 'boss' ? '#ff4a5c' : e.kind === 'mob' ? '#ff8a72' : e.kind === 'partner' ? '#ffce7a' : '#a9efc4'; c.strokeStyle = '#071c28'; c.lineWidth = 2; c.beginPath(); if (e.kind === 'boss' || e.kind === 'mob') { c.moveTo(x, y - r); c.lineTo(x + r, y); c.lineTo(x, y + r); c.lineTo(x - r, y); c.closePath(); } else c.arc(x, y, r, 0, 7); c.fill(); c.stroke(); }
+    if (mark3) { const dx = (mark3.x - px) * k, dy = -(mark3.z - pz) * k, d = Math.hypot(dx, dy), m = d > R - 12 ? (R - 12) / d : 1, x = 128 + dx * m, y = 128 + dy * m; c.fillStyle = '#ffce7a'; c.strokeStyle = '#3a2408'; c.lineWidth = 3; c.beginPath(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, r = i % 2 ? 5 : 14; c.lineTo(x + Math.sin(a) * r, y - Math.cos(a) * r); } c.closePath(); c.stroke(); c.fill(); }
     c.translate(128, 128); c.rotate(s.player.yaw); c.fillStyle = '#fff'; c.strokeStyle = '#0a3a4c'; c.lineWidth = 3; c.beginPath(); c.moveTo(0, -18); c.lineTo(12, 13); c.lineTo(0, 6); c.lineTo(-12, 13); c.closePath(); c.fill(); c.stroke(); c.restore();
     c.strokeStyle = '#9ff1f8'; c.lineWidth = 3; c.beginPath(); c.arc(128, 128, R, 0, 7); c.stroke(); c.strokeStyle = 'rgba(255,206,122,.9)'; c.lineWidth = 2; for (let i = 0; i < 4; i++) { c.beginPath(); c.arc(128, 128, R + 6, i * 1.5708 + 0.25, i * 1.5708 + 1.32); c.stroke(); } c.fillStyle = '#ffce7a'; c.beginPath(); c.moveTo(128, 1); c.lineTo(136, 13); c.lineTo(120, 13); c.fill();
   };
@@ -92,6 +94,8 @@ export function createUi(host: HTMLElement, bus: Bus, cb: UiCallbacks): Ui {
   on('finishReady', () => { splash('It kneels', 'One more strike ends it', true); });
   on('finisher', () => { E.spl.classList.remove('on'); root.classList.add('cine'); }); on('floorCleared', () => later('cine', 700, () => root.classList.remove('cine'))); on('respawn', () => root.classList.remove('cine'));
   on('lead', (e) => toast(`${e.name} takes the lead`, 'gold'));
+  let goalT = 0;
+  on('joined', (e) => { goalT = 0; splash(`${e.name} joins you`, 'Switch (1) calls your partner to the front. X changes who you play', true); });
   on('switch', (e) => { if (e.success) splash(NAMES.switch + '!', '', true); });
   on('callout', (e) => { E.call.innerHTML = `<b>${esc(e.who)}</b>${esc(e.text)}`; E.call.className = `as-call sh on ${e.tone}`; later('call', 1700 + e.text.length * 45, () => E.call.classList.remove('on')); });
   on('toast', (e) => toast(e.text, e.tone)); on('levelUp', (e) => toast(`Level ${e.level} reached`, 'gold')); on('skillUp', (e) => toast(`${SKILLS[e.skill].name} is now level ${e.level}`, 'info'));
@@ -146,7 +150,7 @@ export function createUi(host: HTMLElement, bus: Bus, cb: UiCallbacks): Ui {
     (g, s) => { const P = (i: number, r: number) => { const a = -Math.PI / 2 + i * Math.PI * 0.4; return `${(120 + Math.cos(a) * r).toFixed(1)} ${(104 + Math.sin(a) * r).toFixed(1)}`; }; const poly = (r: (i: number) => number) => 'M' + [0, 1, 2, 3, 4].map((i) => P(i, r(i))).join('L') + 'Z';
       const lab = TRAITS.map(([, n], i) => { const [x, y] = P(i, 88).split(' '); return `<text x="${x}" y="${+y + 4}" text-anchor="${i === 0 ? 'middle' : i < 3 ? (i === 1 ? 'middle' : 'start') : i === 4 ? 'middle' : 'end'}" fill="#ecfbff" stroke="none" font-size="13.500">${n}</text>`; }).join('');
       const q = g.quests.filter((x) => !x.hidden).slice(0, 2);
-      return `<h3>Party status</h3><div class="as-two"><div><h5>Nature of ${NAMES.hero}</h5><svg viewBox="6 2 228 196" style="width:100%;height:216px">${[24, 48, 72].map((r) => `<path d="${poly(() => r)}" stroke-width="1" opacity=".45"/>`).join('')}<path d="${poly((i) => 8 + g.traits[TRAITS[i][0]] * 0.64)}" fill="rgba(255,206,122,.35)" stroke="#ffce7a" stroke-width="2"/>${lab}</svg>${row('', '', `Karma: ${g.karma}`, 'How the town sees you', `${g.karmaValue > 0 ? '+' : ''}${Math.round(g.karmaValue)}`)}</div><div><h5>${NAMES.partner}</h5><div class="as-row"><div>Bond<small>${s.partner.hp > 0 ? `Health ${Math.round(s.partner.hp)} of ${Math.round(s.partner.maxHp)}` : 'Recovering'}</small><div class="as-xp"><i style="background:#ffce7a;transform:scaleX(${(g.bond / 100).toFixed(2)})"></i></div></div><em>${Math.round(g.bond)}</em></div><h5>Quests</h5>${q.map((x) => row('', '', esc(x.title), x.steps.map((t) => `${t.done ? 'Done: ' : 'Next: '}${esc(t.text)}`).join('<br>'), x.done ? 'Complete' : '')).join('') || row('', '', 'No open quests', 'Talk to the people in town.')}</div></div>`; },
+      return `<h3>Party status</h3><div class="as-two"><div><h5>Nature of ${esc(s.player.name)}</h5><svg viewBox="6 2 228 196" style="width:100%;height:216px">${[24, 48, 72].map((r) => `<path d="${poly(() => r)}" stroke-width="1" opacity=".45"/>`).join('')}<path d="${poly((i) => 8 + g.traits[TRAITS[i][0]] * 0.64)}" fill="rgba(255,206,122,.35)" stroke="#ffce7a" stroke-width="2"/>${lab}</svg>${row('', '', `Karma: ${g.karma}`, 'How the town sees you', `${g.karmaValue > 0 ? '+' : ''}${Math.round(g.karmaValue)}`)}</div><div><h5>${NAMES.partner}</h5><div class="as-row"><div>Bond<small>${s.partner.hp > 0 ? `Health ${Math.round(s.partner.hp)} of ${Math.round(s.partner.maxHp)}` : 'Recovering'}</small><div class="as-xp"><i style="background:#ffce7a;transform:scaleX(${(g.bond / 100).toFixed(2)})"></i></div></div><em>${Math.round(g.bond)}</em></div><h5>Quests</h5>${q.map((x) => row('', '', esc(x.title), x.steps.map((t) => `${t.done ? 'Done: ' : 'Next: '}${esc(t.text)}`).join('<br>'), x.done ? 'Complete' : '')).join('') || row('', '', 'No open quests', 'Talk to the people in town.')}</div></div>`; },
     () => `<h3>Settings</h3>${row('voice', ICON.mic, 'Voice commands', `Say ${NAMES.switch}, ${NAMES.heal} or ${NAMES.burst}`, pref.voice ? 'On' : 'Off')}${row('vol', ICON.gear, 'Volume', 'Left and right to adjust, or click along the row', Math.round(pref.volume * 100) + '%')}${row('music', ICON.gear, 'Music', pref.music ? 'Music plays along with the sounds of nature' : 'Only the sounds of nature', pref.music ? 'On' : 'Off')}${row('qual', ICON.item, 'Picture quality', { low: 'Coolest and quickest: no bloom or sun shafts', high: 'Bloom, sun shafts and smooth edges', ultra: 'HDR sunlight, finer shadows, ray-marched reflections. Runs warmer' }[pref.quality], { low: 'Low', high: 'High', ultra: 'Ultra' }[pref.quality])}${row('sharp', ICON.item, 'Sharpness', pref.sharp ? 'Always full sharpness, even if play gets slower' : 'Full, but may soften a little on slow computers', pref.sharp ? 'Always' : 'Auto')}${row('view', ICON.item, 'Camera view', 'Behind the character, through their eyes, or a small model seen from above. Key: G', cb.view())}${row('look', ICON.item, 'Diorama style', 'Blur and colour of the view from above. Shift+G opens fine tuning', cb.look())}${row('motion', ICON.item, 'Camera movement', pref.motion ? 'The camera sways and leans as you move' : 'Steady camera, no motion blur', pref.motion ? 'Full' : 'Steady')}${row('level', ICON.item, 'Difficulty', LEVEL_TEXT[cb.difficulty()], cb.difficulty()[0].toUpperCase() + cb.difficulty().slice(1))}<h5>Controls</h5><div class="as-kl">${CONTROLS.map(([k, v]) => `<span class="kc">${k}</span><span>${v}</span>`).join('')}</div>`,
   ];
   const acts = () => [...E.pg.querySelectorAll<HTMLElement>('[data-act]')];
@@ -175,6 +179,12 @@ export function createUi(host: HTMLElement, bus: Bus, cb: UiCallbacks): Ui {
   addEventListener('keydown', onKey, true);
   on('pickup', (e) => toast(e.kind === 'heal' ? 'Healing crystal: one more potion' : 'Gate crystal found', 'info')); on('warp', (e) => { if (!e.ok) toast('The seal cracks the crystal. No way out.', 'danger'); });
 
+  // What to do next, and how far it is.
+  const drawGoal = (s: SimState) => {
+    const g = goal(); if (chg('gon', !!g && !s.bossActive)) E.goal.hidden = !g || s.bossActive; if (!g) { mark3 = null; return; }
+    text('gt', g.title); text('gx', g.text); const deep = s.player.x > DUNGEON.x; mark3 = g.at && !deep ? g.at : null;
+    text('gd', mark3 ? `${Math.round(Math.hypot(mark3.x - s.player.x, mark3.z - s.player.z))} m` : '');
+  };
   let menuT = 0, cdMax = 1, lastCd = 0, lastXp = -1, lastNext = 0, lastLv = 0, first = true;
   return {
     update(s, g, dt) {
@@ -183,7 +193,7 @@ export function createUi(host: HTMLElement, bus: Bus, cb: UiCallbacks): Ui {
       text('lv', `Lv ${g.level}`); text('hn', p.name); bar('sta', s.stamina); cls(E.stw, 'stw', 'out', s.stamina < 0.22); cls(E.stw, 'sth', 'full', s.stamina >= 1);
       for (const k of DRAWN) { const c = s.cooldowns[k], v = c && c.left > 0 ? Math.ceil(c.left / c.dur * 24) / 24 : 0, el = E.leg.querySelector<HTMLElement>(`[data-k=${k}]`); if (el && chg('cdn' + k, v)) { el.style.setProperty('--cd', String(v)); el.classList.toggle('wait', v > 0); } } bar('bm', s.burst); cls(E.bmw, 'bmw', 'full', s.burst >= 1); if (chg('ka', g.karma)) { E.kw.style.setProperty('--k', KARMA[g.karma]); E.karma.style.setProperty('--k', KARMA[g.karma]); }
       const f = FLOORS[s.floor], pl = placeAt(s.floor, p.x, p.z, s.zone); if (chg('zone', s.floor + pl.id)) { E.zone.innerHTML = `<em>Floor ${f.id}</em> ${esc(pl.name)}`; if (pl.id !== seenPlace) { seenPlace = pl.id; banner(pl.name, pl.note); } }
-      const q = s.partner.hp / Math.max(1, s.partner.maxHp); bar('pp', q); bar('ppg', q); text('pn', s.partner.action.name === 'downed' ? `${s.partner.name}, recovering` : s.partner.name);
+      const q = s.partner.hp / Math.max(1, s.partner.maxHp); bar('pp', q); bar('ppg', q); cls(root, 'solo', 'solo', !!s.alone); if ((goalT -= dt) <= 0) { goalT = 0.3; drawGoal(s); } text('pn', s.partner.action.name === 'downed' ? `${s.partner.name}, recovering` : s.partner.name);
       cls(E.strk, 'strk', 'on', s.parryStreak > 0); if (s.parryStreak > 0 && chg('st', s.parryStreak + '' + g.twinFang)) { E.stn.textContent = String(s.parryStreak); E.stp.innerHTML = g.twinFang ? '' : Array.from({ length: 15 }, (_, i) => `<i class="${i < s.parryStreak ? 'on' : ''}"></i>`).join(''); }
       let b = null; for (const e of s.entities) if (e.kind === 'boss') { b = e; break; } cls(E.boss, 'boss', 'on', !!b && s.bossActive);
       if (b) { bar('bh', b.hp / b.maxHp); bar('bg', b.hp / b.maxHp); text('bn', b.name); if (chg('pip', b.phase)) [...E.pips.children].forEach((x, i) => x.classList.toggle('on', i < b!.phase)); }

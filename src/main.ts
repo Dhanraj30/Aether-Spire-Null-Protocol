@@ -30,11 +30,17 @@ import { Input } from './input/input';
 import { Pad } from './input/pad';
 import { Voice } from './input/voice';
 import { GameAudio } from './audio/audio';
-import { createActor, loadModels } from './actors/model';
+import { createActor, loadModels, modelShare } from './actors/model';
 import { wield } from './actors/swords';
 import { Fx } from './fx/fx';
 import { createUi } from './ui/ui';
 import { createTitle } from './ui/title';
+import { Loading } from './ui/loading';
+import { Cine } from './core/cine';
+import { dress } from './actors/leadpaint';
+import { Opening, POST } from './story/opening';
+import type { Mirror } from './story/mirror';
+import type { Dialogue } from './ui/types';
 import { buildCitadel } from './world/citadel';
 import { createSky } from './world/sky';
 import { skyImage } from './world/skyimage';
@@ -58,10 +64,11 @@ const stage = createStage(canvas);
 const { engine, scene } = stage;
 const bus = new Bus();
 const gcam = new GameCamera(scene), talk = new TalkCamera(gcam, stage.sun);
-const growth = new Growth(bus, load());
+const growth = new Growth(bus, load()); let story: Opening | null = null;
 const audio = new GameAudio(bus);
 const actors = new Map<number, ActorView>();
 // Optional character files; loading starts behind the title screen.
+const loading = new Loading(); loading.to(0.35);
 const models = loadModels(stage).catch((e) => console.warn('[models]', e));
 const pace = new Pace(stage), chase = new ChaseCamera(), view = new ViewCamera(gcam, stage.shadows), tilt = new TiltShift(stage, gcam.cam); let rainIn = 70, raining = false;
 const fx = new Fx(stage, gcam.cam, bus, { actor: (id) => actors.get(id) });
@@ -77,7 +84,7 @@ let playing = false, busy = false, voiceOn = false;
 let intents: Intent[] = [];
 
 const veil = document.createElement('div');
-veil.style.cssText = 'position:fixed;inset:0;background:#120f1c;opacity:1;transition:opacity .5s;pointer-events:none;z-index:50';
+veil.style.cssText = 'position:fixed;inset:0;background:#120f1c;opacity:0;transition:opacity .5s;pointer-events:none;z-index:50';
 document.body.append(veil);
 const fade = (o: number) => { veil.style.opacity = String(o); return new Promise((r) => setTimeout(r, 520)); };
 
@@ -88,7 +95,7 @@ const push = (i: Intent) => {
   if (i.type === 'lens') { if (playing) { if (!lens.open && view.mode !== 'diorama') { view.set('diorama'); } lens.toggle(); } return; }
   if (i.type === 'view') { if (playing && !busy && !ui.dialogueOpen) { nextView(); bus.emit('toast', { text: `View: ${VIEW_NAME[view.mode]}. G for the next`, tone: 'info' }); } return; }
   if (i.type === 'menu') { if (playing) ui.toggleMenu(); return; }
-  if (!playing || busy) return;
+  if (!playing || busy || cine.on) return;
   if (i.type === 'interact') { interact(); return; }
   if (ui.dialogueOpen) return;
   intents.push(i);
@@ -115,20 +122,24 @@ const cb: UiCallbacks = {
   view: () => VIEW_NAME[view.mode], nextView, look: () => diorama.name ?? 'Custom', nextLook: () => { diorama.next(); },
   difficulty: () => level,
   setDifficulty,
-  begin: () => void begin(),
+  begin: () => void start(),
 };
-const ui = createUi(host, bus, cb);
+const ui = createUi(host, bus, cb, () => growth.goal());
 // Replies to a dialogue choice arrive after the choice is picked.
 growth.onDialogue = (d) => ui.say(d); growth.onForge = () => ui.openForge();
+const cine = new Cine(gcam, host);
+/** Conversations always stand the two face to face and take the camera. */
+const speak = (n: Entity, d: Dialogue) => { const p = sim!.state.player; n.yaw = Math.atan2(p.x - n.x, p.z - n.z); talk.begin(n, sim!.state, world!.colliders); ui.say(d); };
 const input = new Input(canvas, { onIntent: push, onWalk: (on) => bus.emit('toast', { text: on ? 'Walking' : 'Jogging', tone: 'info' }) });
 input.setEnabled(false);
-const pad = new Pad({ onIntent: push, onSkill: (s) => input.skill(s), near: () => !!sim && !busy && !sim.state.player.armed && !sim.state.finish && !!(npcNear() ?? findNear() ?? wayNear() ?? (gateNear() || null)), inUi: () => !playing || ui.dialogueOpen || ui.menuOpen });
+const pad = new Pad({ onIntent: push, onSkill: (s) => input.skill(s), near: () => !!sim && !busy && !sim.state.player.armed && !sim.state.finish && !!(npcNear() ?? findNear() ?? wayNear() ?? (gateNear() || null)), inUi: () => !playing || cine.on || ui.dialogueOpen || ui.menuOpen });
 bus.on('playerHit', () => pad.rumble(0.7, 160)); bus.on('parry', (e) => { if (e.by === 'player') pad.rumble(0.35, 90); });
 
 function save() { store(growth.serialize()); }
 function npcNear(): Entity | null {
-  const s = sim!.state; let best: Entity | null = null, bd = 3;
-  for (const e of s.entities) if (e.kind === 'npc') { const d = Math.hypot(e.x - s.player.x, e.z - s.player.z); if (d < bd) { bd = d; best = e; } }
+  const s = sim!.state, p = s.player; let best: Entity | null = null, low = Infinity;
+  // Of two people side by side, the one the player looks at.
+  for (const e of s.entities) if (e.kind === 'npc') { const x = e.x - p.x, z = e.z - p.z, d = Math.hypot(x, z), cost = d - (1.2 * (x * Math.sin(p.yaw) + z * Math.cos(p.yaw))) / Math.max(0.01, d); if (d < 3 && cost < low) { low = cost; best = e; } }
   return best;
 }
 const LOOK = { chest: 'Open', shrine: 'Visit', vista: 'Look out from', relic: 'Look at', sigil: 'Take the', light: 'Catch' } as const;
@@ -201,9 +212,7 @@ function interact() {
     else if (gateNear()) ui.toggleMenu(true, 'map');
     return;
   }
-  const p = sim!.state.player;
-  n.yaw = Math.atan2(p.x - n.x, p.z - n.z);
-  talk.begin(n, sim!.state, world!.colliders); ui.say(growth.dialogue(n.name));
+  speak(n, growth.dialogue(n.name));
 }
 
 const unseen = new Set<string>();
@@ -219,7 +228,7 @@ function syncActors(dt: number, time: number) {
       if (!e.alive) continue;
       if (unseen.has(e.archetype)) continue;
       // One character that cannot be built must not stop the game.
-      try { a = createActor(stage, e.archetype, e.id); } catch (err) { unseen.add(e.archetype); console.warn(`No view for ${e.archetype}`, err); continue; }
+      try { a = createActor(stage, e.archetype, e.id, e); } catch (err) { unseen.add(e.archetype); console.warn(`No view for ${e.archetype}`, err); continue; }
       actors.set(e.id, a);
     }
     // Far characters are neither posed nor drawn; the margin stops flicker at the border.
@@ -236,25 +245,28 @@ function syncActors(dt: number, time: number) {
 
 async function travel(f: FloorId) {
   if (busy) return; busy = true;
-  input.setEnabled(false); await fade(1);
+  input.setEnabled(false); await loading.open(f, 'Opening the gate');
   save();
   actors.forEach((a) => a.dispose()); actors.clear(); skyPic?.dispose(); skyPic = null;
   if (inside) dungeon?.setInside(false); inside = false; dungeon?.dispose(); dungeon = null; finds?.dispose(); finds = null; world?.dispose(); world = null; setGround();
   floor = growth.floor = f; intents = [];
-  world = await (await loadFloor(f))(stage); setGround(world.height?.bind(world)); finds = buildFinds(stage, f, (id) => growth.hasFound(id));
+  await loading.step(0.08, 'Building the floor'); world = await (await loadFloor(f))(stage); await loading.step(0.45, 'Calling the climbers'); setGround(world.height?.bind(world)); finds = buildFinds(stage, f, (id) => growth.hasFound(id));
   const kept = sim?.state;
   nav?.dispose(); nav = null;
-  sim = new Sim(bus, f, growth.modifiers(), { ...(kept && { potions: kept.potions, warps: kept.warps }), gate: growth.gateOpen(f), lead: growth.state.lead });
+  sim = new Sim(bus, f, growth.modifiers(), { ...(kept && { potions: kept.potions, warps: kept.warps }), gate: growth.gateOpen(f), lead: growth.state.lead, names: growth.state.names, ...(!growth.joined && { post: POST }) }); cine.stop();
+  story = new Opening(bus, growth, sim, { film: (shots, done) => cine.play(shots, done), talk: speak, busy: () => cine.busy || ui.dialogueOpen });
   audio.setSpots(world.sounds ?? []); sim.setColliders(world.colliders); sim.setDifficulty(level);
   buildNav(); sealGate();
   if (growth.state.cleared.includes(f)) world.setCleared(true);
-  await models; skyPic = await skyImage(stage, f);
+  await loading.during(models, 0.45, 0.78, () => modelShare.done / modelShare.all); await Promise.all((['hero', 'vanguard'] as const).map((w) => dress(w, growth.state.look[w]))); skyPic = await skyImage(stage, f); await loading.step(0.86, 'Lighting the lamps');
   gcam.snap(sim.state.player); chase.reset(); view.reset(); scene.activeCamera = gcam.cam; skyLight.amount = 1; setWeather('clear', 0, 0); rainIn = 70; raining = false; audio.setRain(0);
-  syncActors(0, 0);
+  syncActors(0, 0); loading.to(0.93);
   await scene.whenReadyAsync();
   busy = false; pace.rest(5); input.setEnabled(true); mood(); canvas.focus();
   bus.emit('zone', { zone: 'town' });
-  await fade(0);
+  // The story starts under the fading picture, so a film follows on without a glimpse of the square.
+  if (!new URLSearchParams(location.search).has('go')) playing = true;
+  await loading.close();
 }
 
 function mood() {
@@ -268,23 +280,38 @@ let titleScene: { update(dt: number, t: number): void; dispose(): void } | null 
 function showTitle() {
   const sky = createSky(stage, 'sunset'); const cit = buildCitadel(stage, 'hero');
   const cam = new ArcRotateCamera('title', -Math.PI / 2, 1.42, 230, new Vector3(0, 48, 0), scene);
-  cam.maxZ = 3000; scene.activeCamera = cam;
+  cam.maxZ = 3000; scene.activeCamera = cam; let near = 0;
   titleScene = {
-    update(dt, t) { cam.alpha += dt * 0.025; sky.update(dt, t, cam.position); cit.update(dt, t); },
+    update(dt, t) { cam.alpha += dt * 0.025; near = Math.min(1, near + dt / 5);
+      // The citadel stands to the right of the menu; on a narrow window it stays in the middle.
+      const wide = engine.getRenderWidth() / Math.max(1, engine.getRenderHeight()); cam.radius = 262 - 40 * (1 - (1 - near) ** 3); cam.targetScreenOffset.x = wide > 1.3 ? wide * 24 : 0; sky.update(dt, t, cam.position); cit.update(dt, t); },
     dispose() { sky.dispose(); cit.dispose(); cam.dispose(); },
   };
-  title = createTitle(host, { difficulty: level, onDifficulty: setDifficulty, onBegin: () => void begin(), hasSave: load() !== undefined, onReset: () => { try { localStorage.removeItem(SAVE); } catch { /* nothing saved */ } location.reload(); } });
+  title = createTitle(host, { difficulty: level, onDifficulty: setDifficulty, onBegin: () => void start(), hasSave: load() !== undefined, who: `${growth.state.names[growth.state.lead]}, level ${growth.state.level}`, onReset: () => { try { localStorage.removeItem(SAVE); } catch { /* nothing saved */ } location.reload(); } });
 }
 /** Places the address can start at: floor, x, z, yaw. */
 const SPOTS: Record<string, [FloorId, number, number, number]> = { bamboo: [22, -32, -104.5, 2.4], gorge: [22, -30, -145.2, -1.8], village: [1, -98, -52, -1.5], forest: [1, -66, -103, 2.8], farm: [1, -133, -44, -1.62], hills: [1, -205, -100, 0.9], meadow: [1, -157.4, -84, 2.8], crossroads: [1, -153.6, -125, 2.9], abbey: [1, -124, -152.6, 2.18] };
+let mirror: Mirror | null = null;
+/** A new climb starts at the character screen; with a saved one, or an address that names a place, the game opens at once. */
+async function start() {
+  if (playing || busy || mirror) return;
+  const ask = new URLSearchParams(location.search); if (load() !== undefined || ask.has('go') || ask.has('floor')) return begin();
+  await audio.unlock(); title?.hide();
+  await loading.open(null, 'Waking the climbers'); await loading.during(models, 0, 0.7, () => modelShare.done / modelShare.all); await loading.step(0.75);
+  const { Mirror: M } = await import('./story/mirror');
+  mirror = new M(stage, host, (m) => { growth.begin(m.who, m.name, m.look); void begin(); }); scene.activeCamera = mirror.cam;
+  await scene.whenReadyAsync(); await loading.close();
+}
 async function begin() {
   if (playing || busy) return;
   await audio.unlock();
-  title?.hide(); await fade(1);
-  titleScene?.dispose(); titleScene = null;
+  title?.hide();
   // For trying things out: ?go=bamboo starts at that place, ?floor=22 on that floor.
-  const ask = new URLSearchParams(location.search), spot = SPOTS[ask.get('go') ?? ''], start = spot?.[0] ?? Number(ask.get('floor'));
-  await travel(start === 22 || start === 75 ? start : 1);
+  const ask = new URLSearchParams(location.search), spot = SPOTS[ask.get('go') ?? ''], start = spot?.[0] ?? Number(ask.get('floor')), to: FloorId = start === 22 || start === 75 ? start : 1;
+  await loading.open(to, 'Opening the gate');
+  mirror?.dispose(); mirror = null;
+  titleScene?.dispose(); titleScene = null;
+  await travel(to);
   if (spot && sim) {
     await fade(1); sim.place(spot[1], spot[2], spot[3]); gcam.snap(sim.state.player); chase.reset(); view.reset();
     // Whatever streams in there should be standing before the picture opens.
@@ -302,8 +329,8 @@ bus.on('strike', () => { const p = sim?.state.player; if (p) (world as FloorWorl
 bus.on('warp', (e) => { if (e.ok && sim) { goInside(); gcam.snap(sim.state.player); chase.reset(); view.reset(); } });
 bus.on('respawn', () => { sealGate(); goInside(); if (sim) gcam.snap(sim.state.player); chase.reset(); view.reset(); mood(); });
 // The two change places: their bodies are built again under the other's place in the fight.
-bus.on('lead', () => { const s = sim?.state; if (!s) return; for (const e of [s.player, s.partner]) { actors.get(e.id)?.dispose(); actors.delete(e.id); } growth.state.lead = s.player.archetype === 'vanguard' ? 'vanguard' : 'hero'; save(); });
-bus.on('quest', save); bus.on('levelUp', save); bus.on('unlockTwinFang', save);
+bus.on('lead', () => { const s = sim?.state; if (!s) return; for (const e of [s.player, s.partner]) { actors.get(e.id)?.dispose(); actors.delete(e.id); } growth.state.lead = s.player.archetype === 'vanguard' ? 'vanguard' : 'hero'; growth.refreshQuests(); save(); });
+bus.on('joined', () => { buildNav(); save(); }); bus.on('quest', save); bus.on('levelUp', save); bus.on('unlockTwinFang', save);
 window.addEventListener('beforeunload', () => { if (playing) save(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && playing) save(); });
 
@@ -315,15 +342,16 @@ function weatherTurn(dt: number) {
 let time = 0, modT = 0, beat = false, stride = 0;
 engine.runRenderLoop(() => {
   const real = Math.min(engine.getDeltaTime() / 1000, 0.05); time += real; pad.poll(real);
-  if (titleScene) titleScene.update(real, time);
+  if (titleScene) titleScene.update(real, time); mirror?.update(real, time);
   if (sim && world && !busy) {
     if (!document.hidden) pace.update(engine.getDeltaTime()); weatherTurn(real);
     if ((modT -= real) <= 0) { modT = 0.25; const m = growth.modifiers(); sim.setModifiers(m); input.setCrossEnabled(m.twinFang); }
-    const held = ui.dialogueOpen;
+    if (playing) story?.update(real);
+    const held = ui.dialogueOpen || cine.on;
     const axes = input.axes(!sim.state.player.armed, pad.out);
     // Hit-stop freezes the simulation for a few frames while effects and camera keep moving.
     const stopped = fx.hitStop > 0;
-    if (!stopped) { sim.facing = view.inside; sim.step(real, held ? STILL : axes, held ? [] : intents, gcam.yaw); intents = []; }
+    if (!stopped) { sim.facing = view.inside; (sim.state.player as { eyes?: boolean }).eyes = view.inside; sim.step(real, held ? STILL : axes, held ? [] : intents, gcam.yaw); intents = []; }
     const s = sim.state, dt = stopped ? 0 : real * s.timeScale;
     talk.step(s, held, ui.dialogueTyping, real); syncActors(dt, time);
     if (s.player.action.name === 'move' && (stride += s.player.speed * dt) > 1.7) {
@@ -332,7 +360,7 @@ engine.runRenderLoop(() => {
     view.before(); view.follow(s, real);
     gcam.update(s, axes.look, real, world.colliders, fx.shakeOffset, fx.fovKick);
     chase.update(s, gcam, real, world.colliders);
-    view.update(s, actors.get(s.player.id), held ? (input.tilt(pad.out), 0) : input.tilt(pad.out), real, talk.on || !!s.finisher, world.colliders); finishCamera(s, gcam, fx.shakeOffset); talk.apply(fx.shakeOffset);
+    view.update(s, actors.get(s.player.id), held ? (input.tilt(pad.out), 0) : input.tilt(pad.out), real, talk.on || cine.busy || !!s.finisher, world.colliders); finishCamera(s, gcam, fx.shakeOffset); talk.apply(fx.shakeOffset); cine.apply(real);
     view.after(s); tilt.update(view.model, view.focus);
     fx.update(s, dt, real);
     const feet = (e: Entity) => ({ id: e.id, x: e.x, y: (world!.height?.(e.x, e.z) ?? 0) + (e.air ?? 0), z: e.z, r: Math.min(1.1, 0.42 + e.radius * 0.35) }); walk(feet(s.player), [s.partner, ...s.entities].filter((e) => e.alive && e.id !== s.player.id).map(feet), dt);
@@ -352,13 +380,13 @@ engine.runRenderLoop(() => {
 });
 
 showTitle();
-scene.whenReadyAsync().then(() => { (window as any).__ready = true; void fade(0); });
+loading.to(0.7); scene.whenReadyAsync().then(() => { (window as any).__ready = true; void loading.close(); });
 
 if (import.meta.env.DEV) {
   const si = new SceneInstrumentation(scene);
   Object.assign(window, {
     __draws: () => si.drawCallsCounter.current,
     // Automation hooks for screenshots and tests; stripped from production builds.
-    game: { view, diorama, tilt, gfx, pace, audio, setWeather, bus, growth, stage, gcam, fx, ui, push, travel, begin, setQuality: cb.setQuality, LAYOUT, FLOORS, NAMES, get sim() { return sim; }, get world() { return world; }, get dungeon() { return dungeon; }, passage, interact, get voiceOn() { return voiceOn; } },
+    game: { start, cine, get story() { return story; }, get mirror() { return mirror; }, view, diorama, tilt, gfx, pace, audio, setWeather, bus, growth, stage, gcam, fx, ui, push, travel, begin, setQuality: cb.setQuality, LAYOUT, FLOORS, NAMES, get sim() { return sim; }, get world() { return world; }, get dungeon() { return dungeon; }, passage, interact, get voiceOn() { return voiceOn; } },
   });
 }

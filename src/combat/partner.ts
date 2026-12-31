@@ -1,5 +1,5 @@
 import { LAYOUT } from '../core/data';
-import type { Entity } from '../core/types';
+import type { Entity, V2 } from '../core/types';
 import type { Core } from './core';
 import { dist, inTelegraph, turnTo, yawTo } from './geometry';
 import { Hop, JUMP } from './jump';
@@ -17,20 +17,30 @@ export class Partner {
   /** Time until the partner jumps after the leader; below zero = no jump to follow. */
   private follow = -1;
 
-  constructor(private core: Core) {}
+  /** Before joining: where to stand, and whether to fight what comes near. */
+  private post: (V2 & { yaw: number }) | null = null;
+  private brawl = false;
+
+  constructor(private core: Core, post: (V2 & { yaw: number }) | null = null) { this.post = post; }
+  get fighting(): boolean { return !!this.post && this.brawl; }
+  /** Holds the post against whatever is near it. */
+  hold(on: boolean): void { this.brawl = on; }
+  /** From now on beside the player. */
+  join(): void { this.post = null; this.brawl = false; this.core.state.alone = false; this.core.forgetRoutes(); }
   grounded(): void { this.follow = -1; this.hop.stop(this.core.state.partner); if (this.core.state.partner.action.name === 'jump') this.core.act(this.core.state.partner, 'idle', 1); }
   get hasAggro(): boolean { return this.aggro > 0 && this.core.state.partner.alive; }
 
   private threat(): Entity | null {
     const { core } = this, s = core.state, l = core.byId(s.lockId);
+    if (this.post) return this.brawl ? core.nearestFoe(s.partner, 9) : null;
     return l && l.alive && core.enemies.engaged(l) ? l : core.nearestFoe(s.player, 12, true);
   }
 
   doSwitch(): void {
     const { core } = this, s = core.state, me = s.partner, foe = this.threat(), window = s.switchWindow;
-    if (!me.alive || s.switchCooldown > 0 || !foe) {
+    if (this.post || !me.alive || s.switchCooldown > 0 || !foe) {
       core.bus.emit('switch', { success: false, window: false });
-      const why = !me.alive ? `${me.name} is down.` : !foe ? 'Nothing to cover you from.' : `${me.name} needs ${Math.ceil(s.switchCooldown)} s.`;
+      const why = this.post ? 'You are on your own for now.' : !me.alive ? `${me.name} is down.` : !foe ? 'Nothing to cover you from.' : `${me.name} needs ${Math.ceil(s.switchCooldown)} s.`;
       core.bus.emit('toast', { text: why, tone: 'info' });
       return;
     }
@@ -93,9 +103,9 @@ export class Partner {
     s.switchCooldown = Math.max(0, s.switchCooldown - dt);
     const foe = s.playerDown ? null : this.threat();
     const after = core.player.sinceSkill < core.mods.switchWindow && core.player.recovering;
-    s.switchWindow = !!foe && me.alive && s.switchCooldown <= 0 &&
+    s.switchWindow = !this.post && !!foe && me.alive && s.switchCooldown <= 0 &&
       (after || (foe.kind === 'boss' && core.enemies.winding(foe)));
-    this.leap(dt, !foe);
+    this.leap(dt, !foe && !this.post);
     if (!me.alive) { this.downT -= dt; if (this.downT <= 0) this.revive(); return; }
     this.aggro -= dt; this.guard -= dt; this.hitWait -= dt;
 
@@ -111,6 +121,7 @@ export class Partner {
     if (busy) return;
     if (!foe) {
       me.hp = Math.min(me.maxHp, me.hp + PARTNER.regen * 4 * dt);
+      if (this.post) { if (dist(me, this.post) > 0.5) this.go(this.post.x, this.post.z, dt, 0.4, null); else { me.yaw = turnTo(me.yaw, dist(me, p) < 7 ? yawTo(me, p) : this.post.yaw, 5 * dt); core.loop(me, 'idle'); } return; }
       const yaw = p.yaw, tx = p.x + Math.cos(yaw) * 1.5 - Math.sin(yaw) * 1.4, tz = p.z - Math.sin(yaw) * 1.5 - Math.cos(yaw) * 1.4;
       this.go(tx, tz, dt, 0.6, null);
       return;
@@ -168,13 +179,13 @@ export class Partner {
   private area(): 'all' | 'arena' { return this.core.state.sealed ? 'arena' : 'all'; }
   /** The gate closes behind the player: a partner still outside slips through first. */
   joinInside(): void {
-    const { arena, gateZ } = LAYOUT, me = this.core.state.partner;
+    const { arena, gateZ } = LAYOUT, me = this.core.state.partner; if (this.post) return;
     if (Math.hypot(me.x - arena.x, me.z - arena.z) > arena.r - me.radius) { me.x = arena.x + 1; me.z = gateZ + 1.2; }
   }
 
   /** Brought along by a warp crystal, wounds and all. */
   beside(): void {
-    const { partner: me, player: p } = this.core.state;
+    const { partner: me, player: p } = this.core.state; if (this.post) return;
     me.x = p.x + 1.6; me.z = p.z - 1; me.yaw = p.yaw;
     this.dash = null; this.guard = this.aggro = 0;
     this.grounded();
@@ -182,7 +193,7 @@ export class Partner {
   }
   reset(): void {
     const { partner: me, player: p } = this.core.state;
-    me.alive = true; me.hp = me.maxHp; me.x = p.x + 1.6; me.z = p.z - 1; me.yaw = p.yaw;
+    me.alive = true; me.hp = me.maxHp; me.x = this.post?.x ?? p.x + 1.6; me.z = this.post?.z ?? p.z - 1; me.yaw = this.post?.yaw ?? p.yaw;
     this.dash = null; this.guard = this.aggro = 0;
     this.grounded();
     this.core.state.switchCooldown = 0; this.core.act(me, 'idle', 1);

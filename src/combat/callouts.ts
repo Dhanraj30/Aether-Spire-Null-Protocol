@@ -45,12 +45,14 @@ export class Callouts {
   tick(dt: number): void { this.wait -= dt; }
   say(cue: Cue): void {
     if (this.wait > (URGENT.has(cue) ? PARTNER.calloutGap - 0.8 : 0)) return;
-    if (!this.core.state.partner.alive && cue !== 'down') return;
+    const { partner: q, player: p, alone } = this.core.state;
+    if (!q.alive && cue !== 'down') return;
+    if (alone && Math.hypot(q.x - p.x, q.z - p.z) > 14) return;
     const { tone, text } = LINES[cue], prev = this.last.get(cue) ?? -1;
     let i = Math.floor(this.core.rand() * text.length);
     if (i === prev) i = (i + 1) % text.length;
     this.last.set(cue, i);
     this.wait = PARTNER.calloutGap;
-    this.core.bus.emit('callout', { who: this.core.state.partner.name, text: text[i], tone });
+    this.core.bus.emit('callout', { who: q.name, text: text[i].replace(NAMES.hero, p.name), tone });
   }
 }

@@ -9,3 +9,6 @@ docs/reference/
 # A separate project that lives in the same folder.
 stormstair-project/
 stormstair-project.zip
+
+# pictures used for direction only, not our own art
+assets/references/

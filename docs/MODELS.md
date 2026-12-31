@@ -28,6 +28,16 @@ Loose hair, capes and coats move only as far as the skeleton moves them, unless 
 
 A material named `face` may hold a 4 x 4 grid of faces: calm, smile, fierce, hurt from top to bottom; eyes open, half, shut and speaking from left to right. The game then blinks and changes mood.
 
+## Townspeople
+
+`public/models/town-man.glb` and `town-woman.glb` hold every garment, hairstyle, beard and hat as a mesh of its own, all on one skeleton. `src/actors/town-model.ts` picks the parts for each person, joins them and colours them. Delete a file and those people go back to the built-in body.
+
+- A person's look is a `TownLook` (`src/core/types.ts`), written per name in `src/core/folk.ts`. Anything left out is chosen from the name, so the same person always looks the same. When `outfit` is given, no hat is added unless `hat` says so (guards keep their helmet).
+- Mesh names are `<kind>__<part>`. Kinds: `face`, `skin`, `hair`, `cloth`, `metal`. Which parts make an outfit is the `WEAR` table; hair and hats are in `HAIR` and `UNDER`.
+- Cloth is painted light grey and tinted in the game. The colour slot is packed into the texture coordinate: u = (slot + u) / 8, slot 0 keeps its own colour, 1 main, 2 shirt, 3 legs, 4 trim.
+- Faces are a 4 x 4 grid as above. Skin is painted warm, the iris pure blue and the brows pure green; the game replaces those with the person's colours. People older than 0.6 use the lined face.
+- `size` under 0.9 makes a child: smaller, with a larger head.
+
 ## Bosses and enemies
 
 Export one `.glb` holding all clips. Clips are matched by words in their names:
@@ -52,4 +62,4 @@ Aim for under 60,000 triangles and 2048-pixel textures per character. Export wit
 
 ## Credits
 
-`public/models/hero.glb` and `vanguard.glb` are our own models, built by script in `~/Developer/game/model-lab` (see its `NOTES.md`). Their body shape, hands, ears and skin weights come from the MakeHuman base mesh and rig, released by the MakeHuman team under CC0 1.0 (no conditions; credit is given as a courtesy). Clothes, armour, face, hair and textures were made for this game. To go back to the built-in hero, delete the file.
+`public/models/hero.glb` and `vanguard.glb` are our own models, built by script in `~/Developer/game/model-lab` (see its `NOTES.md`). Their body shape, hands, ears and skin weights come from the MakeHuman base mesh and rig, released by the MakeHuman team under CC0 1.0 (no conditions; credit is given as a courtesy). Clothes, armour, face, hair and textures were made for this game. To go back to the built-in hero, delete the file. `town-man.glb` and `town-woman.glb` are made the same way, on the same CC0 MakeHuman base.

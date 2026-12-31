@@ -8,7 +8,9 @@ import { createPerson, type PersonKind } from './people';
 import { boneSlot, type Part } from './bonenames';
 import { ANKLE, B, HIP_Y, armDir, palmDir } from './rig';
 import { Drape, type Limb, type Post } from './drape';
-import { faceCell, setFace } from './faces';
+import { faceCell, faceRow, setFace } from './faces';
+import { loadTown, townBody, type TownBody } from './town-model';
+import { keepSheets, tallness } from './leadpaint';
 import type { ActorView } from './types';
 
 /**
@@ -22,6 +24,7 @@ const FILES: Partial<Record<Archetype, string[]>> = {
   cragstag: ['mob_cragstag.glb'], lanternmoth: ['mob_lanternmoth.glb'], oathhusk: ['mob_oathhusk.glb'],
 };
 const HEIGHT: Partial<Record<Archetype, number>> = { hero: 1.75, vanguard: 1.69, climber: 2.0, ignis: 4.2, leviathan: 3.6, sentinel: 4.6, shardling: 1.1, bogcrawler: 1.2, gravewisp: 1.8, cragstag: 3.5, lanternmoth: 2.2, oathhusk: 2.5 };
+const TOWN = new Set<Archetype>(['smith', 'merchant', 'townsfolk', 'guard']);
 const PEOPLE = new Set<Archetype>(['hero', 'vanguard', 'smith', 'merchant', 'townsfolk', 'guard', 'climber']);
 interface Tune { height?: number; yaw?: number; weapon?: boolean; ink?: boolean }
 interface Loaded { box: AssetContainer; tune: Tune; file: string }
@@ -36,24 +39,33 @@ async function fetchModel(file: string): Promise<ArrayBuffer | null> {
   if (b.byteLength < 20 || new TextDecoder().decode(b.slice(0, 4)) !== 'glTF') { modelReport.push(`${file}: not a binary glTF file, built-in character kept`); return null; }
   return b;
 }
+/** How many of the character files are through, for the loading screen. */
+export const modelShare = { done: 0, all: 1 };
 export async function loadModels(stage: Stage): Promise<void> {
   const cfg = await fetch(`${import.meta.env.BASE_URL}models/models.json`).then((r) => (r.ok ? r.json() : {})).catch(() => ({})) as Record<string, Tune>;
-  await Promise.all((Object.keys(FILES) as Archetype[]).map(async (who) => {
+  const list = Object.keys(FILES) as Archetype[]; modelShare.all = list.length;
+  await Promise.all(list.map(async (who) => {
+    try {
     for (const file of FILES[who]!) {
       const data = await fetchModel(file); if (!data) continue;
       try {
         await import('@babylonjs/loaders/glTF/2.0');
         const url = URL.createObjectURL(new Blob([data]));
         try { loaded.set(who, { box: await LoadAssetContainerAsync(url, stage.scene, { pluginExtension: '.glb', pluginOptions: { gltf: { useSRGBBuffers: false } } }), tune: cfg[file.replace(/\.\w+$/, '')] ?? {}, file }); } finally { URL.revokeObjectURL(url); }
+        if (who === 'hero' || who === 'vanguard') keepSheets(who, data, loaded.get(who)!.box);
         return;
       } catch (e) { modelReport.push(`${file}: could not be read (${(e as Error).message}), built-in character kept`); }
     }
+    } finally { modelShare.done++; }
   }));
+  await loadTown(stage, fetchModel, modelReport);
   for (const r of modelReport) console.warn('[models]', r);
 }
 
-export function createActor(stage: Stage, who: Archetype, id: number): ActorView {
+/** `e` tells one townsperson from another: name and look. */
+export function createActor(stage: Stage, who: Archetype, id: number, e?: Pick<Entity, 'name' | 'look'>): ActorView {
   const person = PEOPLE.has(who), m = loaded.get(who);
+  if (e && TOWN.has(who)) try { const t = townBody(stage, who, e), v = t && wearModel(stage, who as PersonKind, id, { box: { transformNodes: t.nodes } as AssetContainer, tune: {}, file: t.file }, t); if (v) return v; } catch (err) { console.warn('[models]', `${e.name}: ${(err as Error).message}, built-in character used`); }
   if (m) try {
     const v = person ? wearModel(stage, who as PersonKind, id, m) ?? clipModel(stage, who, m) : clipModel(stage, who, m);
     if (v) { console.info(`[models] ${m.file} in use`); return v; }
@@ -63,7 +75,7 @@ export function createActor(stage: Stage, who: Archetype, id: number): ActorView
 }
 
 // ------------------------------------------------------------------ shared body handling
-interface Body { root: TransformNode; holder: TransformNode; nodes: TransformNode[]; meshes: Mesh[]; mats: StandardMaterial[]; groups: AnimationGroup[]; face: Texture | null; flash(color: string, dur: number): void; fill(k: number): void; tick(dt: number): void; dispose(): void }
+export interface Body { root: TransformNode; holder: TransformNode; nodes: TransformNode[]; meshes: Mesh[]; mats: StandardMaterial[]; groups: AnimationGroup[]; face: Texture | null; /** Shows one of the 16 faces, for bodies that share the picture. */ mood?(mood: string, col: number, row: number): void; flash(color: string, dur: number): void; fill(k: number): void; tick(dt: number): void; dispose(): void }
 function body(stage: Stage, m: Loaded, height: number): Body {
   const { scene, shadows } = stage, inst = m.box.instantiateModelsToScene((n) => n, false, { doNotInstantiate: true });
   const root = new TransformNode('model-root', scene), holder = new TransformNode('model-holder', scene); holder.parent = root;
@@ -144,10 +156,10 @@ function facing(nodes: TransformNode[]): number {
 // ------------------------------------------------------------------ people: the game's own sword choreography on an imported body
 interface Joint { node: TransformNode; parent: number; link: Matrix; lin: Matrix; pos: Vector3; scl: Vector3; align: Quaternion; a: number; b: number; mix: number; now: Matrix; post: Post }
 const NEED = ['hips0', 'head0', 'arm1', 'arm-1', 'fore1', 'fore-1', 'hand1', 'hand-1', 'thigh1', 'thigh-1', 'shin1', 'shin-1', 'foot1', 'foot-1'];
-function wearModel(stage: Stage, kind: PersonKind, id: number, m: Loaded): ActorView | null {
+function wearModel(stage: Stage, kind: PersonKind, id: number, m: Loaded, town?: TownBody): ActorView | null {
   { const { found } = humanoid(m.box.transformNodes); if (NEED.some((k) => !found.has(k))) return null; }
-  const own = createPerson(stage, kind, id), rig = own.rig, scale = own.root.scaling.x; let bd: Body;
-  try { bd = body(stage, m, HEIGHT[kind]! / scale); } catch (e) { own.dispose(); throw e; }
+  const own = createPerson(stage, kind, id, town?.frame), rig = own.rig, scale = own.root.scaling.x; let bd: Body;
+  try { bd = town ? town.make() : body(stage, m, HEIGHT[kind]! * tallness(kind) / scale); } catch (e) { own.dispose(); throw e; }
   const { found, spine } = humanoid(bd.nodes), at = (n: TransformNode) => n.getWorldMatrix().getTranslation();
   const use = new Map<TransformNode, { a: number; b: number; mix: number; align: Quaternion }>();
   const put = (n: TransformNode | undefined, a: number, align = Quaternion.Identity(), b = a, mix = 0) => { if (n && !use.has(n)) use.set(n, { a, b, mix, align }); };
@@ -228,7 +240,7 @@ function wearModel(stage: Stage, kind: PersonKind, id: number, m: Loaded): Actor
     root: own.root, meshes: [...bd.meshes, ...arms], height: own.height,
     sync(e, dt, time) {
       own.sync(e, dt, time); sway(dt, time); bd.fill((e as Entity & { fill?: number }).fill ?? 0); bd.tick(dt); mime?.(e.action.name, dt, time);
-      if (bd.face && face.next(e.action.name, dt, time)) setFace(bd.face, face.mood, face.col, 1);
+      if ((bd.face || bd.mood) && face.next(e.action.name, dt, time)) { if (bd.mood) bd.mood(face.mood, face.col, faceRow(face.mood)); else setFace(bd.face!, face.mood, face.col, 1); }
     },
     blades: own.blades, flash(c, d) { own.flash(c, d); bd.flash(c, d); },
     dispose() { rig.post = null; bd.dispose(); own.dispose(); },

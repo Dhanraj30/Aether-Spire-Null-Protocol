@@ -189,6 +189,7 @@ export class Player {
   }
   private changeLead(): void {
     const { core } = this, s = core.state, p = s.player, q = s.partner;
+    if (s.alone) { core.bus.emit('toast', { text: 'You are on your own for now.', tone: 'info' }); return; }
     if (s.bossActive || !this.free() || !q.alive || core.nearestFoe(p, 14, true)) { core.bus.emit('toast', { text: 'Not in the middle of a fight.', tone: 'info' }); return; }
     [p.archetype, q.archetype] = [q.archetype, p.archetype]; [p.name, q.name] = [q.name, p.name];
     p.dual = core.mods.twinFang && p.archetype === 'hero';

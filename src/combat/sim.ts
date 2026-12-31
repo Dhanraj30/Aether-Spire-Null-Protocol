@@ -1,12 +1,13 @@
 import type { Bus } from '../core/bus';
+import type { Who } from '../core/look';
 import { LAYOUT } from '../core/data';
-import type { Circle, Difficulty, Entity, FloorId, Intent, Modifiers, MoveAxes, SimState } from '../core/types';
+import type { Circle, Difficulty, Entity, FloorId, Intent, Modifiers, MoveAxes, SimState, V2 } from '../core/types';
 import { Adapt } from './adapt';
 import { readiness, type Threat } from './armed';
 import { Callouts } from './callouts';
 import { Core } from './core';
 import { Enemies } from './enemies';
-import { useFloor } from './geometry';
+import { dist, turnTo, useFloor, yawTo } from './geometry';
 import type { Nav } from './nav';
 import { Partner } from './partner';
 import { Player } from './player';
@@ -19,10 +20,10 @@ export class Sim {
   private px = new Float64Array(0);
   private pz = new Float64Array(0);
 
-  constructor(bus: Bus, floor: FloorId, mods: Modifiers, opts: { seed?: number; potions?: number; warps?: number; gate?: boolean; lead?: 'hero' | 'vanguard' } = {}) {
-    const core = (this.core = new Core(bus, floor, mods, opts.seed ?? (Math.random() * 2 ** 32) >>> 0, opts.potions ?? PLAYER.potions, opts.warps ?? PLAYER.warps, opts.gate ?? true, opts.lead));
+  constructor(bus: Bus, floor: FloorId, mods: Modifiers, opts: { seed?: number; potions?: number; warps?: number; gate?: boolean; lead?: Who; names?: Record<Who, string>; /** The partner waits here until join(). */ post?: V2 & { yaw: number } } = {}) {
+    const core = (this.core = new Core(bus, floor, mods, opts.seed ?? (Math.random() * 2 ** 32) >>> 0, opts.potions ?? PLAYER.potions, opts.warps ?? PLAYER.warps, opts.gate ?? true, opts.lead, opts.names, opts.post));
     core.callouts = new Callouts(core); core.adapt = new Adapt(core);
-    core.enemies = new Enemies(core); core.player = new Player(core); core.partner = new Partner(core);
+    core.enemies = new Enemies(core); core.player = new Player(core); core.partner = new Partner(core, opts.post);
     core.respawn = () => this.respawn();
     this.state = core.state;
     this.px = new Float64Array(core.state.entities.length);
@@ -41,9 +42,13 @@ export class Sim {
     const { player: p, partner: q } = this.state;
     if (this.state.sealed || this.state.bossActive || this.state.playerDown) return false;
     p.x = x; p.z = z; p.yaw = yaw; this.state.lockId = null;
-    q.x = x - Math.cos(yaw) * 1.4 - Math.sin(yaw) * 0.6; q.z = z + Math.sin(yaw) * 1.4 - Math.cos(yaw) * 0.6; q.yaw = yaw;
+    if (!this.state.alone) { q.x = x - Math.cos(yaw) * 1.4 - Math.sin(yaw) * 0.6; q.z = z + Math.sin(yaw) * 1.4 - Math.cos(yaw) * 0.6; q.yaw = yaw; }
     this.core.player.grounded(); this.core.partner.grounded(); this.core.forgetRoutes(); return true;
   }
+
+  /** The one who waits on the road starts to fight what is near, or stops. */
+  hold(on: boolean): void { this.core.partner.hold(on); }
+  join(): void { this.core.partner.join(); }
 
   /** Can change at any time; enemies keep the share of health they have left. */
   setDifficulty(d: Difficulty): void {
@@ -95,12 +100,30 @@ export class Sim {
       const a = n.action;
       if ((a.name === 'talk' || a.name === 'hurt') && a.t >= a.dur) core.act(n, n.archetype === 'smith' ? 'work' : 'idle', 1);
     }
+    this.stroll(dt);
     core.callouts.tick(dt); core.adapt.tick(dt);
     core.player.tick(dt, axes, camYaw);
     core.enemies.tick(dt);
     core.partner.tick(dt);
     core.tickShots(dt);
     this.arm(s.player, 0, dt); this.arm(s.partner, 1, dt);
+  }
+  /** Townspeople on their way somewhere. They stop for the player and for a talk. */
+  private stroll(dt: number): void {
+    const { core, state: s } = this;
+    for (const w of core.walkers) {
+      const e = w.e, a = e.action.name, far = dist(e, s.player), near = far < 3.2;
+      if (far > 60) { if (a === 'move') core.loop(e, 'idle'); continue; } // nobody is there to see it
+      if (a === 'talk' || a === 'hurt') { w.rest = Math.max(w.rest, 2.5); continue; }
+      if (near || (w.rest -= dt) > 0) { if (near) w.rest = Math.max(w.rest, 1.2); core.loop(e, 'idle'); continue; }
+      const to = w.path[w.at], d = dist(e, to);
+      if (d < 0.35) { w.at = (w.at + 1) % w.path.length; w.rest = 2.5 + core.rand() * 5; continue; }
+      const yaw = yawTo(e, to); e.yaw = turnTo(e.yaw, yaw, 4 * dt);
+      const go = Math.max(0, Math.cos(yaw - e.yaw)) * w.pace * dt, x = e.x, z = e.z; core.move(e, Math.sin(e.yaw) * go, Math.cos(e.yaw) * go);
+      // Something stands in the way: give up on this place and go to the next.
+      if (go > 0.004 && Math.hypot(e.x - x, e.z - z) < go * 0.25) { w.at = (w.at + 1) % w.path.length; w.rest = 0.6; }
+      core.loop(e, 'move');
+    }
   }
   private readonly out = [0, 0];
   private readonly threat: Threat = { who: undefined!, locked: false, boss: false, finisher: false, foe: Infinity };

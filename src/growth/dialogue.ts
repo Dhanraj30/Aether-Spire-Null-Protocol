@@ -2,6 +2,8 @@ import type { Trait } from '../core/types';
 import type { Dialogue } from '../ui/types';
 import { LIGHTS, PLACES, SHARDS_NEEDED, VERSES, WARM_KARMA, type Growth } from './growth';
 import { FLOORS } from '../core/data';
+import { chat } from './chatter';
+import { ledger } from '../story/lines';
 
 type Choice = NonNullable<Dialogue['choices']>[number];
 
@@ -253,11 +255,21 @@ function climber(g: Growth, who: string): Dialogue {
 /** The chest stands under the lamp itself; seeing the abbey from the lookout is not enough. */
 const LAMP = ['f1-abbey'];
 
+/** Keeper of the climbers' ledger. The first talk of a new climb is story/lines.ts. */
+function ilse(g: Growth, who: string): Dialogue {
+  if (g.flags.has('opening') && !g.flags.has('ledger')) return ledger(g);
+  if (!g.joined) return { who, lines: [`Straight through the arch. ${g.partnerName} should be on the road, if the noise is anything to go by.`] };
+  const n = g.state.cleared.length;
+  return { who, lines: n >= 3 ? ['I have run out of page. Nobody has ever made me run out of page.', 'I shall have to start a second book, and I shall blame you in the foreword.']
+    : n ? [`${n === 1 ? 'One guardian' : 'Two guardians'} beside your names. I used the good ink.`, 'Keep both lines filled. That is the part most people get wrong.']
+    : [`${g.state.names[g.state.lead]} and ${g.partnerName}. Two lines, both dry. It looks well.`, 'Come back when there is something to write next to them.'] };
+}
+
 const NPCS: Record<string, (g: Growth, who: string) => Dialogue> = {
-  Brannoc: brannoc, Maren: maren, Pell: pell, Isolde: isolde, 'Gate Guard': guard, Tobin: tobin, Wynn: wynn, 'Last Watcher': watcher,
+  Ilse: ilse, Brannoc: brannoc, Maren: maren, Pell: pell, Isolde: isolde, 'Gate Guard': guard, Tobin: tobin, Wynn: wynn, 'Last Watcher': watcher,
   'The Climber': climber, Odalys: odalys, Nim: nim, Corin: corin, Berrin: berrin, 'Old Harrow': harrow, Fenn: fenn, 'Ferrywarden Ode': ode, 'Sister Vey': vey, Tolly: tolly,
 };
 export function talk(g: Growth, name: string): Dialogue {
   const f = Object.hasOwn(NPCS, name) ? NPCS[name] : null;
-  return f ? f(g, name) : { who: name, lines: ['...'] };
+  return f ? f(g, name) : chat(g, name) ?? { who: name, lines: ['...'] };
 }

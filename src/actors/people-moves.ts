@@ -25,12 +25,14 @@ export type WeaponKind = 'blade' | 'rapier' | 'hammer' | 'spear' | 'none';
  */
 export interface Gait { pace: number; stride: number; low: number; bounce: number; lean: readonly [number, number]; dash: number; twist: readonly [number, number]; knee: number; sway: number; line: number; toes: number }
 export interface Style {
+  /** The left hand stays where rest() puts it: it holds a strap. */
+  strap: boolean;
   id: string; weapon: WeaponKind; armed: boolean; hw: number; scale: number; base: Float32Array; gait: Gait;
   rest(t: Float32Array, combat: boolean, dual?: boolean): void;
   carry(t: Float32Array, run: number, dual?: boolean): void;
-  swing(t: Float32Array, run: number, c: number, mid: number, dual?: boolean, fast?: number): void;
-  /** Both arms with the weapon put away; run and c as in swing(). */
-  stroll(t: Float32Array, run: number, c: number, mid: number, fast: number): void;
+  swing(t: Float32Array, run: number, c: number, mid: number, dual?: boolean, fast?: number, late?: number): void;
+  /** Both arms with the weapon put away; run and c as in swing(). late: the same swing a moment later, for forearms and hands. */
+  stroll(t: Float32Array, run: number, c: number, mid: number, fast: number, late?: number): void;
   /** A small habit while standing about; g goes 0 -> 1 -> 0. */
   fidget(t: Float32Array, g: number): void;
 }
@@ -41,6 +43,10 @@ const GAITS: Record<'kael' | 'lyra' | 'plain', Gait> = {
   lyra: { pace: 1.02, stride: 0.95, low: 0.035, bounce: 0.04, lean: [0.05, 0.055], dash: 0.09, twist: [0.24, 0.34], knee: 0.34, sway: 1.25, line: 0.35, toes: 0.02 },
   plain: { pace: 1, stride: 1, low: 0.055, bounce: 0.036, lean: [0.08, 0.1], dash: 0.08, twist: [0.24, 0.42], knee: 0.3, sway: 0.9, line: 0.9, toes: 0.09 },
 };
+/** Someone who walks in the mountains all day: long, low and even. */
+const HIKER: Gait = { ...GAITS.plain, pace: 1.14, stride: 1.1, sway: 1.05, line: 0.95, toes: 0.12, bounce: 0.034 };
+/** Townsfolk each walk their own way: brisk or slow, broad or narrow, rolling or stiff. */
+function own(n: number): Gait { const r = (k: number) => { const x = Math.sin(n * 91.7 + k * 37.3) * 9631.7; return (x - Math.floor(x)) * 2 - 1; }, g = GAITS.plain; return { ...g, pace: 1 + 0.12 * r(1), stride: 1 + 0.08 * r(2), sway: 1 + 0.4 * r(3), line: 0.8 + 0.3 * r(4), toes: 0.09 + 0.07 * r(5), twist: [0.26 + 0.09 * r(6), 0.42], bounce: g.bounce + 0.006 * r(7) }; }
 /** The second blade while its owner stands or runs: low, outside, mirrored to the first. */
 const twinRest: Pose = { LX: -0.27, LY: -0.46, LZ: 0.03, LDX: -0.42, LDY: -0.62, LDZ: 0.66, LCURL: 1, LEL: 0.1 }, twinGuard: Pose = { LX: -0.3, LY: -0.24, LZ: 0.24, LDX: -0.18, LDY: 0.42, LDZ: 0.9, LCURL: 1, LEL: 0.2 };
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -51,10 +57,12 @@ function hang(t: Float32Array, s: number, x: number, a: number, b: number, curl:
   t[o + 3] = -0.2 * s; t[o + 4] = Math.sin(f); t[o + 5] = Math.cos(f); t[o + 6] = 0; t[o + 7] = curl;
 }
 /** One free arm in step; f = 1 when it is right in front. Walking it swings loosely, running it pumps at a right angle, sprinting it is swept low and back; easy = 1 is the unhurried stride with the arms hanging low and loose. */
-function pump(t: Float32Array, s: number, hx: number, f: number, run: number, fast: number, size: number, back: number, out: number, easy = 0) {
+function pump(t: Float32Array, s: number, hx: number, f: number, run: number, fast: number, size: number, back: number, out: number, easy = 0, late = f) {
   const front = Math.max(0, f), g = f < 0 ? f * back : f;
-  const a = mix(-0.03 + 0.35 * size * g, mix(mix(-0.2 + 0.62 * g, -0.06 + 0.5 * g, easy), -0.5 + 0.52 * g, fast), run), b = mix(0.22 + 0.16 * size * front + 0.05 * f, mix(mix(1.52 + 0.16 * f, 0.72 + 0.3 * f, easy), 0.95 + 0.2 * f, fast), run);
-  hang(t, s, hx + mix(out, out - 0.045 + 0.045 * fast - front * mix(0.075, 0.03, Math.max(fast, easy)), run), a, b, mix(0.35, mix(0.8, 0.5, easy) - 0.25 * fast * (1 - easy), run));
+  const a = mix(-0.03 + 0.35 * size * g, mix(mix(-0.2 + 0.62 * g, -0.06 + 0.5 * g, easy), -0.5 + 0.52 * g, fast), run), h = Math.max(0, late), b = mix(0.22 + 0.2 * size * h + 0.06 * late, mix(mix(1.52 + 0.18 * late, 0.72 + 0.32 * late, easy), 0.95 + 0.22 * late, fast), run);
+  hang(t, s, hx + mix(out, out - 0.045 + 0.045 * fast - front * mix(0.075, 0.03, Math.max(fast, easy)), run), a, b, mix(0.35 + 0.08 * late, mix(0.8, 0.5 + 0.08 * late, easy) - 0.25 * fast * (1 - easy), run));
+  // The hand hangs from the wrist and trails the forearm.
+  const o = s > 0 ? F.RX : F.LX, d = a + b + 0.35 * (late - f); t[o + 4] = Math.sin(d); t[o + 5] = Math.cos(d);
 }
 
 export function makeStyle(weapon: WeaponKind, o: { hw: number; sh: number; scale: number; fem?: boolean; variant?: number; strap?: boolean }): Style {
@@ -67,7 +75,7 @@ export function makeStyle(weapon: WeaponKind, o: { hw: number; sh: number; scale
   if (weapon === 'spear') Object.assign(relaxed, { RX: hx + 0.1, RY: -0.24, RZ: 0.2, RDX: 0.02, RDY: 1, RDZ: 0, HX: 0, HROL: 0, SROL: 0, LX: -hx - 0.02, LY: -0.47 });
   if (weapon === 'hammer') Object.assign(relaxed, { RX: hx + 0.1, RY: -0.46, RZ: 0.08, RDX: 0.15, RDY: -0.5, RDZ: 0.85, LX: -hx - 0.02, LY: -0.4, LZ: -0.02, LEL: 0.2 });
   if (weapon === 'none') {
-    if (o.strap) Object.assign(relaxed, { LX: -0.095, LY: -0.13, LZ: 0.17, LDX: 0.35, LDY: 0.9, LDZ: 0.05, LEL: 0.05, LCURL: 1 }); // left hand on the strap across the chest
+    if (o.strap) Object.assign(relaxed, { LX: -0.09, LY: -0.18, LZ: 0.095, LDX: 0.35, LDY: 0.9, LDZ: 0.05, LEL: 0.05, LCURL: 1 }); // left hand on the strap across the chest
     else if (vr % 3 === 0) Object.assign(relaxed, { LX: -hx + 0.02, LY: -0.37, LZ: 0.03, LDX: 0.7, LDY: 0.1, LDZ: 0.5, LEL: 0.55, LCURL: 0.6 });                          // hand on hip
     else if (vr % 3 === 1) Object.assign(relaxed, { RX: 0.04, RY: -0.37, RZ: 0.25, RDX: -0.1, RDY: 1, RDZ: 0.2, LX: -0.06, LY: -0.4, LZ: 0.27, LDX: 0.1, LDY: 1, LDZ: 0.2 });       // hands folded
     else Object.assign(relaxed, { RX: 0.12, RY: -0.24, RZ: 0.3, RDX: -0.5, RDY: 0.9, RDZ: 0.1, REL: 0.1 });
@@ -78,8 +86,8 @@ export function makeStyle(weapon: WeaponKind, o: { hw: number; sh: number; scale
     : { HY: -0.15, HYAW: 0.3, SYAW: 0.16, SPIT: 0.2, HPIT: 0.05, FLX: -0.21, FLZ: 0.31, FLYAW: -0.12, FRX: 0.27, FRZ: -0.31, FRYAW: 0.75, KNEE: 0.2,
         RX: 0.38, RY: -0.3, RZ: -0.08, RDX: 0.55, RDY: -0.24, RDZ: -0.55, REL: 0.2, LX: -0.24, LY: -0.24, LZ: 0.27, LDX: 0.3, LDY: 0.8, LDZ: 0.2, LCURL: 0.15 };
   return {
-    id: weapon + (o.fem ? 'f' : ''), weapon, armed: weapon === 'blade' || weapon === 'rapier', hw, scale: o.scale, base,
-    gait: weapon === 'blade' ? GAITS.kael : weapon === 'rapier' ? GAITS.lyra : GAITS.plain,
+    strap: !!o.strap, id: weapon + (o.fem ? 'f' : '') + (o.strap ? 's' : ''), weapon, armed: weapon === 'blade' || weapon === 'rapier', hw, scale: o.scale, base,
+    gait: weapon === 'blade' ? GAITS.kael : weapon === 'rapier' ? GAITS.lyra : o.strap ? HIKER : own(vr),
     rest(t, combat, dual) { t.set(base); put(t, relaxed); if (combat) put(t, guard); if (dual) put(t, combat ? twinGuard : twinRest); },
     carry(t, run, dual) {
       // Kael trails the blade low and wide; Lyra runs with the point up at her shoulder, clear of everyone.
@@ -89,7 +97,7 @@ export function makeStyle(weapon: WeaponKind, o: { hw: number; sh: number; scale
       else if (weapon === 'none') put(t, { RX: mix(hx, hx + 0.02, run), RY: mix(-0.485, -0.3, run), RZ: mix(0.03, 0.05, run), RDX: -0.2, RDY: mix(-0.1, 0.75, run), RDZ: mix(1, 0.4, run) });
       if (dual) put(t, { LX: mix(-0.27, -0.33, run), LY: mix(-0.46, -0.38, run), LZ: mix(0.03, -0.12, run), LDX: mix(-0.42, -0.46, run), LDY: mix(-0.48, -0.5, run), LDZ: mix(0.78, -0.8, run), LCURL: 1, LEL: 0.15 });
     },
-    swing(t, run, c, mid, dual, fast = 0) {
+    swing(t, run, c, mid, dual, fast = 0, late = c) {
       const armed = weapon !== 'none', shield = weapon === 'rapier';
       // Left arm swings with the right foot (c > 0 when the right foot is forward).
       if (dual) { t[F.LZ] += c * mix(0.1, 0.05, run); t[F.LY] += mid * 0.012; }
@@ -97,20 +105,20 @@ export function makeStyle(weapon: WeaponKind, o: { hw: number; sh: number; scale
         // The shield rides in front of the heart and hardly moves.
         put(t, { LX: mix(-hx - 0.02, -0.19, run), LY: mix(-0.4, -0.235, run), LZ: mix(0.12, 0.25, run), LDX: 0.28, LDY: mix(0.45, 1, run), LDZ: mix(0.85, 0.16, run), LCURL: 0.9, LEL: 0.05 });
         t[F.LZ] += c * mix(0.075, 0.035, run); t[F.LX] += c * 0.02 * run; t[F.LY] += mid * 0.01;
-      } else pump(t, -1, hx, c, run, fast, armed ? 0.85 : 0.72, 1, 0.02);
+      } else pump(t, -1, hx, c, run, fast, armed ? 0.85 : 0.72, 1, 0.02, 0, late);
       if (weapon === 'spear') return;
-      if (!armed) { pump(t, 1, hx, -c, run, fast, 0.72, 1, 0.02); return; }
+      if (!armed) { pump(t, 1, hx, -c, run, fast, 0.72, 1, 0.02, 0, -late); return; }
       t[F.RZ] -= mix(0.13, shield ? 0.07 : 0.085, run) * c; t[F.RY] += mid * 0.012 + run * Math.abs(c) * 0.012;
       // The heavier the blade, the later its point follows the hand.
-      t[F.RDY] += c * (shield ? 0.03 : 0.07) - mid * 0.05 * run - (shield ? 0 : 0.16 * fast); t[F.RDX] += shield ? 0 : c * 0.06 * run;
+      t[F.RDY] += late * (shield ? 0.03 : 0.07) - mid * 0.05 * run - (shield ? 0 : 0.16 * fast); t[F.RDX] += shield ? 0 : c * 0.06 * run;
     },
-    stroll(t, run, c, mid, fast) {
+    stroll(t, run, c, mid, fast, late = c) {
       const easy = 1 - fast;
       if (weapon === 'rapier') {
         // The cape is behind the right arm, the scabbard and the shield are on the left one: it rests near the hilt, then rides close to the ribs.
-        pump(t, 1, hx, -c, run, fast * 0.7, 0.85, 0.72, mix(0.02, 0.045, run), easy);
-        hang(t, -1, mix(hx + 0.05, hx - 0.005, run), mix(-0.12 + 0.1 * c, -0.12 + 0.13 * c, run), mix(0.72 + 0.05 * c, mix(1.12, 1.25, fast), run), mix(0.6, 0.85, run)); t[F.LEL] = 0.12;
-      } else { pump(t, 1, hx, -c, run, fast, 1, 1, 0.03, easy); pump(t, -1, hx, c, run, fast, 1, 1, 0.03, easy); }
+        pump(t, 1, hx, -c, run, fast * 0.7, 0.85, 0.72, mix(0.02, 0.045, run), easy, -late);
+        hang(t, -1, mix(hx + 0.05, hx - 0.005, run), mix(-0.12 + 0.1 * c, -0.12 + 0.13 * c, run), mix(0.72 + 0.05 * late, mix(1.12, 1.25, fast), run), mix(0.6, 0.85, run)); t[F.LEL] = 0.12;
+      } else { pump(t, 1, hx, -c, run, fast, 1, 1, 0.03, easy, -late); pump(t, -1, hx, c, run, fast, 1, 1, 0.03, easy, late); }
       t[F.RY] += mid * 0.008; t[F.LY] += mid * 0.008;
     },
     fidget(t, g) {
@@ -134,6 +142,8 @@ export class Clip {
     return this;
   }
   has(k: Name) { return !!this.tr[F[k]]; }
+  /** Leaves these fields to whatever the pose underneath does. */
+  drop(from: Name, to: Name): this { for (let i = F[from]; i <= F[to]; i++) this.tr[i] = undefined; return this; }
   sample(u: number, out: Float32Array) {
     for (let f = 0; f < FIELDS; f++) {
       const a = this.tr[f]; if (!a) continue;
@@ -366,9 +376,10 @@ function other(name: ActionName, st: Style, dual: boolean, seq: number, variant?
       }
       return c;
     case 'hurt': {
-      const k = seq % 2 ? 1 : -1;
-      c.set(0.3, { SPIT: -0.3, SYAW: 0.6 * k, HYAW: 0.18 * k, SROL: 0.2 * k, HZ: -0.15, HY: -0.15, HPIT: -0.12, GPIT: -0.14, GROL: 0.24 * k, GYAW: 0.2 * k, GAZE: 0.35, RX: 0.42, RY: -0.24, RZ: 0.1, LX: -0.36, LY: -0.14, LZ: 0.28, FRX: hw + 0.1, FRZ: -0.3, FRPIT: 0.4, FLX: -hw - 0.06, FLZ: 0.16 })
-        .set(1, { SPIT: 0.14, SYAW: 0.1 * k, HYAW: 0.22, SROL: 0, HZ: -0.05, HY: -0.17, HPIT: 0.04, GPIT: 0.05, GROL: 0, GYAW: 0, GAZE: 0.8, FRZ: -0.26, FRPIT: 0.2, FLZ: 0.2 }); return c;
+      // The blow goes through the body from the chest down; the head whips after it, the hips give and one foot steps to catch the weight.
+      const k = seq % 2 ? 1 : -1; c.upper = true;
+      c.set(0.12, { GPIT: 0.1, GROL: -0.06 * k, HX: 0 }).set(0.3, { HX: 0.03 * k, HROL: 0.07 * k, KNEE: 0.12, SPIT: -0.26, SYAW: 0.5 * k, HYAW: 0.24 * k, SROL: 0.2 * k, HZ: -0.15, HY: -0.15, HPIT: -0.12, GPIT: -0.14, GROL: 0.24 * k, GYAW: 0.2 * k, GAZE: 0.35, RX: 0.42, RY: -0.24, RZ: 0.1, LX: -0.36, LY: -0.14, LZ: 0.28, FRX: hw + 0.1, FRZ: -0.3, FRPIT: 0.4, FLX: -hw - 0.06, FLZ: 0.16 })
+        .set(1, { HX: 0, HROL: 0, SPIT: 0.14, SYAW: 0.1 * k, HYAW: 0.22, SROL: 0, HZ: -0.05, HY: -0.17, HPIT: 0.04, GPIT: 0.05, GROL: 0, GYAW: 0, GAZE: 0.8, FRZ: -0.26, FRPIT: 0.2, FLZ: 0.2 }); return c;
     }
     case 'stagger':
       c.set(0.15, { SPIT: -0.36, SYAW: 0.42, HZ: -0.2, HY: -0.12, HPIT: -0.1, GPIT: -0.24, GAZE: 0.3, FRZ: -0.44, FRPIT: 0.5, FRX: hw + 0.12, FLZ: 0.1, RX: 0.46, RY: -0.12, RZ: -0.04, LX: -0.46, LY: -0.1, LZ: 0.1, RDX: 0.75, RDY: 0.2, RDZ: 0.1 })
@@ -392,11 +403,27 @@ function other(name: ActionName, st: Style, dual: boolean, seq: number, variant?
       return c.set(0.25, { LX: -0.07, LY: -0.16, LZ: 0.27, LDX: 0.75, LDY: 0.65, LDZ: 0.1, LCURL: 0.2, LEL: 0.25, SPIT: -0.02, GPIT: 0.14 }).set(0.55, { LX: -0.1, LY: 0.08, LZ: 0.34, LDX: 0.5, LDY: 0.85, SPIT: -0.12, GPIT: -0.24, HY: 0 })
         .set(0.8, { LX: -0.1, LY: 0.06, LZ: 0.34, SPIT: -0.1, GPIT: -0.2 }).set(1, { LX: -0.24, LY: -0.4, LZ: 0.12, LDX: 0.3, LDY: 0.3, LDZ: 0.9, SPIT: 0, GPIT: 0, LCURL: 0.35 });
     case 'talk': {
+      const done = (c: Clip) => (st.strap ? c.drop('LX', 'LCURL') : c);
       c.upper = true; c.loop = 5.2;
+      const way = seq % 3;
+      if (way) {
+        // Two other ways to talk: weighing one thing against another, or counting on the hand; with longer rests in between.
+        const low: Pose = { LX: -0.2, LY: -0.33, LZ: 0.25, LDX: 0.1, LDY: 0.8, LDZ: 0.5, LCURL: 0.4 }, open: Pose = { LX: -0.27, LY: -0.23, LZ: 0.3, LDX: -0.9, LDY: 0.35, LDZ: 0.2, LCURL: 0.05 }, r = st.weapon === 'none'; c.loop = way === 1 ? 6.4 : 7.3;
+        const R = (t: number, x: number, y: number, dx: number) => { if (r) c.set(t, { RX: x, RY: y, RZ: 0.28, RDX: dx, RDY: 0.75, RDZ: 0.3, RCURL: 0.25 }); };
+        if (way === 1) {
+          c.set(0, { ...low, SYAW: 0, SPIT: 0, GPIT: 0.02, GROL: 0 }).set(0.16, { ...open, SYAW: 0.09, GROL: -0.05, GPIT: 0.06 }).set(0.3, { ...open, LY: -0.26 }).set(0.44, { ...low, SYAW: -0.09, GROL: 0.06 }).set(0.6, { ...low, GPIT: 0.08 }).set(0.74, { ...open, LY: -0.27, SYAW: 0.03, SPIT: 0.04, GROL: 0, GPIT: -0.03 }).set(1, { ...low, SYAW: 0, SPIT: 0, GPIT: 0.02 });
+          R(0, 0.2, -0.34, 0); R(0.3, 0.18, -0.33, 0.1); R(0.46, 0.29, -0.21, 0.85); R(0.58, 0.28, -0.25, 0.8); R(0.76, 0.27, -0.26, 0.7); R(1, 0.2, -0.34, 0);
+        } else {
+          const palm: Pose = { LX: -0.09, LY: -0.25, LZ: 0.3, LDX: -0.6, LDY: 0.5, LDZ: 0.4, LCURL: 0.1 };
+          c.set(0, { ...low, GPIT: 0.02, SPIT: 0, SYAW: 0 }).set(0.14, { ...palm, GPIT: 0.14, SPIT: 0.03 }).set(0.5, { ...palm, LY: -0.24, GPIT: 0.12, SYAW: 0.03 }).set(0.64, { ...open, GPIT: -0.05, SPIT: -0.02, SYAW: -0.05 }).set(0.8, { ...low, GPIT: 0.05 }).set(1, { ...low, GPIT: 0.02, SPIT: 0, SYAW: 0 });
+          R(0, 0.22, -0.36, -0.1); R(0.14, 0.06, -0.2, -0.5); for (const t of [0.22, 0.32, 0.42]) { R(t, 0.05, -0.235, -0.5); R(t + 0.05, 0.07, -0.19, -0.5); } R(0.64, 0.28, -0.24, 0.7); R(0.82, 0.22, -0.36, -0.1); R(1, 0.22, -0.36, -0.1);
+        }
+        return done(c);
+      }
       const L: Pose[] = [{ LX: -0.2, LY: -0.24, LZ: 0.3, LDX: -0.5, LDY: 0.7, LDZ: 0.3, LCURL: 0.15 }, { LX: -0.3, LY: -0.18, LZ: 0.31, LDX: -0.8, LDY: 0.5, LDZ: 0.2, LCURL: 0 }, { LX: -0.12, LY: -0.2, LZ: 0.3, LDX: 0.1, LDY: 0.95, LDZ: 0.2, LCURL: 0.3 }];
       c.set(0, { ...L[0], SYAW: 0.03, GPIT: 0.02, GROL: 0 }).set(0.18, { ...L[1], SYAW: -0.1, GPIT: 0.09, GROL: 0.05 }).set(0.32, { ...L[1], LY: -0.22 }).set(0.5, { ...L[2], SYAW: 0.08, GPIT: -0.04, GROL: -0.05 }).set(0.62, { ...L[2], LY: -0.16, GPIT: 0.09 }).set(0.8, { ...L[0], SYAW: 0.02, GROL: 0.03 }).set(1, { ...L[0], SYAW: 0.03, GPIT: 0.02, GROL: 0 });
       if (st.weapon === 'none') c.set(0, { RX: 0.16, RY: -0.28, RZ: 0.28, RDX: 0.3, RDY: 0.9, RDZ: 0.2, RCURL: 0.2 }).set(0.3, { RX: 0.29, RY: -0.2, RZ: 0.31, RDX: 0.75 }).set(0.6, { RX: 0.13, RY: -0.27, RZ: 0.28, RDX: 0 }).set(1, { RX: 0.16, RY: -0.28, RZ: 0.28, RDX: 0.3 });
-      return c;
+      return done(c);
     }
     case 'work':
       // Anvil strike: face of the anvil about 0.6 m ahead and 0.8 m up.

@@ -1,4 +1,5 @@
 import type { Bus } from '../core/bus';
+import type { Who } from '../core/look';
 import { DUNGEON, FLOORS, LAYOUT, NAMES } from '../core/data';
 import type {
   ActionName, Archetype, Circle, Entity, EntityKind, FloorId, Modifiers, Projectile, SimState, SkillId, Telegraph, V2,
@@ -38,23 +39,25 @@ export class Core {
   nav: Nav | null = null;
   private routes = new Map<number, { at: number; direct: boolean; corner: V2; goal: V2; px: number; pz: number }>();
   player!: Player; partner!: Partner; enemies!: Enemies; callouts!: Callouts; adapt!: Adapt;
+  readonly walkers: { e: Entity; at: number; rest: number; path: V2[]; pace: number }[] = [];
   /** Set by Sim, which owns the reset order. */
   respawn: () => void = () => {};
   private nextId = 1;
   private nextFx = 1;
 
-  constructor(readonly bus: Bus, floor: FloorId, mods: Modifiers, seed: number, potions: number, warps: number, gate = true, lead: 'hero' | 'vanguard' = 'hero') {
+  constructor(readonly bus: Bus, floor: FloorId, mods: Modifiers, seed: number, potions: number, warps: number, gate = true, lead: Who = 'hero', names: Record<Who, string> = { hero: NAMES.hero, vanguard: NAMES.partner }, post: (V2 & { yaw: number }) | null = null) {
     useFloor(floor, gate);
     this.rand = rng(seed);
     this.mods = { ...mods, damage: { ...mods.damage } };
     const f = FLOORS[floor], s = LAYOUT.spawn;
-    const player = this.make('player', lead, lead === 'hero' ? NAMES.hero : NAMES.partner, s.x, s.z, s.yaw, mods.maxHp, PLAYER.radius);
+    const player = this.make('player', lead, names[lead], s.x, s.z, s.yaw, mods.maxHp, PLAYER.radius);
     player.dual = mods.twinFang && lead === 'hero';
-    const partner = this.make('partner', lead === 'hero' ? 'vanguard' : 'hero', lead === 'hero' ? NAMES.partner : NAMES.hero, s.x + 1.6, s.z - 1, s.yaw, PARTNER.hp, PARTNER.radius);
+    const other: Who = lead === 'hero' ? 'vanguard' : 'hero';
+    const partner = this.make('partner', other, names[other], post?.x ?? s.x + 1.6, post?.z ?? s.z - 1, post?.yaw ?? s.yaw, PARTNER.hp, PARTNER.radius);
     player.armed = partner.armed = false;
     const entities = [player, partner];
     for (const n of f.npcs) {
-      const e = this.make('npc', n.archetype, n.name, n.x, n.z, n.yaw, 100, 0.45);
+      const e = this.make('npc', n.archetype, n.name, n.x, n.z, n.yaw, 100, 0.45); if (n.look) e.look = n.look; if (n.walk) this.walkers.push({ e, at: 1, rest: 1 + this.walkers.length * 1.7, path: [{ x: n.x, z: n.z }, ...n.walk], pace: n.pace ?? 1.15 });
       this.npcs.push(e); entities.push(e);
     }
     const md = MOBS[f.mob]!;
@@ -69,7 +72,7 @@ export class Core {
     this.boss = this.make('boss', f.boss, f.bossName, LAYOUT.arena.x, LAYOUT.arena.z + 4, Math.PI, f.bossHp, BOSSES[f.boss]!.radius);
     this.foes.push(this.boss); entities.push(this.boss);
     this.state = {
-      time: 0, timeScale: 1, floor, zone: 'town', player, partner, entities,
+      time: 0, timeScale: 1, floor, zone: 'town', player, partner, entities, alone: !!post,
       telegraphs: [], projectiles: [], lockId: null, burst: 0,
       potions, maxPotions: PLAYER.maxPotions, switchCooldown: 0, switchWindow: false, parryStreak: 0,
       stamina: 1, cooldowns: {}, finish: false, finisher: null,
@@ -171,7 +174,8 @@ export class Core {
     let amount = base * (1 + (this.rand() * 2 - 1) * DAMAGE.variance) * this.enemies.damageTaken(foe, skill);
     amount = Math.max(1, Math.round(amount));
     // Only the player can land the finishing blow on a guardian.
-    if (by.kind === 'partner' && foe.kind === 'boss') amount = Math.min(amount, foe.hp - 1);
+    // A guardian, and the fight in which the two meet, are finished by the player.
+    if (by.kind === 'partner' && (foe.kind === 'boss' || this.state.alone)) amount = Math.min(amount, foe.hp - 1);
     // A guardian is never cut down in passing: the blow that would do it brings it to its knees.
     if (foe.kind === 'boss' && by.kind === 'player' && amount >= foe.hp && !this.state.finisher) {
       amount = foe.hp - 1; foe.hp = 1;

@@ -67,6 +67,7 @@ export function faceTexture(scene: Scene, l: FaceLook, size: number): Texture {
   });
 }
 export function setFace(t: Texture, mood: Mood, col: number, down = -1) { t.uOffset = col / 4; t.vOffset = down * MOODS.indexOf(mood) / 4; }
+export const faceRow = (mood: Mood) => MOODS.indexOf(mood);
 /** Which face an imported character shows: blinking now and then, mood from what it is doing. next() is true when the cell changed. */
 export function faceCell() {
   let blink = 1 + Math.random() * 2, now = '';

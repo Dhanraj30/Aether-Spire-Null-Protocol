@@ -95,9 +95,10 @@ const OWN_LIGHT = ['ForestShade', 'NatShade', 'LandShade', 'Meadow'];
 class ToonPlugin extends MaterialPluginBase {
   /** People: they get the soft light from over the viewer's shoulder. */
   private figure: boolean; private solid: boolean;
+  /** Leaves and branches make way for the camera and for the line from it to the player. */ private parts: boolean;
   rim = 0.35; rough = 0.75; metal = 0; kind: Kind; private tex: { nz: RawTexture; none: RawTexture };
-  constructor(m: Material) { super(m, 'Toon', 200, { TOON: false, TOONHOLE: false }); this.solid = /^(person|model)-|(soft|body|W)$/.test(m.name); this.kind = kindOf(m.name); this.figure = /^(person|model)-/.test(m.name); this.tex = shared(m.getScene()); this._enable(true); }
-  override prepareDefines(d: MaterialDefines) { (d as any).TOON = true; (d as any).TOONHOLE = toonHole.on && !this.solid; }
+  constructor(m: Material) { super(m, 'Toon', 200, { TOON: false, TOONHOLE: false, TOONPART: false }); this.parts = /bark|leaf|leaves|bush|foliage/i.test(m.name) && !/^(person|model)-|W$/.test(m.name); this.solid = /^(person|model)-|(soft|body|W)$/.test(m.name); this.kind = kindOf(m.name); this.figure = /^(person|model)-/.test(m.name); this.tex = shared(m.getScene()); this._enable(true); }
+  override prepareDefines(d: MaterialDefines) { (d as any).TOON = true; (d as any).TOONHOLE = toonHole.on && !this.solid; (d as any).TOONPART = this.parts; }
   override getClassName() { return 'ToonPlugin'; }
   override prepareDefinesBeforeAttributes(d: MaterialDefines) { const q = d as any; q.TOONDEEP = this.kind.deep > 0 && q.BUMP && q.DIFFUSE ? gfx.get('depth') : 0; q.TOONSTR = gfx.on('aniso') ? this.kind.strands : 0; q.TOONOWN = OWN_LIGHT.some((n) => this._material.pluginManager?.getPlugin(n)) ? 1 : 0; }
   override collectDefines(d: { [name: string]: { type: string; default: any } }) { super.collectDefines(d); d.TOONDEEP = d.TOONSTR = d.TOONOWN = { type: 'number', default: 0 }; }
@@ -200,6 +201,11 @@ float toonPit=1.; toonDx=dFdx(vDiffuseUV); toonDy=dFdy(vDiffuseUV);
   vec3 L=toonSunDir; vec2 ld=normalize(vec2(dot(F[0],L),dot(F[1],L))+1e-5)*toonAir.z*perM*1.3; float sh=0.; for(int i=1;i<4;i++) sh=max(sh,hd-toonJoint(vDiffuseUV+o+ld*float(i)*.33)-float(i)*.16); toonPit*=1.-clamp(sh,0.,.35)*fade; } }
 #endif`,
       CUSTOM_FRAGMENT_BEFORE_LIGHTS: `
+#ifdef TOONPART
+{ vec3 e=vEyePosition.xyz, a=toonHole.xyz+vec3(0.,1.2,0.)-e, q=vPositionW-e; float l=max(length(a),.1), t=dot(q,a)/l, r=length(q-a*(t/l));
+  float open=max(1.-smoothstep(1.4,2.9,length(q)),(1.-smoothstep(.45,.95,r))*step(0.,t)*(1.-smoothstep(l-1.1,l-.5,t))*step(l,9.));
+  if(open>fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))*.98+.01) discard; }
+#endif
 #ifdef TOONHOLE
 { vec3 a=normalize(vEyePosition.xyz-toonHole.xyz), q=vPositionW-toonHole.xyz; float t=dot(q,a), r=length(q-a*t);
   float open=smoothstep(toonHole.w,toonHole.w*.72,r)*smoothstep(.7,1.5,q.y)*smoothstep(.8,1.6,t);

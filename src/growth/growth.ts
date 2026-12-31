@@ -1,6 +1,7 @@
 import type { Bus } from '../core/bus';
-import { FLOOR_ORDER, FLOORS, NAMES } from '../core/data';
-import type { Entity, Find, FloorId, GrowthState, Karma, Modifiers, Perks, QuestView, SimState, SkillId, SkillProgress, Trait } from '../core/types';
+import { FLOOR_ORDER, FLOORS, LAYOUT, LEDGER, MEET, NAMES } from '../core/data';
+import type { Entity, Find, FloorId, GrowthState, Karma, Modifiers, Perks, QuestView, SimState, SkillId, SkillProgress, Trait, V2 } from '../core/types';
+import { tidyLook, tidyName, type LeadLook, type Who } from '../core/look';
 import type { Dialogue } from '../ui/types';
 import { BASE_MODS, FLOOR_XP } from '../combat/tuning';
 import { FLOOR_REWARD, forgeCost, ITEMS, MAX_FORGE, powerOf, WEAPONS, type ItemId } from './content';
@@ -82,6 +83,35 @@ export class Growth {
   }
   /** Takes every point back. Free, so trying things out costs nothing. */
   unlearn(): void { const g = this.state; g.nodes = []; g.points = g.level - 1; }
+
+  // ---------- the opening ----------
+  /** A new climb, with the character just made. The partner is met on the way. */
+  begin(who: Who, name: string, look: LeadLook): void {
+    const g = this.state; g.lead = who; g.names[who] = tidyName(name, g.names[who]); g.look[who] = tidyLook(look, who);
+    this.flags.add('opening'); this.refreshQuests();
+  }
+  /** Climbs from before the opening existed never set the flag, and have their partner already. */
+  get joined(): boolean { return this.flags.has('joined') || !this.flags.has('opening'); }
+  get partnerName(): string { return this.state.names[this.state.lead === 'hero' ? 'vanguard' : 'hero']; }
+  step(flag: 'ledger' | 'joined' | 'home'): void {
+    if (this.flags.has(flag)) return; this.flags.add(flag);
+    if (flag === 'joined') this.state.bond = Math.min(100, this.state.bond + 5);
+    if (flag === 'home') this.gainXp(120);
+    this.refreshQuests(); this.bus.emit('quest', { id: 'first', done: flag === 'home' });
+  }
+  /** What to do next, for the line on the screen. `at` is left out where the way must be found. */
+  goal(): { title: string; text: string; at?: V2 } | null {
+    const f = this.floor, F = FLOORS[f], g = this.state;
+    if (this.flags.has('opening') && !this.flags.has('home') && f === 1) {
+      const title = 'Two Lines in a Ledger';
+      if (!this.flags.has('ledger')) return { title, text: `Sign ${NAMES.registrar}'s ledger`, at: LEDGER };
+      return this.joined ? { title, text: `Walk to ${F.village.name} together`, at: F.village } : { title, text: `Find ${this.partnerName} on the road`, at: MEET };
+    }
+    if (g.cleared.includes(f)) return null;
+    const title = `The Way to ${F.bossName}`;
+    if (this.gateOpen(f)) return { title, text: 'Pass the great gate', at: { x: 0, z: LAYOUT.gateZ } };
+    return this.flags.has(`cave-${f}`) ? { title, text: 'Take the sigil from the vault below', at: F.cave } : { title, text: `Find ${F.cave.name}`, at: F.cave };
+  }
 
   // ---------- town ----------
   /** Closest townsperson in talking range, for the "E  Talk to ..." prompt. */
@@ -166,7 +196,9 @@ export class Growth {
       this.bus.emit('found', { id: f.id, name: f.name });
       this.refreshQuests();
     }
-    return { who: f.name, lines: f.lines };
+    // The one who walks along says it, whoever that is.
+    const her = this.state.lead === 'hero', name = this.partnerName;
+    return { who: f.name, lines: f.lines.map((l) => l.replaceAll('{p}', name).replaceAll('{she}', her ? 'she' : 'he')) };
   }
 
   // ---------- the hidden quest ----------
@@ -199,7 +231,8 @@ export class Growth {
       id: 'ascent', title: 'The Long Way Up', done: all, hidden: false,
       steps: FLOOR_ORDER.map((f) => ({ text: `Floor ${f}: defeat ${FLOORS[f].bossName}`, done: g.cleared.includes(f) })),
     }];
-    for (const f of FLOOR_ORDER) if (g.unlocked.includes(f) && !g.cleared.includes(f)) q.push({
+    if (this.flags.has('opening')) { const done = this.flags.has('home'); q.push({ id: 'first', title: 'Two Lines in a Ledger', done, hidden: false, steps: [{ text: `Sign ${NAMES.registrar}'s ledger`, done: this.flags.has('ledger') }, { text: `Find ${this.partnerName} on the road past the arch`, done: this.joined }, { text: `Walk to ${FLOORS[1].village.name} together`, done }] }); }
+    if (this.joined) for (const f of FLOOR_ORDER) if (g.unlocked.includes(f) && !g.cleared.includes(f)) q.push({
       id: `gate-${f}`, title: `The Way to ${FLOORS[f].bossName}`, done: false, hidden: false,
       steps: [
         { text: `Find ${FLOORS[f].cave.name}, beyond ${FLOORS[f].village.name}`, done: this.flags.has(`cave-${f}`) || this.gateOpen(f) },
@@ -324,7 +357,7 @@ export class Growth {
     const g = this.state;
     return JSON.stringify({
       v: 1, level: g.level, xp: g.xp, skills: g.skills, traits: g.traits, karma: g.karmaValue, bond: g.bond, twinFang: g.twinFang,
-      weapons: g.weapons.map((w) => w.id), forged: Object.fromEntries(g.weapons.filter((w) => w.level).map((w) => [w.id, w.level])), equipped: g.equipped, nodes: g.nodes, lead: g.lead, items: g.items.map((i) => [i.id, i.count]),
+      weapons: g.weapons.map((w) => w.id), forged: Object.fromEntries(g.weapons.filter((w) => w.level).map((w) => [w.id, w.level])), equipped: g.equipped, nodes: g.nodes, lead: g.lead, names: g.names, look: g.look, items: g.items.map((i) => [i.id, i.count]),
       cleared: g.cleared, unlocked: g.unlocked, stage: this.stage, cleanWin: this.cleanWin, flags: [...this.flags],
     });
   }
@@ -332,7 +365,7 @@ export class Growth {
   private load(saved?: string): GrowthState {
     let raw: unknown = null;
     if (saved) try { raw = JSON.parse(saved); } catch { /* unreadable save: start fresh */ }
-    const d = obj(raw), sk = obj(d.skills), tr = obj(d.traits), forged = obj(d.forged); // saves from before the smith have no `forged`
+    const d = obj(raw), sk = obj(d.skills), tr = obj(d.traits), forged = obj(d.forged), names = obj(d.names), look = obj(d.look); // saves from before the smith have no `forged`
     const skills = {} as Record<SkillId, SkillProgress>, traits = {} as Record<Trait, number>;
     for (const id of SKILL_IDS) {
       const s = obj(sk[id]), level = Math.floor(num(s.level, 1, MAX_SKILL, 1));
@@ -363,6 +396,7 @@ export class Growth {
       karma: karmaOf(karmaValue), karmaValue, bond: num(d.bond, 0, 100, 10), twinFang: d.twinFang === true,
       weapons, equipped: weapons.some((w) => w.id === d.equipped) ? (d.equipped as string) : 'wayfarer',
       nodes, points: level - 1 - spent(nodes), lead: d.lead === 'vanguard' ? 'vanguard' : 'hero',
+      names: { hero: tidyName(names.hero, NAMES.hero), vanguard: tidyName(names.vanguard, NAMES.partner) }, look: { hero: tidyLook(look.hero, 'hero'), vanguard: tidyLook(look.vanguard, 'vanguard') },
       items, quests: [], cleared, unlocked,
     };
   }

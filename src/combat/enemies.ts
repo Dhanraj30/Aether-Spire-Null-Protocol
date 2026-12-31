@@ -298,9 +298,11 @@ export class Enemies {
       core.move(e, m.px * step, m.pz * step, 'mobs');
     }
     const reachable = !s.playerDown && s.zone === 'field';
-    const d = dist(e, p), fromHome = Math.hypot(e.x - m.homeX, e.z - m.homeZ);
-    if (m.aggro && (!reachable || d > def.leash)) { m.aggro = false; this.cancel(e); m.stun = 0; }
-    else if (!m.aggro && reachable && d < def.aggro) { m.aggro = true; m.gap = 0.5 + core.rand() * 0.6; }
+    // Someone else may be holding the road: then the nearer of the two is the one to fight.
+    const lure = core.partner.fighting && s.partner.alive ? s.partner : null, dl = lure ? dist(e, lure) : Infinity, dp = reachable ? dist(e, p) : Infinity;
+    const d = Math.min(dp, dl), fromHome = Math.hypot(e.x - m.homeX, e.z - m.homeZ);
+    if (m.aggro && (d === Infinity || d > def.leash)) { m.aggro = false; this.cancel(e); m.stun = 0; }
+    else if (!m.aggro && d < def.aggro) { m.aggro = true; m.gap = 0.5 + core.rand() * 0.6; }
     if (m.live) { this.run(e, m, dt); return false; }
     if (m.stun > 0) { m.stun -= dt; return false; }
     if (!m.aggro) {
@@ -308,7 +310,7 @@ export class Enemies {
       else { core.loop(e, 'idle'); if (e.hp < e.maxHp) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.3 * dt); }
       return false;
     }
-    const target = s.partner.alive && core.partner.hasAggro ? s.partner : p, td = dist(e, target);
+    const target = s.partner.alive && core.partner.hasAggro ? s.partner : lure && dl < dp ? lure : p, td = dist(e, target);
     m.gap -= dt;
     // With routes available, walk round an obstacle first instead of leaping into it.
     if (m.gap <= 0 && mayAttack && !(core.nav && core.blocked(e, target.x, target.z))) {

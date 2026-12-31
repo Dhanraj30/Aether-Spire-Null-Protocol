@@ -8,6 +8,8 @@ const clamp = (t: number) => Math.max(0, Math.min(1, t)), ease = (t: number) => 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)), turn = (a: number, b: number, k: number) => a + wrap(b - a) * k;
 /** Camera angle, and the band of the body in view: from the belt to a little above the hair. */
 const FOV = 0.5, TOP = 1.93, BOTTOM = 0.84, WIDE = 1.8, IN = 0.75, OUT = 0.5;
+/** Children: the picture reaches further down, so both faces stay in it. */
+const foot = (e: Entity) => BOTTOM - Math.max(0, 0.92 - (e.look?.size ?? 1)) * 2.4;
 /** How far the bodies turn from each other towards the viewer, and how far the heads turn back. */
 const OPEN = 0.62, GLANCE = 0.3, FILL = 0.14, DARK = 0.6;
 /** Drawn instead of the entity itself; `gaze` turns only the head, `fill` is soft light for a close picture. */
@@ -83,7 +85,7 @@ export class TalkCamera {
   apply(shake: Vector3): void {
     const n = this.who, q = this.shot; if (!n || !q || this.t <= 0) return;
     const w = ease(this.t), cam = this.g.cam, r = this.reach(q), c = this.place(n, q, r), mx = n.x + (Math.sin(q.a) * q.d) / 2, mz = n.z + (Math.cos(q.a) * q.d) / 2;
-    const gy = (groundAt(n.x, n.z) + groundAt(n.x + Math.sin(q.a) * q.d, n.z + Math.cos(q.a) * q.d)) / 2, y = gy + (TOP + BOTTOM) / 2;
+    const gy = (groundAt(n.x, n.z) + groundAt(n.x + Math.sin(q.a) * q.d, n.z + Math.cos(q.a) * q.d)) / 2, y = gy + (TOP + foot(n)) / 2;
     this.look.set(mx, y, mz); this.from.set(c.x, Math.max(y + 0.1, groundAt(c.x, c.z) + 0.4), c.z).addInPlace(shake);
     Vector3.LerpToRef(cam.position, this.from, w, cam.position);
     cam.setTarget(w >= 1 ? this.look : Vector3.Lerp(this.g.lookAt, this.look, w));
@@ -99,7 +101,7 @@ export class TalkCamera {
 
   /** Try places all round the speaker and keep the best: free ground, clear view, light on the faces, a short walk. */
   private frame(n: Entity, s: SimState, colliders: Circle[]): Shot {
-    const p = s.player, a0 = Math.atan2(p.x - n.x, p.z - n.z), r = (TOP - BOTTOM) / (2 * Math.tan(FOV / 2)), gn = groundAt(n.x, n.z);
+    const p = s.player, a0 = Math.atan2(p.x - n.x, p.z - n.z), r = (TOP - foot(n)) / (2 * Math.tan(FOV / 2)), gn = groundAt(n.x, n.z);
     const near = colliders.filter((c) => Math.hypot(c.x - n.x, c.z - n.z) < c.r + 6), others = s.entities.filter((e) => e.kind === 'npc' && e !== n && Math.hypot(e.x - n.x, e.z - n.z) < 6);
     const sun = Math.atan2(-this.sun.direction.x, -this.sun.direction.z);
     let best: Shot | null = null, low = Infinity;
