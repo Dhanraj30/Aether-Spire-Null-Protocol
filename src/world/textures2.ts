@@ -1,3 +1,4 @@
+import { drawLeaf, tintedBough } from './tree-tex';
 import { Constants, RawTexture, Scene, Texture } from '@babylonjs/core';
 import { painted } from '../render/toon';
 import { noise, rng, type RGB } from './floor22geo';
@@ -94,7 +95,7 @@ function cutout(scene: Scene, size: number, draw: (c: Ctx, s: number) => void): 
   const t = new RawTexture(out, size, size, Constants.TEXTUREFORMAT_RGBA, scene, true, false, Texture.TRILINEAR_SAMPLINGMODE); t.anisotropicFilteringLevel = 8; return t;
 }
 /** Foliage atlas, 2 x 2: bough (top left), fern (top right), grass (bottom left), reeds (bottom right). */
-export function foliageTex(scene: Scene): Texture {
+export function foliageTex(scene: Scene, pic: ImageBitmap | null = null): Texture {
   const t = cutout(scene, 1024, (c, s) => {
     const r = rng(77), h = s / 2; c.clearRect(0, 0, s, s);
     const leaf = (x: number, y: number, a: number, L: number, w: number, col: string) => { c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = col; c.beginPath(); c.moveTo(0, -w * 0.3); c.quadraticCurveTo(L * 0.4, -w, L, 0); c.quadraticCurveTo(L * 0.4, w, 0, w * 0.3); c.fill(); c.restore(); };
@@ -107,6 +108,7 @@ export function foliageTex(scene: Scene): Texture {
       }
       for (let q = 0; q < 26; q++) leaf(h / 2, 70, -Math.PI / 2 + (r() - 0.5) * 1.6, 40 + r() * 20, 6, rgba([0.95, 1, 0.8], 1));
     });
+    drawLeaf(c, pic, 1, 0, 0, h);
     cell(h, 0, () => {
       for (const [a, L] of [[-2.7, 0.44], [-0.44, 0.44], [-2.25, 0.62], [-0.9, 0.62], [-1.57, 0.84]] as const) for (let k = 0; k < 26; k++) {
         const f = k / 25, bend = Math.cos(a) * f * f * 0.12, x = h * 1.5 + Math.cos(a) * L * h * f, y = h - 6 + Math.sin(a) * L * h * f + Math.abs(bend) * h, w = Math.sin((f * 0.92 + 0.08) * Math.PI) * 62 + 6, v = 0.6 + f * 0.4;
@@ -122,9 +124,14 @@ export function foliageTex(scene: Scene): Texture {
   t.hasAlpha = true; t.wrapU = t.wrapV = Texture.CLAMP_ADDRESSMODE; return t;
 }
 /** A whole painted conifer for distant trees: overlapping needle sprays, lit from the upper right. */
-export function farTreeTex(scene: Scene): RawTexture {
+export function farTreeTex(scene: Scene, pic: ImageBitmap | null = null): RawTexture {
   const t = cutout(scene, 512, (c, s) => {
     const r = rng(19); c.clearRect(0, 0, s, s); c.fillStyle = 'rgb(92,72,62)'; c.beginPath(); c.moveTo(s / 2 - 11, s); c.lineTo(s / 2 - 2, 60); c.lineTo(s / 2 + 2, 60); c.lineTo(s / 2 + 11, s); c.fill();
+    if (pic) { // tiers of real boughs, each in front of the one below it, dim under the next
+      const tone = [0.42, 0.62, 0.84, 1.05].map((v) => tintedBough(pic, Math.min(1, 0.62 * v), Math.min(1, 0.86 * v), Math.min(1, 0.60 * v)));
+      for (let k = 0; k < 19; k++) { const f = k / 18, y = s * 0.94 - f * s * 0.87, w = (Math.pow(1 - f, 0.86) * 0.40 + 0.03) * s * (k % 2 ? 0.82 : 1.05) * (0.9 + r() * 0.2);
+        for (const lay of [0, 1, 2]) for (let q = 0; q < 7; q++) { const e = (q - 3) / 3 + (r() - 0.5) * 0.3, L = w * (0.62 + Math.abs(e) * 0.42) * (1 - lay * 0.14) + 8, B = L * 0.62; c.save(); c.translate(s / 2 + e * w * 0.12, y - lay * 5); c.rotate(Math.PI - e * 1.22 + (r() - 0.5) * 0.2); c.drawImage(tone[Math.min(3, lay + (e > 0.15 ? 1 : 0))], -B / 2, -L, B, L); c.restore(); } }
+      return; }
     for (let k = 0; k < 17; k++) { const f = k / 16, y = s * 0.93 - f * s * 0.89, w = (Math.pow(1 - f, 0.86) * 0.41 + 0.018) * s * (k % 2 ? 0.8 : 1.08) * (0.88 + r() * 0.24);
       for (let q = 0; q < 52; q++) { const e = (r() * 2 - 1), x = s / 2 + e * w * 0.72, L = w * (0.24 + r() * 0.24) + 6, a = Math.PI / 2 - e * 1.15 + (r() - 0.5) * 0.5, lit = 0.34 + e * 0.26 + (r() - 0.5) * 0.3 + (q / 52) * 0.42; const g: RGB = [0.17 + lit * 0.36, 0.36 + lit * 0.38, 0.27 + lit * 0.12];
         c.save(); c.translate(x, y + Math.abs(e) * w * 0.34 - 12 + r() * 10); c.rotate(a); c.fillStyle = rgba(g, 1); c.beginPath(); c.moveTo(0, -3); c.quadraticCurveTo(L * 0.4, -7, L, 0); c.quadraticCurveTo(L * 0.4, 7, 0, 3); c.fill(); c.restore(); } }

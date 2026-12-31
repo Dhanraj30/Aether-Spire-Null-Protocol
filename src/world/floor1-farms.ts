@@ -8,6 +8,7 @@ import { BARN, BOULDERS, CAMP, cropD, CROW, FARM_X, farmColliders, farmD, farmGr
 import { clamp, Halos, hex, Kit, mix, mul, rng, smooth, type P3, type RGB, type Stamp } from './floor1-geo';
 import { V } from './floor1-land';
 import { inVale, wayD } from './floor1-vale-plan';
+import type { Plot } from './meadow';
 import { barrel, C, crate, Dresser, pot, sack } from './floor1-props';
 import { climber } from './floor1-village';
 
@@ -73,7 +74,7 @@ export function buildFarms(stage: Stage, mats: Record<string, Material>, hullMat
   };
   const at = (d: Dresser, x: number, z: number, yaw: number, f: () => void, dy = 0) => d.k.at(x, height(x, z) + dy, z, yaw, f);
   const piece = (name: string, seed: number, x: number, z: number, r: number, f: (d: Dresser) => void, done?: () => void) => jobs.push(() => { const d = new Dresser(new Kit('f1-' + name), halo, seed); f(d); const b = d.k.build(scene, M, hullMat); show(zone(x, z, r), b.meshes, [...(b.hull ? [b.hull] : []), ...b.meshes.filter((m) => m.name.endsWith('-leaf'))]); done?.(); });
-  const stamps = (s: Stamp, x: number, z: number, r: number, cast = true) => jobs.push(() => { if (!s.count) return; const l = s.build(scene, M, null).meshes; show(zone(x, z, r), l, cast ? l.filter((m) => !/-(blob|crop|gloss)$/.test(m.name) && !(m.name.endsWith('-wood') && l.length > 1)) : []); });
+  const stamps = (s: Stamp, x: number, z: number, r: number, cast = true) => jobs.push(() => { if (!s.count) return; const l = s.build(scene, M, null).meshes; show(zone(x, z, r), l, cast ? l.filter((m) => !/-(blob|crop|gloss)$/.test(m.name) && !(/-(wood|bark)$/.test(m.name) && l.length > 1)) : []); });
   const sown = (kind: 'wheat' | 'grass' | 'flower', mat: string, planes: number, s: Sown, x: number, z: number, r: number, sway?: number) => { if (!s.m.length) return; const l = tuft(kind, mat, planes, sway).kit.build(scene, M, null).meshes; for (const m of l) { m.thinInstanceSetBuffer('matrix', new Float32Array(s.m), 16, true); m.thinInstanceSetBuffer('color', new Float32Array(s.c), 4, true); m.doNotSyncBoundingInfo = false; m.thinInstanceRefreshBoundingInfo(); } const q = zone(x, z, r); q.tall = false; show(q, l); };
 
   // the mill comes first: it is what one sees from the village
@@ -142,25 +143,33 @@ export function buildFarms(stage: Stage, mats: Record<string, Material>, hullMat
   const laneAt = (x: number, z: number) => { const u = clamp(x - LX, 0, 128.99), v = clamp(z - LZ, 0, 108.99), i = u | 0, j = v | 0, a = u - i, b = v - j; return (lane[j * 130 + i] * (1 - a) + lane[j * 130 + i + 1] * a) * (1 - b) + (lane[(j + 1) * 130 + i] * (1 - a) + lane[(j + 1) * 130 + i + 1] * a) * b; };
   for (const f of FIELDS) if (f.kind === 'wheat') {
     // A low roof of ears closes the field from afar; the stalks stand through it.
-    piece('ears', 320, f.x, f.z, 170, (d) => d.k.surf('grass', 40, 28, (u, v) => { const e = Math.min(u, 1 - u) * f.w, g = Math.min(v, 1 - v) * f.d, x = f.x + (u - 0.5) * f.w, z = f.z + (v - 0.5) * f.d; return [x, height(x, z) + 0.6 * smooth(0, 0.7, Math.min(e, g)) + n3(x * 1.3, 1, z * 1.3) * 0.07, z]; }, { side: [0, 1, 0], ink: 0, map: (_u, _v, p) => [p[0] / 1.6, p[2] / 1.6], tint: (_u, _v, p) => mul(hex('#c99a48'), 0.74 + n3(p[0] * 0.5, 6, p[2] * 0.5) * 0.14) }));
-    for (let q = 0; q < 2; q++) jobs.push(() => { const near = new Sown(), mid = new Sown(), pop = new Sown(), n = f.w * f.d * 5.5; for (let i = 0; i < n; i++) { const x = f.x + (q / 2 + R() / 2 - 0.5) * f.w, z = f.z + (R() - 0.5) * f.d, gap = hyp(x - CROW.x, z - CROW.z); if (gap < 1.5) continue; const edge = Math.min(f.w / 2 - Math.abs(x - f.x), f.d / 2 - Math.abs(z - f.z)), t = mul(mix(hex('#f2dfae'), hex('#e6bd68'), clamp(0.5 + n3(x * 0.16, 12, z * 0.16))), 0.84 + R() * 0.16), s = (0.92 + R() * 0.2) * (edge < 0.5 ? 0.86 : 1); (i % 3 ? near : mid).add(x, height(x, z), z, R() * 3.1, 0.95 + R() * 0.3, s, t, (R() - 0.5) * 0.1); if (edge < 0.9 && R() < 0.24) pop.add(x, height(x, z), z, R() * 3, 0.5, 0.72 + R() * 0.2, R() < 0.68 ? hex('#ff6a4a') : hex('#8fa4ff')); }
-      const cx = f.x + (q / 2 - 0.25) * f.w; sown('wheat', 'cropN', 2, near, cx, f.z, REACH.near + 8); sown('wheat', 'crop', 2, mid, cx, f.z, REACH.mid + 8); sown('flower', 'cropN', 2, pop, cx, f.z, REACH.near + 8, 0.6); });
+    piece('ears', 320, f.x, f.z, 170, (d) => d.k.surf('grass', 40, 28, (u, v) => { const e = Math.min(u, 1 - u) * f.w, g = Math.min(v, 1 - v) * f.d, x = f.x + (u - 0.5) * f.w, z = f.z + (v - 0.5) * f.d; return [x, height(x, z) + 0.62 * smooth(0.9, 3.4, Math.min(e, g)) - 0.06 + n3(x * 1.3, 1, z * 1.3) * 0.07, z]; }, { side: [0, 1, 0], ink: 0, map: (_u, _v, p) => [p[0] / 1.6, p[2] / 1.6], tint: (_u, _v, p) => mul(hex('#c99a48'), 0.74 + n3(p[0] * 0.5, 6, p[2] * 0.5) * 0.14) }));
+    // Cards of corn for the distance; near by it is modelled, see plot().
+    for (let q = 0; q < 2; q++) jobs.push(() => { const mid = new Sown(), n = f.w * f.d * 1.8; for (let i = 0; i < n; i++) { const x = f.x + (q / 2 + R() / 2 - 0.5) * f.w, z = f.z + (R() - 0.5) * f.d; if (hyp(x - CROW.x, z - CROW.z) < 1.5) continue; mid.add(x, height(x, z), z, R() * 3.1, 0.95 + R() * 0.3, 0.92 + R() * 0.2, mul(mix(hex('#f2dfae'), hex('#e6bd68'), clamp(0.5 + n3(x * 0.16, 12, z * 0.16))), 0.84 + R() * 0.16), (R() - 0.5) * 0.1); }
+      sown('wheat', 'cropF', 2, mid, f.x + (q / 2 - 0.25) * f.w, f.z, REACH.far + 8); });
   }
-  const FC = ['#fff6ea', '#ffe27a', '#ffb7cb', '#c9b2ff', '#ff8a6a', '#ffffff'].map(hex);
-  const sow = (x0: number, z0: number, size: number, dense: number, layer: 'near' | 'far') => {
-    const g = new Sown(), f = new Sown(), PARTS = 6, n = size * size * dense / PARTS; for (let part = 0; part < PARTS; part++) jobs.push(() => { for (let i = 0; i < n; i++) {
-      const x = x0 + R() * size, z = z0 + R() * size; if (x > FARM_X + 0.4) continue; const w = openD(x, z); if (inVale(x, z, 9) || (x < -154 && z < -51 && wayD(x, z) < 1.3)) continue; if (w > 8 || (w > 0 && R() < w / 8)) continue; const v = hyp(x - V.x, z - V.z); if (v < 14 || cropD(x, z) < 0.25) continue;
-      const p = laneAt(x, z) + n3(x * 0.3, 21, z * 0.3) * 0.5; if (p < 1.5 + R() * 0.7) continue; const y = height(x, z); if (y < -0.6 || Math.abs(STREAM.at(x, z).d) < 2.1 || hyp(x - MILL.x, z - MILL.z) < 4 || (hyp(x + 177, z + 40.5) < 6.5 && R() < 0.85) || hyp(x - RING.x, z - RING.z) < 3.4) continue;
-      const camp = hyp(x - CAMP.x, z - CAMP.z) < CAMP.r + 0.5, long = smooth(-0.15, 0.35, n3(x * 0.055, 71, z * 0.055)), up = smooth(7, 13, y), lawn = smooth(4.5, 1.5, p), s = camp ? 0.17 + R() * 0.08 : (0.3 + R() * 0.26) * (1 + long * 0.75) * (1 - lawn * 0.4) * (1 - up * 0.25) * (layer === 'far' ? 1.05 : 1), t = mul(mix(mix(tint(x, z), hex('#e6dc8a'), long * 0.26 + R() * 0.08), hex('#cfc07c'), up * 0.4), 0.84 + R() * 0.16);
-      g.add(x, y, z, R() * 3.1, s * (1.3 + R() * 0.7), s * (0.9 + R() * 0.6), t, (R() - 0.5) * 0.2); if (layer === 'near' && !camp && R() < 0.012 + (n3(x * 0.12, 81, z * 0.12) > 0.22 ? 0.17 : 0)) f.add(x + 0.15, y, z, R() * 3, 0.36 + R() * 0.16, (0.34 + R() * 0.2) * (1 + long * 0.4), FC[Math.floor((n3(x * 0.08, 91, z * 0.08) + 1) * 2.99) % 6]);
-    } });
-    const c = size / 2; jobs.push(() => sown('grass', layer === 'near' ? 'cropN' : 'cropF', layer === 'near' ? 3 : 2, g, x0 + c, z0 + c, REACH[layer] + size * 0.72)); jobs.push(() => sown('flower', 'cropN', 2, f, x0 + c, z0 + c, REACH.near + size * 0.72, 0.6));
+  /** Whether anything grows here, and how near the lanes are; null = bare ground. */
+  const open = (x: number, z: number, chance: number) => {
+    if (x > FARM_X + 0.4) return null; const w = openD(x, z); if (w > 8 || (w > 0 && chance < w / 8) || inVale(x, z, 9) || (x < -154 && z < -51 && wayD(x, z) < 1.3) || hyp(x - V.x, z - V.z) < 14 || cropD(x, z) < 0.25) return null;
+    const p = laneAt(x, z) + n3(x * 0.3, 21, z * 0.3) * 0.5; if (p < 1.5 + chance * 0.7) return null; const y = height(x, z), wet = Math.abs(STREAM.at(x, z).d); if (y < -0.6 || wet < 2.1 || hyp(x - MILL.x, z - MILL.z) < 4 || (hyp(x + 177, z + 40.5) < 6.5 && chance < 0.85) || hyp(x - RING.x, z - RING.z) < 3.4) return null;
+    return { y, p, wet, camp: hyp(x - CAMP.x, z - CAMP.z) < CAMP.r + 0.5, up: smooth(7, 13, y) };
   };
-  for (let x = -250; x < FARM_X; x += 26) for (let z = -126; z < -18; z += 26) if (farmD(x + 13, z + 13) < 20) sow(x, z, 26, 6.2, 'near');
-  for (let x = -250; x < FARM_X; x += 42) for (let z = -130; z < -18; z += 42) if (farmD(x + 21, z + 21) < 32) sow(x, z, 42, 2.1, 'far');
-
-  // long grass and rushes that hang over the banks
-  for (let q = 0; q < 4; q++) jobs.push(() => { const g = new Sown(), f = new Sown(), L = STREAM.len - 9; let cx = 0, cz = 0, n = 0; for (let i = 0; i < 620; i++) { const s = 3 + (q + R()) * L / 4, e = R() < 0.5 ? -1 : 1, w = 2 + R() * R() * 1.7, [x, z, dir] = STREAM.along(s, e * w); if (hyp(x - SPAN.x, z - SPAN.z) < 3.2 || n3(x * 0.25, 33, z * 0.25) < -0.2) continue; const rush = n3(x * 0.4, 44, z * 0.4) > 0.16, h = rush ? 0.95 + R() * 0.4 : 0.42 + R() * 0.25; cx += x; cz += z; n++; g.add(x, height(x, z) - 0.04, z, dir + (R() - 0.5) * 0.8, rush ? 0.6 : 0.85, h, mul(mix(tint(x, z), hex('#8fae62'), 0.5), 0.72 + R() * 0.16), 0.08); if (rush && R() < 0.14) f.add(x, height(x, z), z, R() * 3, 0.4, 0.6, hex('#ffe27a')); } if (n) { sown('grass', 'crop', 3, g, cx / n, cz / n, REACH.mid + 14); sown('flower', 'crop', 2, f, cx / n, cz / n, REACH.mid + 14, 0.6); } });
+  /** What the modelled meadow (meadow.ts) finds here: corn in the wheat fields, long grass by the stream, short grass by the lanes. */
+  const plot = (x: number, z: number, chance: number): Plot | null => {
+    for (const f of FIELDS) if (f.kind === 'wheat') { const e = Math.min(f.w / 2 - Math.abs(x - f.x), f.d / 2 - Math.abs(z - f.z)); if (e > 0) return hyp(x - CROW.x, z - CROW.z) < 1.5 ? null : { y: height(x, z), tall: e < 0.5 ? 0.88 : 1, flowers: e < 0.9 ? 2 : 0.2, tint: [1, 1, 1], corn: true }; }
+    const o = open(x, z, chance); if (!o) return null;
+    return { y: o.y, tall: o.camp ? 0.3 : Math.max(0.3, smooth(1.2, 3.6, o.p)) * (1 - 0.3 * o.up) * (1 + 0.25 * smooth(4.2, 2.6, o.wet)), flowers: o.camp ? 0 : 1 - 0.4 * o.up, tint: [1 + 0.16 * o.up, 1, 1 - 0.1 * o.up] };
+  };
+  // Beyond the modelled blades cards go on to the horizon.
+  const sow = (x0: number, z0: number, size: number, dense: number) => {
+    const g = new Sown(), PARTS = 6, n = size * size * dense / PARTS; for (let part = 0; part < PARTS; part++) jobs.push(() => { for (let i = 0; i < n; i++) {
+      const x = x0 + R() * size, z = z0 + R() * size, o = open(x, z, R()); if (!o) continue;
+      const long = smooth(-0.15, 0.35, n3(x * 0.055, 71, z * 0.055)), s = o.camp ? 0.17 + R() * 0.08 : (0.32 + R() * 0.27) * (1 + long * 0.75) * (1 - smooth(4.5, 1.5, o.p) * 0.4) * (1 - o.up * 0.25), t = mul(mix(mix(tint(x, z), hex('#e6dc8a'), long * 0.26 + R() * 0.08), hex('#cfc07c'), o.up * 0.4), 0.84 + R() * 0.16);
+      g.add(x, o.y, z, R() * 3.1, s * (1.3 + R() * 0.7), s * (0.9 + R() * 0.6), t, (R() - 0.5) * 0.2);
+    } });
+    jobs.push(() => sown('grass', 'cropF', 2, g, x0 + size / 2, z0 + size / 2, REACH.far + size * 0.72));
+  };
+  for (let x = -250; x < FARM_X; x += 42) for (let z = -130; z < -18; z += 42) if (farmD(x + 21, z + 21) < 32) sow(x, z, 42, 2.1);
 
   // ---------- animals ----------
   interface One { x: number; z: number; p: number; s: number; r: number }
@@ -183,19 +192,19 @@ export function buildFarms(stage: Stage, mats: Record<string, Material>, hullMat
   const small = others.filter((m) => /^f1-(tuft|flower|pebble|hen|fly|rail|rod|drywall|shrub|wrock)/.test(m.name)).map((m) => { const b = m.getBoundingInfo().boundingSphere; return { m, x: b.centerWorld.x, z: b.centerWorld.z, r: b.radiusWorld + 72, off: false, mask: m.layerMask }; });
   let clock = 0, active = false, hidden = false;
   return {
-    colliders, soft: { oaks, pines: [pines], poplars: [pops], apples: [apples], bushes: [shrubs] }, /** True once everything has been made. */ get ready() { return !jobs.length; },
+    colliders, soft: { oaks, pines: [pines], poplars: [pops], apples: [apples], bushes: [shrubs] }, /** True once everything has been made. */ get ready() { return !jobs.length; }, plot, /** Land the plot answers for. */ box: [-250, -126, FARM_X, -18] as [number, number, number, number],
     update(_dt: number, time: number, cam: Vector3) {
-      eye.p.copyFrom(cam); water.setVector3('uCam', cam); water.setFloat('uT', time); const wood = cam.x > -92 && cam.z < -100, open = cam.x < -64 && cam.x > -400 && !wood; // later than the old wood, so the two never load at once
+      eye.p.copyFrom(cam); water.setVector3('uCam', cam); water.setFloat('uT', time); const wood = cam.x > -92 && cam.z < -100, west = cam.x < -64 && cam.x > -400 && !wood; // later than the old wood, so the two never load at once
      
       if (wood !== hidden) { hidden = wood; for (const m of [...quads, ...far]) m.setEnabled(!wood); } // nothing of this shows between the old trees
-      if (open && jobs.length) { const t0 = performance.now(); do jobs.shift()!(); while (jobs.length && performance.now() - t0 < 5); }
-      if (!open && !active) return; active = open; if (halo.mat) halo.update(time);
+      if (west && jobs.length) { const t0 = performance.now(); do jobs.shift()!(); while (jobs.length && performance.now() - t0 < 5); }
+      if (!west && !active) return; active = west; if (halo.mat) halo.update(time);
       for (const m of turning) m.rotation.z = time * 0.36 + Math.sin(time * 0.27) * 0.14;
       if (life?.on) graze(time);
       if (time > clock && time - clock < 0.25) return; clock = time; let budget = 4;
       for (const q of small) { const off = cam.x < FARM_X && hyp(cam.x - q.x, cam.z - q.z) > q.r; if (off !== q.off) { q.off = off; q.m.layerMask = off ? 0 : q.mask; } } // the mask, because floor1.ts switches the same meshes on and off itself
       for (const q of zones) {
-        const d = hyp(cam.x - q.x, cam.z - q.z), on = open && d < q.r + (q.on ? 2 : 0) && (q.tall || cam.x < -109), near = on && cam.x < -109 && d < q.dark;
+        const d = hyp(cam.x - q.x, cam.z - q.z), on = west && d < q.r + (q.on ? 2 : 0) && (q.tall || cam.x < -109), near = on && cam.x < -109 && d < q.dark;
         if ((on === q.on && near === q.near) || !(q.list.length || q.cast.length)) { q.on = on; q.near = near; continue; }
         if (!budget--) { clock = -1; break; } // a few at a time; the rest in the next frame
         if (on !== q.on) { q.on = on; for (const m of q.list) m.setEnabled(on); for (const m of q.cast) m.setEnabled(on); }

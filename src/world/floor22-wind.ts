@@ -7,7 +7,7 @@ import type { Bag } from './floor22geo';
  * so a gust can be watched running over the grass, through the branches and into the smoke.
  */
 export const WIND = { x: -0.86, z: -0.51 };
-const GUST = `
+export const GUST = `
 float gust22(vec2 p,float t){ vec2 W=vec2(${WIND.x},${WIND.z}),Q=vec2(-W.y,W.x); float a=dot(p,W),b=dot(p,Q);
   float front=smoothstep(-.35,1.,sin(a*.085-t*.62+1.4*sin(b*.05+t*.11)+.7*sin(b*.115-a*.04)));
   float puff=.5+.5*sin(a*.42-t*2.9+1.3*sin(b*.31+t*.4)); return .16+front*(.34+.5*puff); }`;
@@ -64,7 +64,7 @@ export class FlapPlugin extends MaterialPluginBase {
       CUSTOM_VERTEX_DEFINITIONS: `#ifdef FLAP22\nattribute float flap;${GUST}\n#endif`,
       CUSTOM_VERTEX_UPDATE_WORLDPOS: `
 #ifdef FLAP22
-  { float g=gust22(worldPos.xz,flapT), w=dot(worldPos.xz,vec2(1.9,2.3)); worldPos.xz+=vec2(${WIND.x},${WIND.z})*flap*(g*.42+(.10+.22*g)*sin(flapT*(3.+g)-flap*2.6+w)); worldPos.y+=flap*g*(.12+.08*sin(flapT*5.1+w*1.7)); }
+  { float g=gust22(worldPos.xz,flapT), w=dot(worldPos.xz,vec2(1.9,2.3)); worldPos.xz+=vec2(${WIND.x},${WIND.z})*flap*(g*.42+(.10+.22*g)*sin(flapT*3.+g*2.4-flap*2.6+w)); worldPos.y+=flap*g*(.12+.08*sin(flapT*5.1+w*1.7)); }
 #endif` };
   }
 }

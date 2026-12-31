@@ -8,16 +8,18 @@ import { conifer, farTree, flowers, tuft } from './floor22trees';
 import { birch, fern, floatGlass, mushrooms, planted, shrub, woodlandTex, cellUV, type Batch, type Spot } from './floor22-plants';
 import { BRIDGE, bridgeLocal, bridgeY, CAVE, CAVE_Y, caveLocal, caveWorld, cragK, CRAGS, cragTop, DEF, groundCol, groundY, inCamp, inGlade, Land, landD, lineD, lodgeLocal, natD, nCrag, near, nearestWild, STAIR, stairY, STREAM, streamAt, TARN, tarnD, TRAILS, trailD, VILLAGE, VY, walkD, wildD, WILDS } from './floor22-land';
 import { buildVillage, hang, HOUSES, raised, WELL, type VKit } from './floor22-village';
+import { birchTex } from './tree-tex';
 import { gild, glade, goldAt, lodge } from './floor22-lodge';
 import { Brook, Drift, FlapPlugin, GroundMist, GustPlugin, Smoke } from './floor22-wind';
 
 export interface WildsIn {
+  /** Photo leaves, see tree-tex.ts. */ pic: ImageBitmap | null;
   bag: Bag; mood: Mood; data: BaseTexture; land: Land; colliders: Circle[];
   mats: { wood: Material; stone: Material; ground: Material; roof: Material; cloth: Material; glow: Material; bark: Material; leaf: Material; grass: Material; pine: Material; flower: Material };
   /** Trees the lake side already has, and the raised walkway to keep clear of. */
   taken: [number, number][]; nearWalk(x: number, z: number): boolean;
 }
-export interface Wilds { kits: VKit[]; mist: number; /** Evening light of the lodge's clearing, by camera distance. */ gold: number; /** 1 = down in the gorge: no leaves or spores in the air, and its walls hide the whole wood. */ calm: number; update(dt: number, time: number, cam: Vector3, clear: number): void }
+export interface Wilds { kits: VKit[]; /** Places for grass and flowers; floor22.ts plants them together with its own. */ grass: Spot[]; bloom: Spot[]; mist: number; /** Evening light of the lodge's clearing, by camera distance. */ gold: number; /** 1 = down in the gorge: no leaves or spores in the air, and its walls hide the whole wood. */ calm: number; update(dt: number, time: number, cam: Vector3, clear: number): void }
 const TAU = Math.PI * 2, MOSS = hex('#86a24d'), TEAL: RGB = [0.16, 0.85, 0.78];
 const newKit = (): VKit => ({ wood: new Geo(), stone: new Geo(), roof: new Geo(), cloth: new Geo(), glass: new Geo(), flap: new Geo(), flapW: [], net: new Geo(), netW: [], flames: [], halos: [], pools: [], colliders: [], lamps: [], smoke: [], turf: [] });
 
@@ -169,15 +171,15 @@ export function buildWilds(o: WildsIn): Wilds {
   lodge(kits[5], land); const goldBeams: typeof beams = [], goldMist = glade(kits[5], land, { grass: grassAt, shrub: shrubAt, bloom: bloomAt, fern: fernAt, tree }, (x, z, w, q) => { const y = gy(x, z); goldBeams.push({ a: [x + 17, y + 13, z - 8.3], b: [x, y - 0.4, z], w0: w * 0.6, w1: w, k: q }); });
 
   // ---------- meshes ----------
-  const tex = bag.add(woodlandTex(scene)), leaf2 = bag.add(toon(scene, 'wood22leaf', '#ffffff', { map: tex, rim: 0, rough: 0.9, twoSided: true })), frond = bag.add(toon(scene, 'wood22frond', '#ffffff', { map: tex, rim: 0, rough: 0.95 })), netM = bag.add(toon(scene, 'net22', '#ffffff', { map: tex, rim: 0, rough: 0.95 })), flapM = bag.add(toon(scene, 'flap22', '#ffffff', { rim: 0.15, rough: 0.92 })), silkM = bag.add(toon(scene, 'silk22', '#ffffff', { rim: 0.5, rough: 0.6, alpha: 0.42 })), floatM = bag.add(toon(scene, 'float22', '#ffffff', { rim: 0.8, rough: 0.15, emissive: '#0a2422' }));
+  const tex = bag.add(woodlandTex(scene, o.pic)), leaf2 = bag.add(toon(scene, 'wood22leaf', '#ffffff', { map: tex, rim: 0, rough: 0.9, twoSided: true })), frond = bag.add(toon(scene, 'wood22frond', '#ffffff', { map: tex, rim: 0, rough: 0.95 })), netM = bag.add(toon(scene, 'net22', '#ffffff', { map: tex, rim: 0, rough: 0.95 })), flapM = bag.add(toon(scene, 'flap22', '#ffffff', { rim: 0.15, rough: 0.92 })), silkM = bag.add(toon(scene, 'silk22', '#ffffff', { rim: 0.5, rough: 0.6, alpha: 0.42 })), floatM = bag.add(toon(scene, 'float22', '#ffffff', { rim: 0.8, rough: 0.15, emissive: '#0a2422' }));
   for (const m of [leaf2, frond, netM] as StandardMaterial[]) { m.transparencyMode = Material.MATERIAL_ALPHATEST; m.alphaCutOff = 0.4; m.useAlphaFromDiffuseTexture = true; m.backFaceCulling = false; m.twoSidedLighting = false; } flapM.backFaceCulling = netM.backFaceCulling = silkM.backFaceCulling = false;
   new GustPlugin(leaf2, mood, { lean: 0.0032, branch: 0.045, flutter: 0.035, freq: 1.5, sheen: 0.14 }); new GustPlugin(frond, mood, { lean: 0.13, branch: 0.16, flutter: 0.012, freq: 3.2, sheen: 0.2 }); new GustPlugin(floatM, mood, { lean: 0.42, branch: 0, flutter: 0, freq: 2.4, hang: true }); for (const m of [netM, flapM, silkM]) new FlapPlugin(m, mood);
   const batches: Batch[] = [], add = (m: Mesh, at: Spot[], q: Parameters<typeof planted>[4] = {}, wide: false | 1 | 3 = false) => { batches.push(...planted(bag, m, at, wide === 1 ? () => 0 : wide ? (x, z) => [0, 0, 0, 0, 1, 0][nearestWild(x, z)] : nearestWild, q)); };
   for (const kd of [0, 1, 2, 3, 4] as const) { const near2 = tree[kd].filter((t) => wildD(t.x, t.z) < 4), rest = tree[kd].filter((t) => wildD(t.x, t.z) >= 4); for (const [l, cast] of [[near2, true], [rest, false]] as const) { if (!l.length) continue; const t = conifer(scene, kd, mats.bark, mats.leaf); add(t.trunk, l, { cast, receive: true }, cast ? 3 : 1); add(t.crown, l, { cast }, cast ? 3 : 1); } }
-  { const t = birch(scene, mats.bark, leaf2); add(t.trunk, birchAt, { cast: true, receive: true }, 3); add(t.crown, birchAt, { cast: true }, 3); }
+  { const t = birch(scene, bag.add(toon(scene, 'birch22', '#ffffff', { map: bag.add(birchTex(scene)), rim: 0.15, rough: 0.8 })), leaf2); add(t.trunk, birchAt, { cast: true, receive: true }, 3); add(t.crown, birchAt, { cast: true }, 3); }
   { const G = new Geo(), uv = cellUV(0, true); for (let k = 0; k < 4; k++) { const g = k / 4 * Math.PI, t = (k % 2 ? 0.5 : -0.4), dx = Math.cos(g), dz = Math.sin(g), pt = (a: number, b: number): P => [dx * a - dz * b * t, b * 0.85, dz * a + dx * b * t]; G.face([pt(-1, -1), pt(1, -1), pt(1, 1), pt(-1, 1)], [[-0.4, 0.4, 0], [0.4, 0.4, 0], [0.3, 1, 0], [-0.3, 1, 0]], uv, [hex('#6f9348'), hex('#6f9348'), hex('#bccb66'), hex('#bccb66')]); } add(G.build('spray22', leaf2, scene), sprayAt, {}, 3); }
-  add(fern(scene, frond), fernAt, { receive: true, far: 58 }, 3); add(shrub(scene, frond), shrubAt, { receive: true, far: 75 }, 3); add(tuft(scene, 'grass22w', mats.grass as StandardMaterial, [0, 0], 1.05, 0.62, 2, '#5d8445', '#c3cf62', 0.08), grassAt.concat(kits[4].turf), { receive: true, far: 52 }); add(tuft(scene, 'reed22w', mats.grass as StandardMaterial, [1, 0], 1.0, 1.7, 3, '#5f7d4a', '#cdc777', 0.1), reedAt, { receive: true, far: 60 }, 3);
-  add(flowers(scene, mats.flower as StandardMaterial), bloomAt.concat(kits[4].turfBloom ?? []), { receive: true, far: 45 }, 3); add(mushrooms(scene, 'shroomA', mats.cloth, hex('#b5573c'), hex('#e6d6b8'), hex('#e9dfca'), 3), shroomA, { receive: true, far: 42 }, 3); add(mushrooms(scene, 'shroomB', mats.glow, [0.22, 0.72, 0.66], [0.55, 1, 0.9], [0.5, 0.66, 0.6], 8), shroomB, { far: 42 }, 3); add(floatGlass(scene, floatM), floatAt, { far: 60 }, 3);
+  add(fern(scene, frond), fernAt, { receive: true, far: 58 }, 3); add(shrub(scene, frond), shrubAt, { receive: true, far: 75 }, 3); add(tuft(scene, 'reed22w', mats.grass as StandardMaterial, [1, 0], 1.0, 1.7, 3, '#5f7d4a', '#cdc777', 0.1), reedAt, { receive: true, far: 60 }, 3);
+  add(mushrooms(scene, 'shroomA', mats.cloth, hex('#b5573c'), hex('#e6d6b8'), hex('#e9dfca'), 3), shroomA, { receive: true, far: 42 }, 3); add(mushrooms(scene, 'shroomB', mats.glow, [0.22, 0.72, 0.66], [0.55, 1, 0.9], [0.5, 0.66, 0.6], 8), shroomB, { far: 42 }, 3); add(floatGlass(scene, floatM), floatAt, { far: 60 }, 3);
   add(farTree(scene, mats.pine), far, {}, 3);
   const contact = (p: P, _n: P, c: RGB): RGB => { if (p[0] < -8 && p[1] < 6) { const h = p[1] - gy(p[0], p[2]); if (h < 0.7 && h > 0.05) { const s = 0.72 + 0.28 * smooth(0, 0.7, h); c = [c[0] * s, c[1] * s, c[2] * s]; } } const g = goldAt(p[0], p[2]); return g > 0 ? gild(c, g) : c; };
   const casters: { mesh: Mesh; x: number; z: number; r: number; on: boolean }[] = batches.filter((b) => b.cast).map((b) => ({ ...b, on: false })); bag.add({ dispose() { for (const c of casters) bag.stage.shadows.removeShadowCaster(c.mesh, false); } });
@@ -202,7 +204,7 @@ export function buildWilds(o: WildsIn): Wilds {
   const shafts = new Shafts(bag, 'shaft22w', beams, new Color3(1, 0.92, 0.66)), spores = new Motes(bag, 'spore22', { n: 90, box: new Vector3(26, 5, 26), y0: 0.6, size: 0.05, fall: 0.1, color: new Color3(0.45, 1, 0.85), add: true, twinkle: 0.9 });
   for (const k of kits) o.colliders.push(...k.colliders);
 
-  let deep = 0; const out: Wilds = { kits, mist: 0, gold: 0, calm: 0,
+  let deep = 0; const out: Wilds = { kits, grass: grassAt.concat(kits[4].turf), bloom: bloomAt.concat(kits[4].turfBloom ?? []), mist: 0, gold: 0, calm: 0,
     update(dt, time, cam, clear) {
       const wd = wildD(cam.x, cam.z), vd = Math.hypot(cam.x - VILLAGE.x, cam.z - VILLAGE.z); deep = smooth(5, -5, wd) * smooth(3, 14, walkD(cam.x, cam.z)); out.mist = deep * (0.12 + 0.88 * smooth(14, 26, vd));
       for (const b of batches) { const on = out.calm < 1 && Math.hypot(cam.x - b.x, cam.z - b.z) - b.r < b.far && (b.far > 100 || wd < b.far * 0.75); if (b.mesh.isEnabled(false) !== on) b.mesh.setEnabled(on); } for (const p of parts) { const on = out.calm < 1 && Math.hypot(cam.x - p.x, cam.z - p.z) < p.far; if (p.mesh.isEnabled(false) !== on) p.mesh.setEnabled(on); }

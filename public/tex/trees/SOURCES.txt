@@ -1,0 +1,4 @@
+Pictures for the hand-built trees of floors 1 and 22, put together by model-lab/trees/tex.py from pictures the game already ships. Every source is CC0 1.0 (public domain).
+leaf.webp    clump of leaves and pine bough, from ../land/leaf_c.webp: ambientCG LeafSet014 and others, listed in ../land/SOURCES.txt
+bark_c, bark_n   from ../forest/bark1: ambientCG Bark001, https://ambientcg.com/view?id=Bark001
+Licence: https://docs.ambientcg.com/license/

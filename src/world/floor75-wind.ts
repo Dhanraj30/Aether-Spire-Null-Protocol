@@ -1,7 +1,9 @@
-import { Color3, Constants, Material, MaterialDefines, MaterialPluginBase, Matrix, Mesh, Quaternion, type Scene, type ShaderMaterial, UniformBuffer, Vector3, VertexData, type BaseTexture } from '@babylonjs/core';
+import { Color3, Constants, Material, MaterialDefines, MaterialPluginBase, Matrix, Mesh, Quaternion, type Scene, type ShaderMaterial, UniformBuffer, Vector3, Vector4, VertexData, type BaseTexture } from '@babylonjs/core';
 import { fx, FX_FOG, FX_HEAD, type FlameSpot, type Mood } from './flame';
 import { Geo, hex, noise, rng, type Bag, type Lamp, type P, type RGB } from './floor22geo';
 import { toonLook } from '../render/toon';
+import { buildMeadow, type Eye, GRASS_LIB, GRASS_UNIFORMS, grassMove, type Meadow, type Wind } from './meadow';
+import { tread } from './tread';
 
 /**
  * One wind for everything outdoors on floor 75. Gusts are fronts that cross the land from the south-west, so grass,
@@ -48,63 +50,35 @@ const AIR = `uniform vec4 uMist; uniform vec4 uAmb; uniform float uMoon;
 vec3 air(vec3 c,vec3 p){ float d=distance(p,uCam); float m=(1.-exp(-d*uMist.w))*exp(-max(p.y,0.)*uAmb.w); c=mix(c,uMist.rgb,clamp(m,0.,.8)); return mix(uFog.rgb,c,fogK(p)); }`;
 
 export interface Blade { x: number; y: number; z: number; s: number; ry: number; tone: number; cool: number; warm: number }
-/** Grass and flowers. Each patch is one thin-instanced draw, dropped when it lies far from the camera. */
-export class Meadow {
-  private mat: ShaderMaterial; private patches: { m: Mesh; x: number; z: number }[] = [];
-  constructor(private bag: Bag, private mood: Mood) {
-    this.mat = fx(bag, 'grass75', `${FX_HEAD} attribute vec4 color; attribute vec4 fdata; varying vec3 vP; varying vec3 vC; varying vec3 vL; varying float vE;
-${GUST}
+/** Grass and flowers of the night: the plants of meadow.ts under this floor's moon, lamps and mist. */
+export class NightMeadow {
+  private meadow: Meadow; private mat!: ShaderMaterial; private own = GRASS_UNIFORMS.map(() => new Vector4()); /* a material keeps the vector it is given, so each needs its own */
+  constructor(bag: Bag, private mood: Mood, blades: Blade[], blooms: Blade[]) {
+    const wind: Wind = { glsl: GUST, gust: 'gust75(o.xz,t)', dir: [WIND.x, WIND.z], lean: 0.2 }, of = (l: Blade[], k: number) => l.map((b) => ({ x: b.x, y: b.y, z: b.z, s: b.s * k, ry: b.ry, c: [b.tone, b.cool, b.warm] as RGB }));
+    this.meadow = bag.add(buildMeadow({ stage: bag.stage, seed: 7575, night: true, wind, old: { grass: of(blades, 1.36), bloom: of(blooms, 1.5), more: 0.35 }, mat: (eye, far) => {
+      this.eye = eye; this.far = far; const blank = GRASS_UNIFORMS.map((u) => `uniform vec4 ${u};`).join(' ');
+      return (this.mat = fx(bag, 'grass75', `${FX_HEAD} ${blank} varying vec3 vP; varying vec3 vC; varying vec3 vL; varying float vE; ${GRASS_LIB} ${GUST}
 #include<instancesDeclaration>
 void main(){
 #include<instancesVertex>
-  vec4 w=finalWorld*vec4(position,1.); vec3 o=finalWorld[3].xyz; float h=w.y-o.y, sc=length(finalWorld[1].xyz), k=clamp(position.y,0.,1.4);
-  float g=gust75(o.xz,uT), r=sin(uT*(3.1+fdata.x)+o.x*2.3+o.z*1.9+position.x*6.);
-  float b=k*k*sc*(.10+.80*g)+k*k*sc*(.03+.07*g)*r; w.xz+=vec2(.83,.557)*b; w.y-=b*b/(sc*1.7)*.8;
-  vP=w.xyz; float sheen=g*g*k; vC=color.rgb*(.55+.45*fdata.x)*(1.+sheen*2.1)+vec3(.06,.105,.145)*sheen*(1.-color.a); vE=color.a*(.65+.35*sin(uT*.9+o.x*1.3+o.z*.7)+g*.55); vL=vec3(fdata.y,fdata.z,.42+.58*k);
-  gl_Position=viewProjection*w; }`,
-    `precision highp float; varying vec3 vP; varying vec3 vC; varying vec3 vL; varying float vE; uniform vec3 uCool; uniform vec3 uWarm; ${FX_FOG} ${AIR}
+  vec4 w4=finalWorld*vec4(position,1.); vec3 o=finalWorld[3].xyz, p=w4.xyz; ${grassMove(wind, 'p')}
+  // Instance colour: tone, light of the cool lamps, light of the warm ones. Petals (red + 2, bright) glow by themselves.
+  float k=splat.a, s=vMd.a*vMd.a, fl=step(1.5,splat.r)*smoothstep(.42,.75,dot(vMd.rgb,vec3(.33)));
+  vP=p; vC=vMd.rgb*(.55+.45*instanceColor.x)*(1.+s*2.1)+vec3(.06,.105,.145)*s*(1.-fl); vE=fl*(.65+.35*sin(uT*.9+o.x*1.3+o.z*.7)+vMd.a*.55); vL=vec3(instanceColor.y,instanceColor.z,.42+.58*k);
+  gl_Position=viewProjection*vec4(p,1.); }`,
+      `precision highp float; varying vec3 vP; varying vec3 vC; varying vec3 vL; varying float vE; uniform vec3 uCool; uniform vec3 uWarm; ${FX_FOG} ${AIR}
 void main(){ vec3 c=vC*(uAmb.rgb+vec3(.55,.62,.78)*uMoon)*vL.z; c+=vC*(uCool*vL.x+uWarm*vL.y)*vL.z*1.1; c+=vec3(.50,.76,1.)*vE*.44; gl_FragColor=vec4(air(c,vP),1.); }`,
-    { attributes: ['color', 'fdata'], uniforms: ['uCool', 'uWarm', 'uMist', 'uAmb', 'uMoon'], blend: 'none' });
+      { attributes: ['splat'], uniforms: ['uCool', 'uWarm', 'uMist', 'uAmb', 'uMoon', ...GRASS_UNIFORMS], blend: 'none' }));
+    } }));
   }
-  /** One clump about a unit tall. Vertex alpha is glow. */
-  static tuft(scene: Scene, seed: number, blades = 12): Mesh {
-    const r = rng(seed), p: number[] = [], c: number[] = [], ix: number[] = [], lo = hex('#0d1519'), hi = hex('#4a6470');
-    for (let k = 0; k < blades; k++) {
-      const g = r() * 6.283, d = Math.sqrt(r()) * 0.42, x = Math.cos(g) * d, z = Math.sin(g) * d, f = r() * 6.283, h = 0.55 + r() * 0.5, w = 0.011 + r() * 0.012, l = 0.12 + r() * 0.26, cx = Math.cos(f) * w, cz = Math.sin(f) * w, lx = Math.cos(g + r()) * l, lz = Math.sin(g + r()) * l, b = p.length / 3;
-      for (const [t, q] of [[0, 1], [0.5, 0.85]] as const) for (const s of [-1, 1]) { p.push(x + cx * s * q + lx * t * t, h * t, z + cz * s * q + lz * t * t); c.push(...lo.map((v, i) => v + (hi[i] - v) * t * 0.8), 0); }
-      p.push(x + lx, h, z + lz); c.push(...hi, 0); ix.push(b, b + 1, b + 3, b, b + 3, b + 2, b + 2, b + 3, b + 4);
-    }
-    return raw(scene, 'tuft75', p, c, ix);
+  private eye: Eye = { x: 0, z: 0, t: 0, up: 1 }; private far = 60;
+  update(dt: number, time: number, cam: Vector3, yaw: number, lens: Vector3, moon: number, reach: number) {
+    const L = toonLook, m = this.mat, v = this.own; m.setVector4('uMist', v4(L.mist, L.mistDensity)); m.setVector4('uAmb', v4(L.shadow, L.mistFalloff)); m.setFloat('uMoon', moon); m.setColor3('uCool', this.mood.torch); m.setColor3('uWarm', this.mood.warm);
+    this.meadow.update(dt, time, cam, yaw, reach); m.setVector4('mdW', v[0].set(this.eye.t, this.far * reach, this.eye.x, this.eye.z)); m.setVector4('mdE', v[1].set(lens.x, lens.y, lens.z, this.eye.up)); const a = tread.at; for (let i = 0; i < tread.n; i++) m.setVector4('mdT' + i, v[i + 2].set(a[i * 4], a[i * 4 + 1], a[i * 4 + 2], a[i * 4 + 3]));
   }
-  /** Pale night flowers: nodding stars on thin stems. */
-  static bloom(scene: Scene, seed: number): Mesh {
-    const r = rng(seed), p: number[] = [], c: number[] = [], ix: number[] = [];
-    for (let k = 0; k < 4; k++) {
-      const g = r() * 6.283, d = Math.sqrt(r()) * 0.4, x = Math.cos(g) * d, z = Math.sin(g) * d, h = 0.55 + r() * 0.55, b = p.length / 3, R = 0.075 + r() * 0.05;
-      p.push(x - 0.008, 0, z, x + 0.008, 0, z, x + 0.03, h, z + 0.02); c.push(0.05, 0.09, 0.1, 0, 0.05, 0.09, 0.1, 0, 0.2, 0.3, 0.34, 0); ix.push(b, b + 1, b + 2);
-      const n = p.length / 3; p.push(x + 0.03, h - 0.02, z + 0.02); c.push(0.9, 0.95, 0.8, 1.2);
-      for (let q = 0; q < 10; q++) { const a = q / 10 * 6.283 + g, e = q % 2 ? 0.34 : 1; p.push(x + 0.03 + Math.cos(a) * R * e, h + (q % 2 ? 0 : 0.03), z + 0.02 + Math.sin(a) * R * e); c.push(0.62, 0.76, 0.95, q % 2 ? 0.8 : 0.42); ix.push(n, n + 1 + q, n + 1 + (q + 1) % 10); }
-    }
-    return raw(scene, 'bloom75', p, c, ix);
-  }
-  /** Spreads one plant over the land in square patches. */
-  plant(make: () => Mesh, at: Blade[], cell = 17) {
-    const by = new Map<string, Blade[]>(); for (const b of at) { const k = `${Math.floor(b.x / cell)},${Math.floor(b.z / cell)}`; (by.get(k) ?? by.set(k, []).get(k)!).push(b); }
-    const t = new Matrix(), q = new Quaternion(), s = new Vector3(), p = new Vector3(); let first: Mesh | null = null;
-    for (const list of by.values()) {
-      // Patches share the clump's vertex buffers; only the instance data differs.
-      const src = make(), mx = new Float32Array(list.length * 16), d = new Float32Array(list.length * 4); let x = 0, z = 0; first ??= src;
-      list.forEach((b, k) => { s.set(b.s, b.s, b.s); Quaternion.RotationYawPitchRollToRef(b.ry, 0, 0, q); p.set(b.x, b.y, b.z); Matrix.ComposeToRef(s, q, p, t); t.copyToArray(mx, k * 16); d.set([b.tone, b.cool, b.warm, 0], k * 4); x += b.x / list.length; z += b.z / list.length; });
-      src.thinInstanceSetBuffer('matrix', mx, 16, true); src.thinInstanceSetBuffer('fdata', d, 4, true); src.material = this.mat; src.isPickable = false; src.freezeWorldMatrix(); src.thinInstanceRefreshBoundingInfo(true); src.doNotSyncBoundingInfo = true; this.bag.add(src); this.patches.push({ m: src, x, z });
-    }
-  }
-  update(cam: Vector3, moon: number) {
-    const L = toonLook, m = this.mat; m.setVector4('uMist', v4(L.mist, L.mistDensity)); m.setVector4('uAmb', v4(L.shadow, L.mistFalloff)); m.setFloat('uMoon', moon); m.setColor3('uCool', this.mood.torch); m.setColor3('uWarm', this.mood.warm);
-    for (const p of this.patches) { const on = Math.hypot(p.x - cam.x, p.z - cam.z) < 52; if (p.m.isEnabled() !== on) p.m.setEnabled(on); }
-  }
+  hide() { this.meadow.hide(); }
 }
 const v4 = (c: Color3, w: number) => ({ x: c.r, y: c.g, z: c.b, w }) as any;
-function raw(scene: Scene, name: string, p: number[], c: number[], ix: number[]): Mesh { const m = new Mesh(name, scene), d = new VertexData(); d.positions = p; d.colors = c; d.indices = ix; d.applyToMesh(m); return m; }
 /** Light that lamps throw on a plant standing here. */
 export function lampAt(lamps: Lamp[], x: number, y: number, z: number): [number, number] { let a = 0, b = 0; for (const l of lamps) { const d = Math.hypot(l.x - x, l.y - y, l.z - z); if (d < l.r) { const k = l.k * (1 - d / l.r) ** 2 * 0.8; if (l.ch) b += k; else a += k; } } return [a, b]; }
 

@@ -19,8 +19,8 @@ export function conifer(scene: Scene, kind: 0 | 1 | 2 | 3 | 4, bark: Material, l
   const r = rng(100 + kind * 7), H = [17, 20, 25, 32, 6.4][kind], y0 = [2.6, 3.4, 9.5, 11.5, 0.4][kind], R = [3.3, 5.4, 4.9, 6.4, 1.9][kind], tiers = [13, 13, 9, 11, 9][kind], tall = kind === 2 || kind === 3;
   const lean = [0, 0.3, 1.1, 1.4, 0.1][kind], ax = (y: number): P => [Math.sin(y / H * 1.7) * lean, y, Math.sin(y / H * 2.6) * lean * 0.6];
   const T = new Geo(); T.uv = 0.35; const r0 = [0.38, 0.52, 0.55, 0.92, 0.09][kind];
-  T.sheet(9, 9, (u, v) => { const y = v * H * 0.96, g = u * Math.PI * 2, c = ax(y), root = Math.pow(1 - v, 14) * (0.9 + 0.5 * Math.sin(g * 5)), q = r0 * (1 - v * 0.93) * (1 + root); return [c[0] + Math.cos(g) * q, y - 0.25, c[2] + Math.sin(g) * q]; },
-    (p) => { const c = ax(p[1]); return [p[0] - c[0], 0, p[2] - c[2]]; }, { loop: true, uv: (u, v) => [u * 2, v * H * 0.3], col: (p) => mix3(hex('#a87c5e'), hex('#5d4a44'), Math.min(1, p[1] / y0 * 0.8)) });
+  T.sheet(13, 11, (u, v) => { const y = v * H * 0.96, g = u * Math.PI * 2, c = ax(y), root = Math.pow(1 - v, 14) * (0.9 + 0.5 * Math.sin(g * 5)), q = r0 * (1 - v * 0.93) * (1 + root); return [c[0] + Math.cos(g) * q, y - 0.25, c[2] + Math.sin(g) * q]; },
+    (p) => { const c = ax(p[1]); return [p[0] - c[0], 0, p[2] - c[2]]; }, { loop: true, uv: (u, v) => [u * Math.max(1, Math.round(r0 * 4.4)), v * H * 0.55], col: (p) => mix3(hex('#a98a70'), hex('#6f5a50'), Math.min(1, p[1] / y0 * 0.8)) });
   if (tall) { T.tint('#6b5348'); for (let k = 0; k < 7; k++) { const y = 3.5 + k * 0.95, g = r() * 6.3, c = ax(y); T.beam(c, [c[0] + Math.cos(g) * 1.1, y + 0.1 - r() * 0.4, c[2] + Math.sin(g) * 1.1], 0.06, 4, 0.02, false); } }
   const C = new Geo(), dark = hex('#3f7060'), mid = hex('#548553'), tip = hex('#96b45c');
   for (let k = 0; k < tiers; k++) {

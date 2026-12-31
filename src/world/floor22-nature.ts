@@ -13,10 +13,10 @@ import { type Bag, clamp, lerp, noise, norm, type P, rng, smooth } from './floor
 const TAU = Math.PI * 2;
 /** Squares of leaves.webp as texture corners: left-bottom, right-bottom, right-top, left-top. */
 const cell = (x: number, y: number, w: number, h: number): [number, number][] => { const a = x / 1024, b = (x + w) / 1024, c = 1 - (y + h) / 1024, d = 1 - y / 1024; return [[a, c], [b, c], [b, d], [a, d]]; };
-const FROND = [0, 1, 2].map((k) => cell(k * 128 + 3, 4, 122, 760)), TUFT = cell(2, 770, 380, 253), SPRAY = [cell(385, 1, 638, 510), cell(385, 513, 638, 510)];
+const FROND = [0, 1, 2].map((k) => cell(k * 128 + 3, 4, 122, 760)), SPRAY = [cell(385, 1, 638, 510), cell(385, 513, 638, 510)];
 
 export interface NatureGround { mesh: Mesh; x: number; z: number; r: number }
-export interface Nature { /** 0..1: how far the camera is inside each place. */ bamboo: number; gorge: number; update(dt: number, time: number, cam: { x: number; y: number; z: number }): void }
+export interface Nature { /** Places for grass; floor22.ts plants them with its own. */ grass: Spot[]; /** 0..1: how far the camera is inside each place. */ bamboo: number; gorge: number; update(dt: number, time: number, cam: { x: number; y: number; z: number }): void }
 
 /** Bamboo: one culm, bent over at the top, and its leaves. Both stand on the same root, so the wind moves them together. */
 const HIGH = 12.5, lean = (h: number) => 1.5 * h * h * h, girth = (h: number) => 0.058 * (1 - h * 0.72);
@@ -35,7 +35,6 @@ function fern(fronds: number, seed: number): Nat {
     for (let j = 0; j < n; j++) { const A = pts[j], B = pts[j + 1], v0 = lerp(uv[0][1], uv[3][1], j / n), v1 = lerp(uv[0][1], uv[3][1], (j + 1) / n), e = (p: P, m: number): P => [p[0] - s * w * m, p[1] + 0.012 * Math.abs(m), p[2] + c * w * m], N: P = norm([c * 0.35, 1, s * 0.35]); G.card([e(A, -1), e(A, 1), e(B, 1), e(B, -1)], [N, N, N, N], [[uv[0][0], v0], [uv[1][0], v0], [uv[1][0], v1], [uv[0][0], v1]]); }
   } return G;
 }
-function tuft(cards: number): Nat { const G = new Nat(); for (let k = 0; k < cards; k++) { const g = k / cards * Math.PI + 0.3, c = Math.cos(g) * 0.5, s = Math.sin(g) * 0.5, t = 0.12 * (k % 2 ? 1 : -1), N: P = [0, 1, 0]; G.card([[-c, -0.02, -s], [c, -0.02, s], [c - s * t, 0.62, s + c * t], [-c - s * t, 0.62, -s + c * t]], [N, N, N, N], TUFT); } return G; }
 
 /** Way lantern of the bamboo path: stepped foot, waisted post, a lamp room with one round eye on each side, a wide roof with lifted corners, and a coiled bud on top. */
 function lantern(): Nat {
@@ -55,8 +54,8 @@ export function buildNature(o: { bag: Bag; mood: Mood; data: BaseTexture; land: 
   const gone: Mesh[] = [], batches: (Batch & { near?: number })[] = [], shown = new Map<Mesh, boolean>();
   const mat = (n: string, q: Parameters<typeof natureMat>[4]) => bag.add(natureMat(scene, n, tex, nz, q));
   const mStone = mat('natStone', { mode: 'rock', layer: LAYER.slab, scale: 0.75, moss: 0.36, tint: [1.15, 1.12, 1.0], sat: 0.5 }), mSlab = mat('natSlab', { mode: 'rock', layer: LAYER.slab, scale: 0.42, moss: 0.06, tint: [2.5, 2.2, 1.8], sat: 1 }), mBank = mat('natBank', { mode: 'rock', layer: LAYER.slab, scale: 0.34, moss: 0.40, tint: [1.65, 1.55, 1.4], sat: 1 });
-  const mCulm = mat('natCulm', { mode: 'culm' }), mLeaf = mat('natLeaf', { mode: 'leaf', tint: [0.46, 0.62, 0.56], sat: 0.6, rough: 0.42 }), mFern = mat('natFern', { mode: 'leaf', tint: [0.9, 0.9, 0.7], sat: 0.8, rough: 0.6 }), mGrass = mat('natGrass', { mode: 'leaf', tint: [0.85, 0.85, 0.55], sat: 0.75, rough: 0.65 });
-  const sway = { lean: 0.0042, branch: 0, flutter: 0, freq: 1.15 }; new GustPlugin(mCulm, mood, sway); new GustPlugin(mLeaf, mood, { ...sway, branch: 0.03, flutter: 0.03, sheen: 0.12 }); new GustPlugin(mFern, mood, { lean: 0.14, branch: 0.10, flutter: 0.008, freq: 3 }); new GustPlugin(mGrass, mood, { lean: 0.22, branch: 0, flutter: 0.006, freq: 4 });
+  const mCulm = mat('natCulm', { mode: 'culm' }), mLeaf = mat('natLeaf', { mode: 'leaf', tint: [0.46, 0.62, 0.56], sat: 0.6, rough: 0.42 }), mFern = mat('natFern', { mode: 'leaf', tint: [0.9, 0.9, 0.7], sat: 0.8, rough: 0.6 });
+  const sway = { lean: 0.0042, branch: 0, flutter: 0, freq: 1.15 }; new GustPlugin(mCulm, mood, sway); new GustPlugin(mLeaf, mood, { ...sway, branch: 0.03, flutter: 0.03, sheen: 0.12 }); new GustPlugin(mFern, mood, { lean: 0.14, branch: 0.10, flutter: 0.008, freq: 3 });
   const cellOf = (q: number) => (x: number, z: number) => Math.floor((x + 200) / q) * 1000 + Math.floor((z + 300) / q);
   const add = (m: Mesh, at: Spot[], size: number, far: number, cast = false, near?: number, receive = true) => { for (const b of planted(bag, m, at, cellOf(size), { cast, receive, far, pad: 1.5 })) { batches.push({ ...b, near }); b.mesh.setEnabled(false); gone.push(b.mesh); } };
   const still = (m: Mesh, far: number, cast: boolean) => { bag.still(m); const e = m.getBoundingInfo().boundingSphere; batches.push({ mesh: m, x: e.centerWorld.x, z: e.centerWorld.z, r: e.radiusWorld, far, cast }); m.setEnabled(false); };
@@ -118,7 +117,7 @@ export function buildNature(o: { bag: Bag; mood: Mood; data: BaseTexture; land: 
   // ==================== the gorge ====================
   const own = batches.length, watery: Mesh[] = [], gorge = buildGorge({ bag, land, data: o.data, pine: o.pine, r, solid, mat, add, still, plants: (f, g) => { fernAt.push(...f); grassAt.push(...g); }, fxMesh: (m) => { watery.push(m); m.setEnabled(false); } });
   const upTo = batches.length;
-  add(fern(9, 4).build('natFern', mFern, scene), fernAt, 22, 32, false); add(tuft(3).build('natTuft', mGrass, scene), grassAt, 22, 24, false);
+  add(fern(9, 4).build('natFern', mFern, scene), fernAt, 22, 32, false);
 
   // ==================== ground, and what is shown when ====================
   const ground = land.buildNature(mat('natGroundM', { mode: 'ground', layer: LAYER.slab, moss: 0.12, wet: 1, tint: [1.25, 1.12, 0.95], base: { map: o.earth.map, bump: o.earth.bump } }), scene); for (const g of ground) bag.still(g.mesh);
@@ -126,7 +125,7 @@ export function buildNature(o: { bag: Bag; mood: Mood; data: BaseTexture; land: 
   const set = (m: Mesh, on: boolean) => { if (shown.get(m) !== on) { shown.set(m, on); m.setEnabled(on); } };
   // Shaders are built in the background, one after the other, before anything is shown.
   let warm = false, warming = false; const warmUp = async () => { warming = true; const seen = new Set<string>(); for (const b of [...batches, ...ground.map((g) => ({ ...g, cast: false }))]) { const m = b.mesh, k = m.material!.name + (b.cast ? 's' : ''); if (seen.has(k) || m.isDisposed()) continue; seen.add(k); await Promise.race([m.material!.forceCompilationAsync(m, { useInstances: m.hasThinInstances }).catch(() => {}), new Promise((d) => setTimeout(d, 4000))]); if (b.cast && !m.isDisposed()) bag.stage.shadows.isReady(m.subMeshes[0], m.hasThinInstances, false); } warm = true; };
-  const out: Nature = { bamboo: 0, gorge: 0, update(dt, time, cam) {
+  const out: Nature = { grass: grassAt, bamboo: 0, gorge: 0, update(dt, time, cam) {
     const da = bambooD(cam.x, cam.z), db = gorgeD(cam.x, cam.z), low = smooth(22, 14, cam.y); out.bamboo = smooth(5, -4, da) * low; out.gorge = smooth(2.5, -2.5, db) * low; if (time > 1.5 && Math.min(da, db) < 85) void tex.load(); if (tex.ready && !warming) void warmUp(); if (warm && tex.amount < 1) tex.amount = Math.min(1, tex.amount + dt * 1.5);
     for (let k = 0; k < batches.length; k++) { const b = batches[k], d = Math.hypot(cam.x - b.x, cam.z - b.z) - b.r; set(b.mesh, warm && d < (k < own && out.gorge >= 1 ? Math.min(b.far, 26) : b.far) && (k < own || k >= upTo || db < 24) && (b.near === undefined || d >= b.near || b.near === 0)); }
     for (const c of casters) { const on = warm && Math.hypot(cam.x - c.b.x, cam.z - c.b.z) - c.b.r < 24; if (on !== c.on) { c.on = on; if (on) bag.stage.shadows.addShadowCaster(c.b.mesh, false); else bag.stage.shadows.removeShadowCaster(c.b.mesh, false); } }

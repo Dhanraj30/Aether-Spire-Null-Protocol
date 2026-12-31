@@ -13,7 +13,9 @@ import { buildNature } from './floor22-nature';
 import { natLook } from './floor22-nature-mat';
 import { boxD, COARSE, groundCol, groundY, ISLE, isleD, Land, landD, natD, nCrag, nHill, nRidge, pathX, shoreX, walkD, wildD } from './floor22-land';
 import { buildWilds } from './floor22-wilds';
-import { GustPlugin } from './floor22-wind';
+import { GUST, GustPlugin, WIND } from './floor22-wind';
+import { buildMeadow } from './meadow';
+import { barkTex, treeLeaf } from './tree-tex';
 import { createSky } from './sky';
 import { dataTex, farTreeTex, foliageTex, groundTex, rockTex, shingleTex, sigilTex, woodTex, type Surf } from './textures2';
 import { Water, Waterfalls, type Fall } from './water';
@@ -40,10 +42,10 @@ export const buildFloor22: BuildFloor = async (stage: Stage): Promise<FloorWorld
   look.shadow.set(0.47, 0.57, 0.68); look.ground.set(0.42, 0.47, 0.40); look.sky.set(0.72, 0.86, 0.98); look.horizon.set(1, 0.95, 0.80); look.mist.set(0.90, 0.96, 0.92); look.mistFalloff = 0.2;
   mood.warm.set(1.35, 0.72, 0.3); mood.torch.set(0.3, 1.1, 1.0); mood.blueIn.set(0.86, 1, 0.96); mood.blueOut.set(0.08, 0.78, 0.7);
   const own = (s: Surf): Surf => { bag.add(s.map); bag.add(s.bump); return s; };
-  const data = bag.add(dataTex(scene)), tWood = own(woodTex(scene)), tRock = own(rockTex(scene)), tGround = own(groundTex(scene)), tRoof = own(shingleTex(scene)), tLeaf = bag.add(foliageTex(scene)), tPine = bag.add(farTreeTex(scene)), tRune = bag.add(sigilTex(scene, 2)), tRing = bag.add(sigilTex(scene, 0));
+  const data = bag.add(dataTex(scene)), tWood = own(woodTex(scene)), tRock = own(rockTex(scene)), tGround = own(groundTex(scene)), tRoof = own(shingleTex(scene)), pic = await treeLeaf(), tBark = own(barkTex(scene) as unknown as Surf), tLeaf = bag.add(foliageTex(scene, pic)), tPine = bag.add(farTreeTex(scene, pic)), tRune = bag.add(sigilTex(scene, 2)), tRing = bag.add(sigilTex(scene, 0));
   const mat = (name: string, o: ToonOpts, s?: Surf) => { const m = bag.add(toon(scene, name, '#ffffff', { ...o, map: s?.map ?? o.map, bump: s?.bump })); new TorchPlugin(m, mood); return m; };
   const mWood = mat('w22', { rough: 0.78, rim: 0.2 }, tWood), mDeck = mat('deck22', { rough: 0.36, rim: 0.15 }, tWood), mRock = mat('r22', { rough: 0.86, rim: 0.15 }, tRock), mWet = mat('wet22', { rough: 0.27, rim: 0.2 }, tRock), mGround = mat('g22', { rough: 0.95, rim: 0 }, tGround), mRoof = mat('roof22', { rough: 0.8, rim: 0.1 }, tRoof), mCloth = mat('c22', { rough: 0.92, rim: 0.25 }), mFlag = mat('f22', { rough: 0.55, rim: 0 }, tRock);
-  const mFar = bag.add(toon(scene, 'far22', '#ffffff', { rim: 0, rough: 1 })), mBark = bag.add(toon(scene, 'bark22', '#ffffff', { map: tWood.map, bump: tWood.bump, rim: 0.15, rough: 0.92 })), mLeaf = bag.add(toon(scene, 'leaf22', '#ffffff', { map: tLeaf, rim: 0, rough: 0.9, twoSided: true })), mGrass = bag.add(toon(scene, 'grass22', '#ffffff', { map: tLeaf, rim: 0, rough: 0.95 })); mGrass.backFaceCulling = false;
+  const mFar = bag.add(toon(scene, 'far22', '#ffffff', { rim: 0, rough: 1 })), mBark = bag.add(toon(scene, 'bark22', '#ffffff', { map: tBark.map, bump: tBark.bump, rim: 0.12, rough: 0.94 })), mLeaf = bag.add(toon(scene, 'leaf22', '#ffffff', { map: tLeaf, rim: 0, rough: 0.9, twoSided: true })), mGrass = bag.add(toon(scene, 'grass22', '#ffffff', { map: tLeaf, rim: 0, rough: 0.95 })); mGrass.backFaceCulling = false;
   for (const m of [mLeaf, mGrass]) { m.transparencyMode = Material.MATERIAL_ALPHATEST; m.alphaCutOff = 0.4; m.useAlphaFromDiffuseTexture = true; }
   mLeaf.twoSidedLighting = false; new GustPlugin(mLeaf, mood, { lean: 0.0011, branch: 0.036, flutter: 0.018, freq: 1.05, sheen: 0.12 }); new GustPlugin(mBark, mood, { lean: 0.0011, branch: 0, flutter: 0, freq: 1.05 }); new GustPlugin(mGrass, mood, { lean: 0.42, branch: 0.02, flutter: 0.02, freq: 4.6, sheen: 0.34 });
   const mFlower = bag.add(toon(scene, 'flower22', '#ffffff', { rim: 0, rough: 0.9 })), mPine = bag.add(toon(scene, 'pine22', '#ffffff', { map: tPine, rim: 0, rough: 1 })), mGlow = bag.add(glow(scene, 'gl22', '#ffffff'));
@@ -164,14 +166,14 @@ export const buildFloor22: BuildFloor = async (stage: Stage): Promise<FloorWorld
   for (let q = 0; q < 5000 && fern.length < 520; q++) { const x = -40 + r() * 66, z = -114 + r() * 96, w = walkD(x, z); if (landD(x, z) < 1.5 || w < -1.1 || w > 15 || onWood(x, z) || (z < -56 && Math.abs(x) < 6)) continue; if (noise(x * 0.25, z * 0.25 + 9) < 0.45) continue; fern.push({ x, y: groundY(x, z) - 0.05, z, s: 0.7 + r() * 0.75, ry: r() * 6 }); }
   for (let q = 0; q < 4000 && reed.length < 420; q++) { const z = -112 + r() * 118, x = shoreX(z) + (r() - 0.35) * 3.4, d = landD(x, z); if (d > 0.35 || d < -3.2 || Math.hypot(x, z) < 21 || Math.abs(x) < 5.8 && z > -24 || (z > -88 && z < -80) || noise(x * 0.3, z * 0.3) < 0.42) continue; reed.push({ x, y: Math.max(-1.1, groundY(x, z)) - 0.1, z, s: 0.8 + r() * 0.65, ry: r() * 6 }); }
   for (const l of [grass, fern]) for (let q = l.length - 1; q >= 0; q--) if (wildD(l[q].x, l[q].z) < 0.5 || natD(l[q].x, l[q].z) < 13) l.splice(q, 1);
-  scatter(bag, tuft(scene, 'grass22', mGrass, [0, 0], 1.05, 0.62, 2, '#5d8445', '#c3cf62', 0.08), grass, { receive: true }); scatter(bag, tuft(scene, 'fern22', mGrass, [1, 1], 1.7, 1.0, 3, '#3f6d47', '#9cc05c', 0.22), fern, { receive: true }); scatter(bag, tuft(scene, 'reed22', mGrass, [1, 0], 1.3, 2.1, 3, '#5f7d4a', '#cdc777', 0.1), reed, { receive: true });
+  scatter(bag, tuft(scene, 'fern22', mGrass, [1, 1], 1.7, 1.0, 3, '#3f6d47', '#9cc05c', 0.22), fern, { receive: true }); scatter(bag, tuft(scene, 'reed22', mGrass, [1, 0], 1.3, 2.1, 3, '#5f7d4a', '#cdc777', 0.1), reed, { receive: true });
 
   const bloom: Plant[] = []; for (let q = 0; q < 6000 && bloom.length < 260; q++) { const x = -30 + r() * 56, z = -108 + r() * 88, w = walkD(x, z); if (landD(x, z) < 0.8 || w > 6 || onWood(x, z) || noise(x * 0.22 + 40, z * 0.22) < 0.62 || (z < -50 && Math.min(Math.abs(x - pathX(z)) - 2.6, Math.hypot(x + 3.5, z + 77) - 7) < 0)) continue; bloom.push({ x, y: groundY(x, z), z, s: 0.8 + r() * 0.6, ry: r() * 6 }); }
-  scatter(bag, flowers(scene, mFlower), bloom.filter((b) => wildD(b.x, b.z) > 0.5 && natD(b.x, b.z) > 13), { receive: true });
 
   // ---------- the Hushwood, Fernmere and the Sunken Stair ----------
-  const wildReach: Circle[] = [], wilds = buildWilds({ bag, mood, data, land, colliders: wildReach, taken: kept, nearWalk, mats: { wood: mWood, stone: mRock, ground: mGround, roof: mRoof, cloth: mCloth, glow: mGlow, bark: mBark, leaf: mLeaf, grass: mGrass, pine: mPine, flower: mFlower } });
+  const wildReach: Circle[] = [], wilds = buildWilds({ pic, bag, mood, data, land, colliders: wildReach, taken: kept, nearWalk, mats: { wood: mWood, stone: mRock, ground: mGround, roof: mRoof, cloth: mCloth, glow: mGlow, bark: mBark, leaf: mLeaf, grass: mGrass, pine: mPine, flower: mFlower } });
   const nature = buildNature({ bag, mood, data, land, colliders: wildReach, earth: tGround, pine: mPine });
+  const meadow = bag.add(buildMeadow({ stage, seed: 2222, wind: { glsl: GUST, gust: 'gust22(o.xz,t)', dir: [WIND.x, WIND.z], lean: 0.2 }, old: { grass: [...grass, ...wilds.grass, ...nature.grass].map((g) => { const c = (g as { c?: RGB }).c ?? [1, 1, 1]; return { ...g, s: g.s * 1.12, c: [c[0] * 0.66, c[1] * 0.80, c[2] * 0.72] as RGB }; }), /* darker than on the downs: it stands under trees */ bloom: [...bloom.filter((b) => wildD(b.x, b.z) > 0.5 && natD(b.x, b.z) > 13), ...wilds.bloom], more: 2.2, round: 0.5 } }));
   for (const w of wilds.kits) { k.flames.push(...w.flames); k.halos.push(...w.halos); k.pools.push(...w.pools); }
 
   // ---------- bake and build ----------
@@ -208,7 +210,7 @@ export const buildFloor22: BuildFloor = async (stage: Stage): Promise<FloorWorld
   const beams: ConstructorParameters<typeof Shafts>[2] = [], sd = [0.557, 0.62, 0.553];
   for (let q = 0; q < 24; q++) { const z = -108 + q * 4.1 + r() * 3, x = q % 3 === 2 ? 12 + r() * 8 : -8 - r() * 22; if (walkD(x, z) < -9) continue; beams.push({ a: [x + sd[0] * 27, sd[1] * 27 + 1, z + sd[2] * 27], b: [x, -0.5, z], w0: 0.8 + r(), w1: 1.5 + r() * 1.8, k: 0.3 + r() * 0.4 }); }
   const shafts = new Shafts(bag, 'shaft22', beams, new Color3(1, 0.9, 0.62)), veil = new Veil(bag, data, -18.2, 5.3, 5, new Color3(0.35, 0.95, 0.92));
-  await bag.ready([tWood.map, tRock.map, tGround.map, tLeaf, tRoof.map, tRune, tRing]);
+  await bag.ready([tBark.map, tBark.bump, tWood.map, tRock.map, tGround.map, tLeaf, tRoof.map, tRune, tRing]);
 
   let clear = 0, clearT = 0, seal = 0, sealT = 0; const c3 = Color3.FromHexString, fogA = c3('#c4dde0'), fogB = c3('#bfe0f2'), sunA = c3('#ffedc4'), sunB = c3('#fff4da'), rA = c3('#2c8f8c'), rB = c3('#9dfff0'), rS = c3('#5fd8ff'), tmp = new Color3(); const gSun = c3('#ffa552'), gFog = c3('#e9bd84'), gRim = new Color3(1.25, 0.72, 0.32), gMist = new Color3(1, 0.80, 0.52), gShade = new Color3(0.60, 0.46, 0.46), base = { rim: look.rim.clone(), mist: look.mist.clone(), shade: look.shadow.clone(), sky: look.sky.clone(), hor: look.horizon.clone() }; let gold = 0, natK = 0; const bSun = c3('#ffe9bd'), bFog = c3('#4a837f'), bShade = new Color3(0.36, 0.44, 0.44); const dSun = c3('#cfe0dc'), dFog = c3('#7d9193'), dSky = new Color3(0.60, 0.67, 0.67), dShade = new Color3(0.44, 0.50, 0.48);
   const apply = () => {
@@ -230,7 +232,7 @@ export const buildFloor22: BuildFloor = async (stage: Stage): Promise<FloorWorld
       // The lodge's clearing holds the evening; it fades in and out with the camera.
       if (wilds.gold > 0 || gold > 0) { gold = wilds.gold; Color3.LerpToRef(sunA, sunB, clear, tmp); Color3.LerpToRef(tmp, gSun, gold * 0.85, sun.diffuse); Color3.LerpToRef(fogA, fogB, clear, tmp); Color3.LerpToRef(tmp, gFog, gold * 0.8, scene.fogColor); scene.fogDensity *= 1 + gold * 1.1; look.mistDensity *= 1 + gold * 0.8; Color3.LerpToRef(base.rim, gRim, gold, look.rim); Color3.LerpToRef(base.mist, gMist, gold * 0.85, look.mist); Color3.LerpToRef(base.shade, gShade, gold * 0.7, look.shadow); }
       // The bamboo way: deep shade, hard sun, blue-green air. Everything here is laid over the values above, by camera.
-      nature.update(dt, time, cp); wilds.calm = nature.gorge; const nb = nature.bamboo * (1 - nature.gorge), ng = nature.gorge;
+      nature.update(dt, time, cp); wilds.calm = nature.gorge; if (cp.x > 100) meadow.hide(); else { const f = cam.getForwardRay(1).direction; meadow.update(dt, time, cp, Math.atan2(f.x, f.z), wilds.calm >= 1 ? 0.45 : 1); } const nb = nature.bamboo * (1 - nature.gorge), ng = nature.gorge;
       if (nb > 0 || ng > 0 || natK > 0) { if (gold === 0) { Color3.LerpToRef(sunA, sunB, clear, sun.diffuse); Color3.LerpToRef(fogA, fogB, clear, scene.fogColor); look.rim.copyFrom(base.rim); look.mist.copyFrom(base.mist); look.shadow.copyFrom(base.shade); } natK = Math.max(nb, ng);
         Color3.LerpToRef(sun.diffuse, bSun, nb, sun.diffuse); Color3.LerpToRef(scene.fogColor, bFog, nb, scene.fogColor); scene.fogDensity = lerp(scene.fogDensity, 0.019, nb); look.mistDensity = lerp(look.mistDensity, 0.010, nb); Color3.LerpToRef(look.mist, bFog, nb, look.mist); Color3.LerpToRef(look.shadow, bShade, nb, look.shadow);
         // The gorge: no sun gets down here. Grey light from above, thick haze, everything wet.

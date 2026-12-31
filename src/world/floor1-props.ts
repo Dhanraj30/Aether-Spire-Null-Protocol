@@ -20,11 +20,12 @@ export const C = {
 type Card4 = [number, number, number, number];
 const UV = { leaf: [0, 0.5], bloom: [0.5, 0.5] } as const;
 /** Cards scattered over a ball, all lit as if they were its surface, so foliage shades as one soft mass. */
-export function leaves(k: Kit, R: () => number, x: number, y: number, z: number, r: number, n: number, col: RGB, kind: 'leaf' | 'bloom' = 'leaf', size = 0.95, sway = 0.5) {
+export function leaves(k: Kit, R: () => number, x: number, y: number, z: number, r: number, n: number, col: RGB, kind: 'leaf' | 'bloom' = 'leaf', size = 0.95, sway = 0.5, /** Middle of the crown this ball belongs to. */ mass?: P3) {
   const [u0, v0] = UV[kind], e = 0.012;
   for (let i = 0; i < n; i++) {
     const cy = 1 - ((i + 0.5) / n) * 1.75, a = i * 2.39996 + R(), s = Math.sqrt(Math.max(0, 1 - cy * cy)), nr: P3 = [Math.sin(a) * s, cy, Math.cos(a) * s], q = r * (0.62 + R() * 0.32), c: P3 = [x + nr[0] * q, y + nr[1] * q * 0.88, z + nr[2] * q];
     const h = r * size * (0.55 + R() * 0.35), t = R() * 6.28, yaw = a + (R() - 0.5) * 1.6, pit = (R() - 0.5) * 1.1, ax: P3 = [Math.cos(yaw), 0, -Math.sin(yaw)], ay: P3 = [Math.sin(yaw) * Math.sin(pit), Math.cos(pit), Math.cos(yaw) * Math.sin(pit)];
+    if (mass) { const m: P3 = [c[0] - mass[0], c[1] - mass[1], c[2] - mass[2]], l = Math.hypot(...m) || 1; for (const j of [0, 1, 2]) nr[j] = nr[j] * 0.55 + (m[j] / l) * 0.45; }
     const ct = Math.cos(t) * h, st = Math.sin(t) * h, shade = 0.66 + 0.40 * smooth(-0.8, 0.8, nr[1]) + (R() - 0.5) * 0.12, cc: Card4 = [col[0] * shade, col[1] * shade, col[2] * shade, sway];
     const p = (sx: number, sy: number): P3 => { const g = sx * ct - sy * st, f = sx * st + sy * ct; return [c[0] + ax[0] * g + ay[0] * f, c[1] + ax[1] * g + ay[1] * f, c[2] + ax[2] * g + ay[2] * f]; };
     k.card('leaf', [p(-1, -1), p(1, -1), p(1, 1), p(-1, 1)], [[u0 + e, v0 + e], [u0 + 0.5 - e, v0 + e], [u0 + 0.5 - e, v0 + 0.5 - e], [u0 + e, v0 + 0.5 - e]], [nr[0], nr[1] * 0.8 + 0.35, nr[2]], [cc, cc, cc, cc]);
@@ -44,9 +45,12 @@ export function pot(d: Dresser, x: number, z: number, s = 1, col: RGB = hex('#ff
 export function tree(d: Dresser, x: number, y: number, z: number, h: number, col: RGB = C.leaf, dense = 1) {
   const k = d.k, R = d.R, bend = (R() - 0.5) * 0.7, tw = h * 0.045 + 0.06;
   k.at(x, y, z, R() * 6.28, () => {
-    const top = h * 0.55; k.surf('wood', 10, 6, (u, v) => { const a = u * 6.2832, flare = 1 + 1.1 * Math.pow(1 - v, 5) * (1 + 0.35 * Math.sin(a * 4)), r = tw * (1 - v * 0.45) * flare; return [Math.sin(a) * r + bend * v * v, v * top - 0.1, Math.cos(a) * r + bend * 0.5 * v]; }, { wrap: true, color: hex('#a3795a'), ao: 0.7, map: (u, v) => [v * h / 5, u * 1.5] });
-    const lobes: [number, number, number, number][] = [[bend, h * 0.80, bend * 0.5, h * 0.27]], n = 5; for (let i = 0; i < n; i++) { const a = (i / n) * 6.28 + R(), q = h * (0.21 + R() * 0.07); lobes.push([bend + Math.sin(a) * q, h * (0.56 + R() * 0.14), bend * 0.5 + Math.cos(a) * q, h * (0.17 + R() * 0.06)]); k.rod('wood', [bend * 0.7, top * 0.82, bend * 0.4], [bend + Math.sin(a) * q * 0.8, h * 0.58, bend * 0.5 + Math.cos(a) * q * 0.8], tw * 0.38, 6, { color: hex('#8f684e') }); }
-    for (const [a, b, c, r] of lobes) { k.ball('paint', a, b, c, r * 0.72, r * 0.64, r * 0.72, 8, { ink: 0, tint: (_u, v) => mul(mix(C.leafD, col, v), 0.55 + 0.2 * v) }); leaves(k, R, a, b, c, r, Math.round(34 * dense), mul(col, 0.92 + R() * 0.16), 'leaf', 0.62, 0.45); }
+    // A trunk with roots that forks into limbs, and a round crown of many clumps: each is lit as a ball of its own and as part of the whole.
+    const top = h * 0.55, around = Math.max(1, Math.round(tw * 6)), mid: P3 = [bend, h * 0.62, bend * 0.5]; k.surf('bark', 14, 8, (u, v) => { const a = u * 6.2832, flare = 1 + 1.25 * Math.pow(1 - v, 5) * (1 + 0.45 * Math.sin(a * 5)), r = tw * (1 - v * 0.45) * flare; return [Math.sin(a) * r + bend * v * v, v * top - 0.1, Math.cos(a) * r + bend * 0.5 * v]; }, { wrap: true, color: hex('#b0917a'), ao: 0.7, map: (u, v) => [u * around, v * top * 0.7] });
+    const lobes: [number, number, number, number][] = [[bend, h * 0.84, bend * 0.5, h * 0.19]], limb = (a: number, q: number, y1: number, w: number) => k.rod('bark', [bend * 0.6, top * (0.62 + R() * 0.2), bend * 0.35], [bend + Math.sin(a) * q, y1, bend * 0.5 + Math.cos(a) * q], tw * w, 7, { color: hex('#967a66') });
+    for (let i = 0; i < 5; i++) { const a = (i / 5) * 6.28 + R() * 0.7, q = h * (0.19 + R() * 0.05), y1 = h * (0.70 + R() * 0.07); lobes.push([bend + Math.sin(a) * q, y1, bend * 0.5 + Math.cos(a) * q, h * (0.155 + R() * 0.035)]); }
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.28 + 0.5 + R() * 0.6, q = h * (0.27 + R() * 0.05), y1 = h * (0.53 + R() * 0.09); lobes.push([bend + Math.sin(a) * q, y1, bend * 0.5 + Math.cos(a) * q, h * (0.14 + R() * 0.035)]); limb(a, q * 0.8, y1 - h * 0.02, 0.36); }
+    for (const [a, b, c, r] of lobes) { k.ball('paint', a, b, c, r * 0.74, r * 0.62, r * 0.74, 7, { ink: 0, tint: (_u, v) => mul(mix(C.leafD, col, v), 0.40 + 0.2 * v) }); leaves(k, R, a, b, c, r * 1.06, Math.round(20 * dense), mul(col, (0.80 + 0.30 * smooth(h * 0.5, h * 0.85, b)) * (0.94 + R() * 0.12)), 'leaf', 0.76, 0.45, mid); }
   });
   if (y > -0.5 && y < 0.3) d.contact(x, z, h * 0.5, h * 0.5, 0, 0.5);
 }

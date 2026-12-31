@@ -1,3 +1,4 @@
+import { drawLeaf } from './tree-tex';
 import { RawTexture, type Scene, Texture } from '@babylonjs/core';
 import { painted } from '../render/toon';
 
@@ -172,12 +173,13 @@ export const texWater = (s: Scene): Texture => cache(s, 'fallWater', 512, (c, S,
   c.fillStyle = '#6a6a6a'; c.fillRect(0, 0, S, S); strokes(c, S, R, 700, 240, 7, Math.PI / 2, 0.05, () => { const l = R() < 0.45 ? 255 : 40; return `rgba(${l},${l},${l},.24)`; });
 }, 47);
 /** 2 x 2 alpha atlas: leaf clump, blossom clump / ivy, grass tuft. v = 0 is the bottom row. */
-export const texLeaf = (s: Scene): Texture => {
+export const texLeaf = (s: Scene, pic: ImageBitmap | null = null): Texture => {
   const S = 1024, cv = document.createElement('canvas'); cv.width = cv.height = S; const c = cv.getContext('2d', { willReadFrequently: true })!; {
     const R = seeded(53), H = S / 2, leaf = (x: number, y: number, l: number, a: number, f: string, w = 0.42) => { c.save(); c.translate(x, y); c.rotate(a); c.beginPath(); c.moveTo(0, -l / 2); c.quadraticCurveTo(l * w, 0, 0, l / 2); c.quadraticCurveTo(-l * w, 0, 0, -l / 2); c.fillStyle = f; c.fill(); c.restore(); };
     const inCircle = (k: number) => { const a = R() * 6.283, r = Math.sqrt(R()) * k; return [Math.cos(a) * r, Math.sin(a) * r]; };
     // leaf clump, top left
     for (let i = 0; i < 620; i++) { const f = i / 620, [x, y] = inCircle(H * 0.42 * (1 - f * 0.22)); leaf(H / 2 + x, H / 2 + y, 24 + R() * 20, R() * 6.28, hsl(76 + R() * 24, 24 + R() * 8, 46 + f * 30 + R() * 8 - (y / H) * 22), 0.36); }
+    drawLeaf(c, pic, 0, 0, 0, H);
     // blossoms, top right
     for (let i = 0; i < 90; i++) { const [x, y] = inCircle(H * 0.40); leaf(H * 1.5 + x, H / 2 + y, 50, R() * 6.28, hsl(84, 34, 36 + R() * 20)); }
     for (let i = 0; i < 42; i++) { const [x, y] = inCircle(H * 0.37), l = 82 + R() * 14; for (let k = 0; k < 5; k++) { const a = (k / 5) * 6.283 + i; c.fillStyle = hsl(20, 10, l); c.beginPath(); c.arc(H * 1.5 + x + Math.cos(a) * 14, H / 2 + y + Math.sin(a) * 14, 12, 0, 7); c.fill(); } c.fillStyle = hsl(44, 90, 62); c.beginPath(); c.arc(H * 1.5 + x, H / 2 + y, 8, 0, 7); c.fill(); }

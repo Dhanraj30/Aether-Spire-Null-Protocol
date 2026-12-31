@@ -1,4 +1,5 @@
 import { Effect, MaterialPluginBase, RawTexture, ShaderMaterial, Texture, Vector3, type Material, type MaterialDefines, type Scene, type UniformBuffer } from '@babylonjs/core';
+import { meadowFar } from './meadow';
 import { toon } from '../render/toon';
 import { n3 } from './citadel';
 import { clamp, Halos, hex, Kit, mix, mul, rng, smooth, Stamp, WindPlugin, type P3, type RGB } from './floor1-geo';
@@ -39,16 +40,16 @@ function cropTexture(scene: Scene): Texture {
 }
 /** Plants sink into the ground at the end of their reach, so nothing pops when a patch is switched off. */
 class SinkPlugin extends MaterialPluginBase {
-  constructor(m: Material, private eye: { p: Vector3 }, private reach: number) { super(m, 'Sink', 230, { SINK: false }); this._enable(true); }
+  constructor(m: Material, private eye: { p: Vector3 }, private reach: number, private from = 0) { super(m, 'Sink', 230, { SINK: false }); this._enable(true); }
   override prepareDefines(d: MaterialDefines) { (d as any).SINK = true; }
   override getClassName() { return 'SinkPlugin'; }
-  override getUniforms() { return { ubo: [{ name: 'sinkE', size: 4, type: 'vec4' }], vertex: '#ifdef SINK\nuniform vec4 sinkE;\n#endif' }; }
-  override bindForSubMesh(u: UniformBuffer) { u.updateFloat4('sinkE', this.eye.p.x, this.eye.p.y, this.eye.p.z, this.reach); }
-  override getCustomCode(type: string) { return type !== 'vertex' ? null : { CUSTOM_VERTEX_UPDATE_WORLDPOS: '#ifdef SINK\n  worldPos.y-=1.5*smoothstep(sinkE.w*.76,sinkE.w,distance(worldPos.xz,sinkE.xz));\n#endif' }; }
+  override getUniforms() { return { ubo: [{ name: 'sinkE', size: 4, type: 'vec4' }, { name: 'sinkN', size: 4, type: 'vec4' }], vertex: '#ifdef SINK\nuniform vec4 sinkE; uniform vec4 sinkN;\n#endif' }; }
+  override bindForSubMesh(u: UniformBuffer) { u.updateFloat4('sinkE', this.eye.p.x, this.eye.p.y, this.eye.p.z, this.reach); u.updateFloat4('sinkN', this.from, 0, 0, 0); }
+  override getCustomCode(type: string) { return type !== 'vertex' ? null : { CUSTOM_VERTEX_UPDATE_WORLDPOS: '#ifdef SINK\n  float sinkD=distance(worldPos.xz,sinkE.xz); worldPos.y-=1.5*smoothstep(sinkE.w*.76,sinkE.w,sinkD)+1.5*(1.-smoothstep(sinkN.x*.78,sinkN.x+.01,sinkD))*step(.5,sinkN.x);\n#endif' }; }
 }
 export const REACH = { near: 44, mid: 78, far: 118 };
 export function cropMaterials(scene: Scene, eye: { p: Vector3 }) {
-  const tex = cropTexture(scene), of = (name: keyof typeof REACH) => { const m = toon(scene, 'f1-crop-' + name, '#ffffff', { map: tex, rim: 0.12, rough: 0.96, sss: 0.12, relief: 0 }); m.backFaceCulling = false; new WindPlugin(m, 0.2); new SinkPlugin(m, eye, REACH[name]); return m; };
+  const tex = cropTexture(scene), of = (name: keyof typeof REACH) => { const m = toon(scene, 'f1-crop-' + name, '#ffffff', { map: tex, rim: 0.12, rough: 0.96, sss: 0.12, relief: 0 }); m.backFaceCulling = false; new WindPlugin(m, 0.2); new SinkPlugin(m, eye, REACH[name], name === 'far' ? meadowFar() * 0.9 : 0); return m; };
   return { near: of('near'), mid: of('mid'), far: of('far'), dispose() { for (const m of [this.near, this.mid, this.far]) m.dispose(); tex.dispose(); } };
 }
 type Crop = 'wheat' | 'grass' | 'flower';

@@ -9,7 +9,7 @@ import { bellShape, newKit, turn, type Kit } from './floor75-parts';
 import { buildShell } from './floor75-shell';
 import { Night } from './floor75-sky';
 import { buildVillage } from './floor75-village';
-import { type Blade, ClothPlugin, Embers, gustAt, lampAt, Meadow, Smoke, WindFlames } from './floor75-wind';
+import { type Blade, ClothPlugin, Embers, gustAt, lampAt, NightMeadow, Smoke, WindFlames } from './floor75-wind';
 import { flagTex, groundTex, shingleTex, type Surf } from './textures2';
 
 /** What the floor lends to the land outside it. */
@@ -60,15 +60,15 @@ export function buildWilds(L: Lend): Wilds {
   const swing = [{ ...cave.bell, amp: 0.05, sp: 0.9 }, { ...village.bell, amp: 0.13, sp: 2.1 }].map((b, q) => { const g = new Geo(); g.at(); bellShape(g, b.r); g.tint('#4c4f60').beam([0, -b.r * 1.2, 0], [0, -b.r * 1.95, 0], b.r * 0.05, 6).rock(0, -b.r * 1.95, 0, b.r * 0.16, { detail: 0 }); if (!q) for (const s of [-1, 1]) g.beam([s * 0.3, 0.1, 0], [s * 0.5, 1.6, 0], 0.05, 6); g.light(lamps.map((l) => { const dx = l.x - b.x, dz = l.z - b.z, [x, z] = turn(-b.ry, dx, dz); return { ...l, x, y: l.y - b.y, z }; }).filter((l) => Math.hypot(l.x, l.z) < l.r + 3)); const m = g.build('bell75' + q, M.bronze, scene); m.position.set(b.x, b.y, b.z); m.rotation.y = b.ry; m.receiveShadows = true; bag.add(m); R[q ? 3 : 4].meshes.push(m); return { m, ...b }; });
 
   // Grass and flowers.
-  const meadow = new Meadow(bag, mood), blades: Blade[] = [], blooms: Blade[] = [], r = rng(75075), dry = colliders.filter((c) => c.r < 3);
+  const blades: Blade[] = [], blooms: Blade[] = [], r = rng(75075), dry = colliders.filter((c) => c.r < 3);
   for (let x = -110; x < -20.9; x += 0.36) for (let z = -112; z < -26; z += 0.36) {
     const X = x + r() * 0.36, Z = z + r() * 0.36, a = r(), b = r(), c = r(), e = edgeD(X, Z); if (e > 4 || X > -20.9) continue; const v = cover(X, Z).grass; if (v < 0.05) continue;
     if (e < 0 && dry.some((q) => Math.abs(q.x - X) < q.r && Math.hypot(q.x - X, q.z - Z) < q.r * 0.98)) continue; const h = heightAt(X, Z); if (h < -1.2) continue;
     const tall = 0.30 + 0.62 * smooth(0.1, 1, v) * (0.6 + 0.7 * noise(X * 0.6, Z * 0.6));
-    if (a < v * 0.88) { const [cool, warm] = lampAt(near4(lamps, X, Z), X, h + 0.4, Z); blades.push({ x: X, y: h - 0.03, z: Z, s: tall * (0.75 + b * 0.5), ry: c * 6.28, tone: b, cool, warm }); }
+    if (a < v * 0.5) { const [cool, warm] = lampAt(near4(lamps, X, Z), X, h + 0.4, Z); blades.push({ x: X, y: h - 0.03, z: Z, s: tall * (0.75 + b * 0.5), ry: c * 6.28, tone: b, cool, warm }); }
     else if (a > 1 - 0.13 * smooth(0.5, 0.74, noise(X * 0.21 + 50, Z * 0.21)) * v || (a > 0.985 && pathD(X, Z) < 2.4)) blooms.push({ x: X, y: h - 0.02, z: Z, s: 0.46 + b * 0.34, ry: c * 6.28, tone: b, cool: 0.2, warm: 0 });
   }
-  let sd = 0; meadow.plant(() => Meadow.tuft(scene, 100 + (sd++ % 4)), blades); meadow.plant(() => Meadow.bloom(scene, 7), blooms, 24);
+  const meadow = new NightMeadow(bag, mood, blades, blooms);
 
   // Light and air.
   const all = <T,>(f: (k: Kit) => T[]) => R.flatMap((q) => f(q.kit)), flames = new WindFlames(bag, mood, data, all((k) => k.flames)), halos = new Glows(bag, mood, 'halo75o', 'up', all((k) => k.halos)), pools = new Glows(bag, mood, 'pool75o', 'floor', all((k) => k.pools)), smoke = new Smoke(bag, data, all((k) => k.smoke));
@@ -87,12 +87,12 @@ export function buildWilds(L: Lend): Wilds {
   let shown = true; const api: Wilds = {
     colliders, dawn: 0, ready: [tPave.map, tGround.map, tSlate.map, tPane],
     outside: (c) => clamp((-19.5 - c.x) / 5) * (c.x > 60 ? 0 : 1),
-    update(_dt, time, cam) {
+    update(dt, time, cam) {
       const under = cam.x > 100; if (under === shown) { shown = !under; night.show(shown); for (const m of fxMeshes) m.setEnabled(shown); }
-      if (under) { for (const q of R) for (const m of q.meshes) if (m.isEnabled()) m.setEnabled(false); return; }
+      if (under) { meadow.hide(); for (const q of R) for (const m of q.meshes) if (m.isEnabled()) m.setEnabled(false); return; }
       for (const q of R) { const on = Math.hypot(cam.x - q.x, cam.z - q.z) - q.r < q.far && !(cam.x > -13.2 && q.kit !== garth && q.kit !== shell); if (q.meshes.length && q.meshes[0].isEnabled() !== on) for (const m of q.meshes) m.setEnabled(on); }
       for (const b of swing) { const g = gustAt(b.x, b.z, time); b.m.rotation.x = Math.sin(time * b.sp) * b.amp * (0.35 + g * 1.5); b.m.rotation.z = Math.cos(time * b.sp * 0.83) * b.amp * 0.4 * g; }
-      meadow.update(cam, lerp(0.42, 0.75, api.dawn)); flames.update(); halos.update(); pools.update(); mist.update(); haze.update(); embers.amount = api.outside(cam); embers.update(); shafts.update(); rise.update(); paneO.x = api.dawn * 0.6; night.veil(cam.z < -57.5 && Math.abs(cam.x) < 16.2); night.dawn = api.dawn; night.update();
+      { const c = scene.activeCamera!, f = c.getForwardRay(1).direction; meadow.update(dt, time, cam, Math.atan2(f.x, f.z), c.globalPosition, lerp(0.42, 0.75, api.dawn), cam.x > -13.2 ? 0.6 : 1); } flames.update(); halos.update(); pools.update(); mist.update(); haze.update(); embers.amount = api.outside(cam); embers.update(); shafts.update(); rise.update(); paneO.x = api.dawn * 0.6; night.veil(cam.z < -57.5 && Math.abs(cam.x) < 16.2); night.dawn = api.dawn; night.update();
     },
   };
   return api;

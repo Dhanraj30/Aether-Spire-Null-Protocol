@@ -10,6 +10,7 @@ import { clamp, cross, fallMaterial, Halos, hex, hullMaterial, Kit, mix, mul, rn
 import { landGrid, pathD, trackD, wildD, wildGround, WOOD_LINE, woodA } from './floor1-land';
 import { buildWilds, downsPlot } from './floor1-wilds';
 import { buildMeadow, type Meadow, type Plot } from './meadow';
+import { barkTex, treeLeaf } from './tree-tex';
 import { armourStand, shield, stall, sword, table, well } from './floor1-market';
 import { balustrade, bannerCloth, barrel, bush, C, column, crate, Dresser, fallenColumn, ivy, lampPost, lantern, leaves, pot, rockPile, rubble, sack, tree, wallRun } from './floor1-props';
 import { buildForestPath } from './forest-path';
@@ -47,8 +48,8 @@ const ground = (x: number, z: number): number => (x < SEAM ? wildGround(x, z, ol
 export const buildFloor1: BuildFloor = async (stage: Stage): Promise<FloorWorld> => {
   const { scene, shadows } = stage, sky = createSky(stage, 'sunset'), citadel = buildCitadel(stage, 'backdrop');
   // ---------- materials ----------
-  const tx = { cobble: texCobble(scene), flag: texFlag(scene), stone: texStone(scene), plaster: texPlaster(scene), wood: texTimber(scene), plank: texPlanks(scene), roof: texRoof(scene), grass: texGrass(scene), rock: texRock(scene), frieze: texFrieze(scene), arena: texArena(scene), leaf: texLeaf(scene), blob: texBlob(scene), water: texWater(scene) };
-  const bump = { cobble: bumpOf(scene, tx.cobble, 2), flag: bumpOf(scene, tx.flag, 1.3), stone: bumpOf(scene, tx.stone, 1.3), plaster: bumpOf(scene, tx.plaster, 1.3, 1024), plank: bumpOf(scene, tx.plank, 1.1, 1024), wood: bumpOf(scene, tx.wood, 1.1, 512), roof: bumpOf(scene, tx.roof, 1.5, 1024), grass: bumpOf(scene, tx.grass, 0.8, 1024), rock: bumpOf(scene, tx.rock, 1.5, 512), arena: bumpOf(scene, tx.arena, 2), frieze: bumpOf(scene, tx.frieze, 1.6, 512) };
+  const pic = await treeLeaf(), bark = barkTex(scene), tx = { bark: bark.map, cobble: texCobble(scene), flag: texFlag(scene), stone: texStone(scene), plaster: texPlaster(scene), wood: texTimber(scene), plank: texPlanks(scene), roof: texRoof(scene), grass: texGrass(scene), rock: texRock(scene), frieze: texFrieze(scene), arena: texArena(scene), leaf: texLeaf(scene, pic), blob: texBlob(scene), water: texWater(scene) };
+  const bump = { bark: bark.bump, cobble: bumpOf(scene, tx.cobble, 2), flag: bumpOf(scene, tx.flag, 1.3), stone: bumpOf(scene, tx.stone, 1.3), plaster: bumpOf(scene, tx.plaster, 1.3, 1024), plank: bumpOf(scene, tx.plank, 1.1, 1024), wood: bumpOf(scene, tx.wood, 1.1, 512), roof: bumpOf(scene, tx.roof, 1.5, 1024), grass: bumpOf(scene, tx.grass, 0.8, 1024), rock: bumpOf(scene, tx.rock, 1.5, 512), arena: bumpOf(scene, tx.arena, 2), frieze: bumpOf(scene, tx.frieze, 1.6, 512) };
   const W = '#ffffff', fall = fallMaterial(scene, tx.water), veil = veilMaterial(scene), barrierMat = veilMaterial(scene), pillarMat = veilMaterial(scene), hullMat = hullMaterial(scene);
   const blob = new StandardMaterial('f1-blob', scene); blob.disableLighting = true; blob.emissiveColor.set(0.20, 0.12, 0.17); blob.diffuseColor.set(0, 0, 0); blob.specularColor.set(0, 0, 0); blob.diffuseTexture = tx.blob; blob.useAlphaFromDiffuseTexture = true; blob.zOffset = -2; blob.disableDepthWrite = true;
   const leaf = toon(scene, 'f1-leaf', W, { map: tx.leaf, rim: 0.45, rough: 0.9 }); leaf.backFaceCulling = false; new WindPlugin(leaf, 0.16);
@@ -56,7 +57,7 @@ export const buildFloor1: BuildFloor = async (stage: Stage): Promise<FloorWorld>
   const mats: Record<string, Material> = {
     cobble: toon(scene, 'f1-cobble', W, { map: tx.cobble, bump: bump.cobble, rim: 0, rough: 0.74 }), flag: toon(scene, 'f1-flag', W, { map: tx.flag, bump: bump.flag, rim: 0, rough: 0.76 }), path: toon(scene, 'f1-path', W, { map: tx.flag, bump: bump.flag, rim: 0, rough: 0.78 }),
     stone: toon(scene, 'f1-stone', W, { map: tx.stone, bump: bump.stone, rim: 0.2, rough: 0.82 }), frieze: toon(scene, 'f1-frieze', W, { map: tx.frieze, bump: bump.frieze, rim: 0.2, rough: 0.8 }), arena: toon(scene, 'f1-arena', W, { map: tx.arena, bump: bump.arena, rim: 0, rough: 0.72 }),
-    plaster: toon(scene, 'f1-plaster', W, { map: tx.plaster, bump: bump.plaster, rim: 0.2, rough: 0.9 }), wood: toon(scene, 'f1-wood', W, { map: tx.wood, bump: bump.wood, rim: 0.25, rough: 0.66 }), plank: toon(scene, 'f1-plank', W, { map: tx.plank, bump: bump.plank, rim: 0.25, rough: 0.62 }), roof: toon(scene, 'f1-roof', W, { map: tx.roof, bump: bump.roof, rim: 0.25, rough: 0.68 }),
+    plaster: toon(scene, 'f1-plaster', W, { map: tx.plaster, bump: bump.plaster, rim: 0.2, rough: 0.9 }), bark: toon(scene, 'f1-bark', W, { map: tx.bark, bump: bump.bark, rim: 0.15, rough: 0.94 }), wood: toon(scene, 'f1-wood', W, { map: tx.wood, bump: bump.wood, rim: 0.25, rough: 0.66 }), plank: toon(scene, 'f1-plank', W, { map: tx.plank, bump: bump.plank, rim: 0.25, rough: 0.62 }), roof: toon(scene, 'f1-roof', W, { map: tx.roof, bump: bump.roof, rim: 0.25, rough: 0.68 }),
     grass: toon(scene, 'f1-grass', W, { map: tx.grass, bump: bump.grass, rim: 0, rough: 0.95 }), rock: toon(scene, 'f1-rock', W, { map: tx.rock, bump: bump.rock, rim: 0.2, rough: 0.86 }), paint: toon(scene, 'f1-paint', W, { rim: 0.3, rough: 0.85 }), gloss: toon(scene, 'f1-gloss', W, { rim: 0.5, rough: 0.2 }), steel: toon(scene, 'f1-steel', W, { rim: 0.4, rough: 0.34, metal: 0.8 }),
     lit: glow(scene, 'f1-lit', W), leaf, cloth, blob, fall, veil,
   };
@@ -257,6 +258,8 @@ export const buildFloor1: BuildFloor = async (stage: Stage): Promise<FloorWorld>
   });
   colliders.push(...wood.colliders.filter((c) => LAND.some((w) => dist(c.x, c.z, w.x, w.z) < w.r + c.r + 0.5)));
   const farms = buildFarms(stage, mats, hullMat, land, gTint, meshes); colliders.push(...farms.colliders);
+  // The farms' own meadow is sown once everything else there stands.
+  let fields: Meadow | null = null; const luck = rng(616), sowFields = () => buildMeadow({ stage, seed: 2025, box: [farms.box], at: (x, z) => farms.plot(x, z, luck()), lazy: true });
   // Amberfell and the abbey; once its models are there, grown trees take the place of the painted ones on the downs and the farms.
   const soft = [...[wilds.soft, farms.soft].flatMap((q) => [...q.oaks.map((s, i) => [s, 'oak' + (i % 2), 0.86] as const), ...q.pines.map((s, i) => [s, i % 2 ? 'pine1' : 'pine0', 0.66] as const), ...q.bushes.map((s) => [s, 'bush1', 0.72] as const)]), ...farms.soft.poplars.map((s) => [s, 'poplar', 0.98] as const), ...farms.soft.apples.map((s) => [s, 'apple', 0.95] as const)];
   const vale = buildVale({ stage, height: land.height, painted: () => soft.flatMap(([s, kind, k]) => s.spots().map((p): Painted => ({ kind, ...p, y: land.height(p.x, p.z), s: p.s * k, sy: p.sy * k }))), swap() { for (const [s] of soft) for (const m of s.meshes) { m.layerMask = 0; shadows.removeShadowCaster(m, false); } } }); colliders.push(...vale.colliders);
@@ -286,12 +289,12 @@ export const buildFloor1: BuildFloor = async (stage: Stage): Promise<FloorWorld>
   };
   const approach = (v: number, to: number, s: number) => (v < to ? Math.min(to, v + s) : Math.max(to, v - s));
   /** strike: a blade swung here, towards yaw; returns how many old jars break. */
-  const world: FloorWorld & { strike(x: number, z: number, yaw: number): number; meadow: Meadow } = {
-    strike: vale.strike, meadow,
+  const world: FloorWorld & { strike(x: number, z: number, yaw: number): number; meadow: Meadow; readonly fields: Meadow | null } = {
+    strike: vale.strike, meadow, get fields() { return fields; },
     colliders, portal: { ...PORTAL }, surface: 'stone', settled: () => { const c = scene.activeCamera?.globalPosition; return vale.ready || vale.failed ? wood.ready || wood.failed || (!!c && valeD(c.x, c.z) < 30) : false; }, sounds: [...FARM_SOUNDS, ...VALE_SOUNDS],
     height: (x, z) => (x > -11 ? 0 : x > -14 ? land.height(x, z) * smooth(-11, -14, x) : land.height(x, z)),
     update(dt, time) {
-      const cam = scene.activeCamera; if (cam) { const at = focusOf(cam); wood.update(dt, time, at); vale.update(dt, time, at); rest(dt, at); if (at.x > 60) meadow.hide(); else { const f = cam.getForwardRay(1).direction; meadow.update(dt, at, Math.atan2(f.x, f.z), deep ? 0.6 : 1); } } if (skyLight.amount > 0) { daylight(); wood.light(); vale.light(); } /* underground the dungeon owns the light */ windClock.t = time; wheel.rotation.x = time * 0.35; wilds.update(time); if (cam) farms.update(dt, time, focusOf(cam));
+      const cam = scene.activeCamera; if (cam) { const at = focusOf(cam); wood.update(dt, time, at); vale.update(dt, time, at); rest(dt, at); if (at.x > 60) { meadow.hide(); fields?.hide(); } else { const f = cam.getForwardRay(1).direction, yaw = Math.atan2(f.x, f.z), k = deep ? 0.6 : 1; meadow.update(dt, time, at, yaw, k); if (farms.ready) (fields ??= sowFields()).update(dt, time, at, yaw, k); } } if (skyLight.amount > 0) { daylight(); wood.light(); vale.light(); } /* underground the dungeon owns the light */ windClock.t = time; wheel.rotation.x = time * 0.35; wilds.update(time); if (cam) farms.update(dt, time, focusOf(cam));
       if (cam) { const g = cam.globalPosition; pillarMat.setVector3('uCam', g); sky.update(dt, time, g); veil.setVector3('uCam', g); fall.setVector3('uCam', g); } citadel.update(dt, time);
       for (const m of [veil, barrierMat, pillarMat]) m.setFloat('uT', time); fall.setFloat('uT', time); halo.update(time); arenaHalo.update(time); motes.update(time);
       if (sealed !== sealTo) { sealed = approach(sealed, sealTo, dt * 2.2); barrier.setEnabled(sealed > 0); barrierMat.setFloat('uOn', sealed); }
@@ -300,7 +303,7 @@ export const buildFloor1: BuildFloor = async (stage: Stage): Promise<FloorWorld>
     },
     setSealed(on) { sealTo = on ? 1 : 0; }, setCleared(on) { clearTo = on ? 1 : 0; },
     dispose() {
-      wood.dispose(); vale.dispose(); meadow.dispose(); farms.dispose(); daylight(); if (deep) scene.setRenderingOrder(0); hulls.forEach((h) => shadows.removeShadowCaster(h, false)); [...meshes, ...hulls, barrier, pillar].forEach((m) => m.dispose()); [halo, arenaHalo, motes].forEach((h) => h.dispose());
+      wood.dispose(); vale.dispose(); meadow.dispose(); fields?.dispose(); farms.dispose(); daylight(); if (deep) scene.setRenderingOrder(0); hulls.forEach((h) => shadows.removeShadowCaster(h, false)); [...meshes, ...hulls, barrier, pillar].forEach((m) => m.dispose()); [halo, arenaHalo, motes].forEach((h) => h.dispose());
       Object.values(mats).forEach((m) => m.dispose()); [barrierMat, pillarMat, hullMat].forEach((m) => m.dispose()); [...Object.values(tx), ...Object.values(bump)].forEach((t) => t.dispose()); citadel.dispose(); sky.dispose();
     },
   };

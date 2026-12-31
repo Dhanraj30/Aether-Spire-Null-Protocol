@@ -226,7 +226,7 @@ export class WindPlugin extends MaterialPluginBase {
   { // Gusts roll across the land as broad bands: things lean downwind, dip, then flutter back.
     float wk=color.a*windT.y; vec2 wd=vec2(.82,.57); float wa=dot(worldPos.xz,wd), wb=dot(worldPos.xz,vec2(-.57,.82));
     float wg=.5+.5*sin(wa*.17-windT.x*1.35+1.6*sin(wb*.06+windT.x*.13)); wg*=wg*(.55+.45*sin(wa*.043-windT.x*.31+wb*.03));
-    float wf=sin(windT.x*(2.3+wg*2.)+worldPos.x*1.7+worldPos.z*1.3+worldPos.y); float wl=.28+1.75*wg+wf*(.16+.3*wg);
+    float wf=sin(windT.x*2.6+wg*2.4+worldPos.x*1.7+worldPos.z*1.3+worldPos.y); float wl=.28+1.75*wg+wf*(.16+.3*wg);
     worldPos.xz+=wk*wl*wd+wk*.22*vec2(-wd.y,wd.x)*sin(windT.x*2.9+wa*2.1); worldPos.y-=wk*wl*wl*.16; }
 #endif` };
   }
