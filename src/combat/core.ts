@@ -10,6 +10,7 @@ import type { Player } from './player';
 import type { Partner } from './partner';
 import type { Enemies } from './enemies';
 import type { Party } from './party';
+import type { Friends } from './friends';
 import type { Callouts } from './callouts';
 import type { Adapt } from './adapt';
 import type { Nav } from './nav';
@@ -39,7 +40,7 @@ export class Core {
   colliders: Circle[] = [];
   nav: Nav | null = null;
   private routes = new Map<number, { at: number; direct: boolean; corner: V2; goal: V2; px: number; pz: number }>();
-  player!: Player; partner!: Partner; enemies!: Enemies; callouts!: Callouts; party!: Party; adapt!: Adapt;
+  player!: Player; partner!: Partner; enemies!: Enemies; callouts!: Callouts; party!: Party; friends!: Friends; adapt!: Adapt;
   readonly walkers: { e: Entity; at: number; rest: number; path: V2[]; pace: number }[] = [];
   /** Set by Sim, which owns the reset order. */
   respawn: () => void = () => {};
@@ -174,6 +175,11 @@ export class Core {
     if (!foe.alive) return;
     let amount = base * (1 + (this.rand() * 2 - 1) * DAMAGE.variance) * this.enemies.damageTaken(foe, skill) * this.party.bonus;
     amount = Math.max(1, Math.round(amount));
+    if (this.friends.guest) {
+      // The host counts; here the number only shows at once, and the last step is left to the host.
+      if (foe.kind === 'boss' && (!this.state.bossActive || this.state.finisher)) return; this.friends.strike(foe, by, amount, heavy, skill); foe.hp = Math.max(1, foe.hp - amount);
+      this.bus.emit('hit', { attacker: by.id, target: foe.id, amount, x: foe.x, y: 1.1, z: foe.z, heavy, skill }); return;
+    }
     // Only the player can land the finishing blow on a guardian.
     // A guardian, and the fight in which the two meet, are finished by the player.
     if ((by.kind === 'partner' || by.kind === 'ally') && (foe.kind === 'boss' || this.state.alone)) amount = Math.min(amount, foe.hp - 1);
@@ -187,7 +193,14 @@ export class Core {
     if (amount <= 0) return;
     foe.hp = Math.max(0, foe.hp - amount);
     this.bus.emit('hit', { attacker: by.id, target: foe.id, amount, x: foe.x, y: 1.1, z: foe.z, heavy, skill });
-    this.enemies.onDamaged(foe, heavy, skill);
+    this.enemies.onDamaged(foe, heavy, skill, by);
+  }
+  /** A friend's blow, already worked out on their side. Growth looks at `skill`, so it is left out of the event. */
+  friendHit(foe: Entity, by: Entity, amount: number, heavy: boolean, skill: SkillId | undefined, leader: boolean): void {
+    if (!foe.alive || (foe.kind === 'boss' && (!this.state.bossActive || this.state.finisher || this.state.finish || this.friends.busy))) return;
+    const kneel = foe.kind === 'boss' && amount >= foe.hp; if (kneel) amount = foe.hp - 1; if (kneel && leader) foe.hp = 1; else foe.hp = Math.max(0, foe.hp - amount);
+    if (amount > 0) this.bus.emit('hit', { attacker: by.id, target: foe.id, amount, x: foe.x, y: 1.1, z: foe.z, heavy });
+    if (kneel && leader) this.enemies.kneel(foe); else this.enemies.onDamaged(foe, heavy, skill, by);
   }
 
   telegraph(t: Omit<Telegraph, 'id' | 't'>): Telegraph {

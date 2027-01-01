@@ -79,6 +79,7 @@ export interface Entity {
   dive?: number;            // gliding: 1 nose down, -1 braking
   /** One turn of the whole body: a somersault into the wing, a barrel roll, a three-point landing, a roll out of a fast one. */
   tumble?: { kind: 'open' | 'left' | 'right' | 'plant' | 'roll'; t: number; dur: number };
+  friend?: string;          // belongs to another real player, by connection
   size?: number;            // drawn this much larger than its kind (elders); default 1
   look?: Partial<TownLook>; // townspeople only
   action: ActionState;

@@ -11,6 +11,7 @@ import { dist, turnTo, useFloor, yawTo } from './geometry';
 import type { Nav } from './nav';
 import { Partner } from './partner';
 import { Party } from './party';
+import { Friends } from './friends';
 import { Player } from './player';
 import { PLAYER, TIME, LEVELS } from './tuning';
 
@@ -24,7 +25,7 @@ export class Sim {
   constructor(bus: Bus, floor: FloorId, mods: Modifiers, opts: { seed?: number; potions?: number; warps?: number; gate?: boolean; lead?: Who; names?: Record<Who, string>; /** The partner waits here until join(). */ post?: V2 & { yaw: number }; /** Guild members on the road, by id. */ party?: readonly string[] } = {}) {
     const core = (this.core = new Core(bus, floor, mods, opts.seed ?? (Math.random() * 2 ** 32) >>> 0, opts.potions ?? PLAYER.potions, opts.warps ?? PLAYER.warps, opts.gate ?? true, opts.lead, opts.names, opts.post));
     core.callouts = new Callouts(core); core.adapt = new Adapt(core);
-    core.enemies = new Enemies(core); core.player = new Player(core); core.partner = new Partner(core, opts.post); core.party = new Party(core); if (opts.party?.length) core.party.set(opts.party, true);
+    core.enemies = new Enemies(core); core.player = new Player(core); core.partner = new Partner(core, opts.post); core.party = new Party(core); core.friends = new Friends(core); if (opts.party?.length) core.party.set(opts.party, true);
     core.respawn = () => this.respawn();
     this.state = core.state;
     this.px = new Float64Array(core.state.entities.length);
@@ -53,6 +54,9 @@ export class Sim {
   /** Who of the guild walks along; the others go back to the lodge. */
   setParty(ids: readonly string[]): void { this.core.party.set(ids); }
   get party(): readonly Entity[] { return this.core.party.list.map((m) => m.e); }
+  foeIndex(id: number): number { return this.core.foes.findIndex((f) => f.id === id); }
+  /** Real players in the same fight. */
+  get friends(): Friends { return this.core.friends; }
   join(): void { this.core.partner.join(); }
 
   /** Can change at any time; enemies keep the share of health they have left. */
@@ -77,6 +81,7 @@ export class Sim {
     const raw = Number.isFinite(rawDt) ? Math.min(TIME.maxStep, Math.max(0, rawDt)) : 0;
     if (raw === 0) return;
     const { core, state: s } = this, list = s.entities;
+    if (list.length > this.px.length) { this.px = new Float64Array(list.length + 8); this.pz = new Float64Array(list.length + 8); }
     for (let i = 0; i < list.length; i++) { this.px[i] = list[i].x; this.pz[i] = list[i].z; }
     for (const i of intents) core.player.intent(i, axes, camYaw);
 
@@ -109,7 +114,7 @@ export class Sim {
     core.callouts.tick(dt); core.adapt.tick(dt);
     core.player.tick(dt, axes, camYaw);
     core.enemies.tick(dt);
-    core.partner.tick(dt); core.party.tick(dt);
+    core.partner.tick(dt); core.party.tick(dt); core.friends.tick(dt);
     core.tickShots(dt);
     this.arm(s.player, 0, dt); this.arm(s.partner, 1, dt); core.party.list.forEach((m, i) => this.arm(m.e, i + 2, dt));
   }
@@ -142,7 +147,7 @@ export class Sim {
   private respawn(): void {
     const { core, state: s } = this, p = s.player;
     core.enemies.resetAll(); core.forgetRoutes();
-    s.telegraphs.length = 0; s.projectiles.length = 0;
+    if (!core.friends.on) s.telegraphs.length = s.projectiles.length = 0; if (core.friends.guest) s.sealed = false;
     p.x = LAYOUT.spawn.x; p.z = LAYOUT.spawn.z; p.yaw = LAYOUT.spawn.yaw; p.hp = p.maxHp;
     s.playerDown = false; s.lockId = null; s.parryStreak = 0; s.potions = Math.max(s.potions, PLAYER.potions); s.burst = 0; s.zone = 'town'; s.stamina = 1; s.cooldowns = {}; s.finish = false; s.finisher = null;
     this.out.fill(0);

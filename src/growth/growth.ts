@@ -102,6 +102,8 @@ export class Growth {
     this.flags.add('opening'); this.refreshQuests();
   }
   /** Climbs from before the opening existed never set the flag, and have their partner already. */
+  /** On a friend's floor: what is won is kept, but no floor is skipped. */
+  visiting = false;
   get joined(): boolean { return this.flags.has('joined') || !this.flags.has('opening'); }
   get partnerName(): string { return this.state.names[this.state.lead === 'hero' ? 'vanguard' : 'hero']; }
   step(flag: 'ledger' | 'joined' | 'home'): void {
@@ -318,7 +320,7 @@ export class Growth {
       }
       this.refreshQuests();
     });
-    bus.on('floorCleared', ({ floor }) => this.clear(floor));
+    bus.on('floorCleared', ({ floor }) => { if (this.visiting && !this.state.unlocked.includes(floor)) bus.emit('toast', { text: 'A fine fight. Your own climb goes on where you left it.', tone: 'gold' }); else this.clear(floor); });
     bus.on('unlockTwinFang', () => {
       this.state.twinFang = true;
       this.bus.emit('toast', { text: 'Hidden skill awakened: Twin-Fang Sync', tone: 'gold' });

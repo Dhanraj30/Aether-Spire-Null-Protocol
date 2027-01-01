@@ -4,6 +4,7 @@ import { isleAt } from '../core/sky';
 import type { Entity, V2 } from '../core/types';
 import type { Core } from './core';
 import { clampToArea, dist, inTelegraph, isWalkable, pushOut, turnTo, yawTo } from './geometry';
+import { FRIENDS } from './friends';
 import { PLAYER } from './tuning';
 
 /** keep: how near they want to be to the enemy (body to body); hits: when in the movement the blow lands; taken: share of damage that gets through. */
@@ -44,8 +45,11 @@ export class Party {
       const home = old >= 0 ? this.going.splice(old, 1)[0].home : { x: e.x, z: e.z, yaw: e.yaw }; core.npcs.splice(core.npcs.indexOf(e), 1); e.kind = 'ally'; e.alive = true; e.maxHp = this.life(who.role); e.hp = e.maxHp; core.act(e, 'idle', 1);
       const m: Member = { e, who, home, wait: 1, special: 3, downT: 0, side: this.list.length % 2 ? 1 : -1, apart: 0, rush: -1, boost: 1, dash: null, blow: null, evade: { id: -1, go: false } }; this.list.push(m); if (here) this.beside(m);
     }
-    // A guardian is not impressed by numbers.
-    const k = 1 + PARTY.bossHp * this.list.length, b = core.boss; if (!core.state.bossActive && k !== this.grown) { b.maxHp = Math.round((b.maxHp / this.grown) * k); if (b.alive) b.hp = b.maxHp; this.grown = k; }
+    this.scale();
+  }
+  /** A guardian is not impressed by numbers. */
+  scale(): void {
+    const { core } = this; if (core.friends.guest) return; const k = 1 + PARTY.bossHp * this.list.length + FRIENDS.bossHp * core.friends.groups.size, b = core.boss; if (!core.state.bossActive && k !== this.grown) { b.maxHp = Math.round((b.maxHp / this.grown) * k); if (b.alive) b.hp = b.maxHp; this.grown = k; }
   }
   private life(r: Role): number { return Math.round(ALLY[r].hp * (this.core.mods.maxHp / 120)); }
   private slot(m: Member): V2 { const p = this.core.state.player, [a, b] = SLOT[this.list.indexOf(m)] ?? SLOT[1], s = Math.sin(p.yaw), c = Math.cos(p.yaw); return { x: p.x + c * a + s * b, z: p.z - s * a + c * b }; }

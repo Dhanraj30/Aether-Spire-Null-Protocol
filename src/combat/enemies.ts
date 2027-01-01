@@ -14,7 +14,7 @@ interface LiveAttack {
 }
 interface Mind {
   live: LiveAttack | null; gap: number; stun: number; open: number; aggro: boolean; homeX: number; homeZ: number;
-  target: Entity | null; last: string; push: number; px: number; pz: number;
+  /** As a guest: what the host says about it. */ told: number; target: Entity | null; last: string; push: number; px: number; pz: number;
 }
 
 export class Enemies {
@@ -26,7 +26,7 @@ export class Enemies {
   constructor(private core: Core) {
     for (const f of core.foes) {
       this.minds.set(f.id, {
-        live: null, gap: 0.8, stun: 0, open: 0, aggro: false, homeX: f.x, homeZ: f.z, target: null, last: '', push: 0, px: 0, pz: 0,
+        live: null, gap: 0.8, stun: 0, open: 0, aggro: false, homeX: f.x, homeZ: f.z, target: null, last: '', told: 0, push: 0, px: 0, pz: 0,
       });
     }
   }
@@ -37,10 +37,14 @@ export class Enemies {
   }
   /** Charging bodies pass through the player instead of shoving them along. */
   passing(e: Entity): boolean {
-    const l = this.mind(e).live;
+    const l = this.mind(e).live; if (this.mind(e).told & 32) return true;
     return !!l && l.impact && (l.def.leap === true || l.def.strikes[0].sweep === true);
   }
-  winding(e: Entity): boolean { const l = this.mind(e).live; return !!l && !l.impact; }
+  winding(e: Entity): boolean { const m = this.mind(e), l = m.live; return (m.told & 64) > 0 || (!!l && !l.impact); }
+  hits(t: Telegraph, e: Entity): boolean { return inTelegraph(t, e.x, e.z); }
+  /** What a guest has to know about a monster's mind: alive, angry, open, guarding, changing, passing through, winding up. */
+  flags(e: Entity): number { const m = this.mind(e); return (e.alive ? 1 : 0) | (m.aggro ? 2 : 0) | (m.open > 0 ? 4 : 0) | (m.live?.guarded ? 8 : 0) | (e.kind === 'boss' && this.phaseT > 0 ? 16 : 0) | (this.passing(e) ? 32 : 0) | (this.winding(e) ? 64 : 0); }
+  setFlags(e: Entity, n: number): void { const m = this.mind(e); m.told = n; m.aggro = !!(n & 2); m.open = n & 4 ? 0.3 : 0; if (e.kind === 'boss') this.phaseT = n & 16 ? 0.3 : 0; }
   isOpen(e: Entity): boolean { return this.mind(e).open > 0; }
 
   damageTaken(foe: Entity, skill?: SkillId): number {
@@ -48,19 +52,19 @@ export class Enemies {
     if (foe.kind === 'boss') {
       if (!this.core.state.bossActive) return 0;
       if (this.phaseT > 0) return BOSS.phaseArmor;
-      if (m.live?.guarded && skill && skill !== 'circle' && skill !== 'heavy') return DAMAGE.guarded;
+      if ((m.live?.guarded || m.told & 8) && skill && skill !== 'circle' && skill !== 'heavy') return DAMAGE.guarded;
     }
     return m.open > 0 ? DAMAGE.open : 1;
   }
 
-  onDamaged(foe: Entity, heavy: boolean, skill?: SkillId): void {
+  onDamaged(foe: Entity, heavy: boolean, skill?: SkillId, by: Entity = this.core.state.player): void {
     const { core } = this, m = this.mind(foe), s = core.state;
     if (foe.hp <= 0) { this.kill(foe); return; }
     if (foe.kind === 'mob') {
       m.aggro = true;
       if (heavy && skill) {
         this.cancel(foe); core.act(foe, 'hurt', 0.35); m.stun = Math.max(m.stun, 0.35); m.gap = Math.max(m.gap, 0.4);
-        const a = yawTo(s.player, foe);
+        const a = yawTo(by, foe);
         m.push = KNOCKBACK.dur; m.px = Math.sin(a); m.pz = Math.cos(a);
       }
       return;
@@ -85,6 +89,8 @@ export class Enemies {
     core.act(foe, 'stagger', FINISH.stun);
     core.bus.emit('finishReady', { id: foe.id });
   }
+  /** A friend has dealt the finishing blow. */
+  end(foe: Entity): void { if (foe.alive) { foe.hp = 0; this.kill(foe); } }
   private kill(foe: Entity): void {
     const { core } = this, s = core.state;
     this.cancel(foe);
@@ -103,7 +109,7 @@ export class Enemies {
 
   /** The player blocked one hit of this enemy's current attack. */
   onParried(foe: Entity): void {
-    const m = this.mind(foe);
+    const m = this.mind(foe); if (this.core.friends.guest) { this.core.friends.parry(foe); return; }
     if (foe.kind === 'mob') {
       this.cancel(foe); m.stun = MOB_STAGGER; m.open = MOB_STAGGER; m.gap = 0.4;
       this.core.act(foe, 'stagger', MOB_STAGGER);
@@ -111,7 +117,7 @@ export class Enemies {
   }
   /** Lyra's guard stops the whole attack and opens the enemy at once. */
   interrupt(foe: Entity): void {
-    const m = this.mind(foe);
+    const m = this.mind(foe); if (this.core.friends.guest) { this.core.friends.stop(foe); return; }
     this.cancel(foe);
     m.stun = BOSS.openSwitch; m.open = BOSS.openSwitch; m.gap = 0.3;
     this.core.act(foe, 'stagger', BOSS.openSwitch);
@@ -120,6 +126,7 @@ export class Enemies {
   /** Player committed to a skill: the Sentinel answers one it has memorised. */
   onPlayerSkill(id: SkillId): void {
     const { core } = this, b = core.boss, m = this.mind(b);
+    if (core.friends.guest) return;
     if (id === 'circle' || id === 'burst' || !core.adapt.knows(id)) return;
     if (this.riposteWait > 0 || m.live || m.stun > 0 || this.phaseT > 0 || dist(b, core.state.player) > 9) return;
     this.riposteWait = ADAPT.riposteCooldown;
@@ -216,7 +223,7 @@ export class Enemies {
           this.land(e, L, s);
         }
         if (m.live !== L) return;
-        if (s.done >= hits) this.end(s);
+        if (s.done >= hits) this.over(s);
       }
       if (m.live !== L) return;
       if (!s.over) all = false;
@@ -232,7 +239,7 @@ export class Enemies {
       m.gap = (g[0] + core.rand() * (g[1] - g[0])) * core.level.gap;
     }
   }
-  private end(s: LiveStrike): void { s.over = true; this.core.dropTelegraph(s.tg!); }
+  private over(s: LiveStrike): void { s.over = true; this.core.dropTelegraph(s.tg!); }
 
   private fire(e: Entity, s: LiveStrike, left: number): void {
     const { core } = this, tg = s.tg!;
@@ -251,7 +258,7 @@ export class Enemies {
 
   private land(e: Entity, L: LiveAttack, s: LiveStrike): void {
     const { partner } = this.core.state, tg = s.tg!, dmg = s.d.dmg * L.dmg, heavy = !!s.d.heavy;
-    this.core.player.incoming(e, dmg, heavy, tg);
+    this.core.friends.land(e, dmg, heavy, tg); this.core.player.incoming(e, dmg, heavy, tg);
     if (this.mind(e).live !== L) return;
     if (partner.alive && inTelegraph(tg, partner.x, partner.z)) this.core.partner.incoming(e, dmg);
     for (const a of this.core.party.alive) if (inTelegraph(tg, a.x, a.z)) this.core.party.incoming(e, dmg, a);
@@ -272,13 +279,15 @@ export class Enemies {
       else if (p.alive && inTelegraph(tg, p.x, p.z)) { if (p === partner) core.partner.incoming(e, s.d.dmg * L.dmg); else core.party.incoming(e, s.d.dmg * L.dmg, p); }
       if (this.mind(e).live !== L) return;
     }
-    if (k >= 1) this.end(s);
+    core.friends.swept(e, s.d.dmg * L.dmg, !!s.d.heavy, tg, s.swept, (p) => (p.x - tg.x) * sn + (p.z - tg.z) * cs <= front);
+    if (k >= 1) this.over(s);
   }
 
   private area(e: Entity): 'arena' | 'mobs' { return e.kind === 'boss' ? 'arena' : 'mobs'; }
   private phase(e: Entity): BossPhaseDef { return BOSSES[e.archetype]!.phases[e.phase - 1]; }
 
   tick(dt: number): void {
+    if (this.core.friends.guest) { this.core.friends.tickFoes(dt); return; }
     this.riposteWait -= dt;
     let attacking = 0;
     for (const f of this.core.foes) if (f.kind === 'mob' && this.mind(f).live) attacking++;
@@ -287,7 +296,7 @@ export class Enemies {
       const m = this.mind(f);
       m.open = Math.max(0, m.open - dt);
       if (f.kind === 'boss') this.tickBoss(f, m, dt);
-      else if (this.tickMob(f, m, dt, attacking < this.core.level.attackers + (this.core.party.list.length > 1 ? 1 : 0))) attacking++;
+      else if (this.tickMob(f, m, dt, attacking < this.core.level.attackers + (this.core.party.list.length > 1 ? 1 : 0) + this.core.friends.groups.size)) attacking++;
     }
   }
 
@@ -300,7 +309,7 @@ export class Enemies {
     }
     const reachable = !s.playerDown && s.zone === 'field';
     // Someone else may be holding the road: then the nearer of the two is the one to fight.
-    const lure = core.partner.fighting && s.partner.alive ? s.partner : null, dl = lure ? dist(e, lure) : Infinity, dp = reachable ? dist(e, p) : Infinity;
+    const held = core.partner.fighting && s.partner.alive ? s.partner : null, pal = core.friends.prey(e), lure = pal && (!held || dist(e, pal) < dist(e, held)) ? pal : held, dl = lure ? dist(e, lure) : Infinity, dp = reachable ? dist(e, p) : Infinity;
     const d = Math.min(dp, dl), fromHome = Math.hypot(e.x - m.homeX, e.z - m.homeZ);
     if (m.aggro && (d === Infinity || d > def.leash)) { m.aggro = false; this.cancel(e); m.stun = 0; }
     else if (!m.aggro && d < def.aggro) { m.aggro = true; m.gap = 0.5 + core.rand() * 0.6; }
@@ -329,34 +338,34 @@ export class Enemies {
   }
 
   private tickBoss(e: Entity, m: Mind, dt: number): void {
-    const { core } = this, s = core.state, p = s.player, def = BOSSES[e.archetype]!;
+    const { core } = this, s = core.state, pals = core.friends.inArena(), me = !s.playerDown && s.zone === 'arena', p = me || !pals.length ? s.player : pals[0], def = BOSSES[e.archetype]!;
     if (!s.bossActive) {
       core.loop(e, 'idle');
-      if (!s.playerDown && s.zone === 'arena' && p.z >= -18 + BOSS.activateDepth) this.wake(e, m);
+      if ((me || pals.length) && p.z >= -18 + BOSS.activateDepth) this.wake(e, m, p);
       return;
     }
     if (!s.sealed) {
-      this.leave = p.z < BOSS.leaveZ ? this.leave + dt : 0;
+      this.leave = p.z < BOSS.leaveZ && !pals.some((q) => q.z >= BOSS.leaveZ) ? this.leave + dt : 0;
       if (this.leave > BOSS.leaveGrace) {
-        this.resetBoss();
+        this.resetBoss(true);
         core.bus.emit('toast', { text: `${e.name} returns to its post, wounds closed.`, tone: 'danger' });
         return;
       }
     }
     if (this.phaseT > 0) { this.phaseT -= dt; return; }
     if (m.live) { this.run(e, m, dt); return; }
-    if (core.state.finisher) return;
+    if (core.state.finisher || core.friends.busy) return;
     if (m.stun > 0) { m.stun -= dt; if (m.stun <= 0) core.state.finish = false; return; }
     const ph = this.phase(e), call = core.party.taunter, aggro = core.partner.hasAggro || !!call;
     if (aggro) m.target = core.partner.hasAggro ? s.partner : call;
-    else if (!m.target || (m.target !== p && (!m.target.alive || m.target.kind === 'ally'))) m.target = p;
+    else if (!m.target || (m.target !== p && (!m.target.alive || (m.target.kind === 'ally' && !pals.includes(m.target))))) m.target = p;
     const target = m.target ?? p, d = dist(e, target) - target.radius;
     m.gap -= dt;
     if (m.gap <= 0) {
       const pick = this.choose(Object.keys(ph.weights), ph.weights, m, d);
       if (pick) {
         this.begin(e, pick, target);
-        m.target = !aggro && s.partner.alive && core.rand() < BOSS.partnerTargetChance ? s.partner : p;
+        m.target = !aggro && s.partner.alive && core.rand() < BOSS.partnerTargetChance ? s.partner : pals.length ? [p, ...pals][Math.floor(core.rand() * (pals.length + 1))] : p;
         return;
       }
     }
@@ -386,18 +395,19 @@ export class Enemies {
     core.loop(e, 'move');
   }
 
-  private wake(e: Entity, m: Mind): void {
+  private wake(e: Entity, m: Mind, by: Entity): void {
     const { core } = this, s = core.state;
-    s.bossActive = true; m.gap = 1.4; m.target = s.player; this.leave = 0;
-    if (!core.player.lockOff) s.lockId = e.id;
+    s.bossActive = true; m.gap = 1.4; m.target = by; this.leave = 0;
+    if (!core.player.lockOff && s.zone === 'arena') s.lockId = e.id;
     core.bus.emit('bossStart', { id: e.id, name: e.name });
-    if (s.floor === 75) { s.sealed = true; core.partner.joinInside(); core.party.joinInside(); core.bus.emit('sealed', { on: true }); core.callouts.say('sealed'); }
+    if (s.floor === 75) { s.sealed = true; core.friends.pullIn(); core.bus.emit('sealed', { on: true }); core.callouts.say('sealed'); }
     else core.callouts.say('start');
   }
 
-  resetBoss(): void {
+  /** While a friend still fights it, it does not go back to its post; `all`: everybody has left. */
+  resetBoss(all = false): void {
     const { core } = this, s = core.state, b = core.boss, m = this.mind(b);
-    if (!b.alive) return;
+    if (!b.alive || core.friends.guest || (!all && core.friends.inArena().length)) return;
     this.cancel(b);
     s.finish = false; s.bossActive = false; b.hp = b.maxHp; b.phase = 1; b.x = m.homeX; b.z = m.homeZ; b.yaw = Math.PI;
     m.stun = m.open = this.phaseT = this.leave = 0; m.target = null;
@@ -407,6 +417,7 @@ export class Enemies {
   }
   /** Fallen monsters around a place stand up again: somebody was sent to clear it. */
   revive(x: number, z: number, r: number, guardian = false): void {
+    if (this.core.friends.guest) { this.core.friends.wake(x, z, r, guardian); return; }
     const s = this.core.state, b = this.core.boss; if (guardian && !b.alive) { b.alive = true; b.hp = b.maxHp; s.floorCleared = false; this.resetBoss(); }
     for (const f of this.core.foes) if (f.kind === 'mob' && !f.alive) {
       const m = this.mind(f); if (Math.hypot(m.homeX - x, m.homeZ - z) > r) continue;
@@ -414,6 +425,7 @@ export class Enemies {
     }
   }
   resetAll(): void {
+    if (this.core.friends.guest || this.core.friends.players.length) { if (!this.core.friends.guest) this.resetBoss(); return; }
     this.resetBoss();
     for (const f of this.core.foes) if (f.kind === 'mob' && f.alive) { this.cancel(f); const m = this.mind(f); m.aggro = false; m.stun = 0; }
   }

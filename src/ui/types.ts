@@ -5,6 +5,8 @@ export interface UiCallbacks {
   equip(weaponId: string): void;
   improve(weaponId: string): boolean; // at the smith's bench; false when the price cannot be paid
   learn(node: string | null): void;   // null gives all points back
+  /** The window for playing with friends, and what to say about it in the menu. */
+  friends(): void; company(): string;
   travel(floor: FloorId): void;       // only for unlocked floors; the game refuses while sealed
   setVoice(on: boolean): void; setVolume(v: number): void; /** Background music; nature sounds always play. */ setMusic(on: boolean): void; setQuality(q: Quality): void; /** Less heat: a lighter picture and fewer frames outside fights. */ setCool(on: boolean): void; /** Camera sway and motion blur; off for people who get motion sick. */ setMotion(on: boolean): void; /** Never lower the picture to keep the frame rate up. */ setSharp(on: boolean): void; /** Name of the camera view in use, and the step to the next one. */ view(): string; nextView(): void; /** Preset of the diorama view. */ look(): string; nextLook(): void;
   difficulty(): Difficulty; setDifficulty(d: Difficulty): void;

@@ -4,6 +4,7 @@ import type { Core } from './core';
 import { Flight } from './glide';
 import { Hop, JUMP } from './jump';
 import { dist, inTelegraph, turnTo, underground, wrap, yawTo, zoneAt } from './geometry';
+import { FRIENDS } from './friends';
 import { CHAIN, COMBOS, COOLDOWN, DAMAGE, FINISH, LEADS, METER, PLAYER, STAMINA, SKILL_HIT, TIME } from './tuning';
 
 interface LiveSkill {
@@ -58,6 +59,7 @@ export class Player {
     if (this.assist <= 0) this.endAssist();
   }
   private startAssist(): void {
+    if (this.core.friends.on) return; // time cannot slow down for one alone
     if (this.assist <= 0) this.core.bus.emit('assist', { on: true });
     this.assist = TIME.assistReal; this.core.state.timeScale = TIME.assistScale;
   }
@@ -229,7 +231,7 @@ export class Player {
     this.pass = { x0: p.x, z0: p.z, x1: b.x + Math.sin(a) * r, z1: b.z + Math.cos(a) * r, a, r };
     p.yaw = yawTo(p, b); b.yaw = yawTo(b, p);
     core.act(p, 'skill', FINISH.dur, `finish-${b.archetype}`); core.act(b, 'stagger', FINISH.dur);
-    core.bus.emit('finisher', { id: b.id, archetype: b.archetype, dur: FINISH.dur });
+    core.bus.emit('finisher', { id: b.id, archetype: b.archetype, dur: FINISH.dur }); core.friends.finish(false);
     return true;
   }
   private pass = { x0: 0, z0: 0, x1: 0, z1: 0, a: 0, r: 0 };
@@ -243,7 +245,7 @@ export class Player {
       const q = Math.min(1, (k - FINISH.blow + 0.05) / 0.09), r = m.r * (1 - 2.1 * q);
       p.x = b.x + Math.sin(m.a) * r; p.z = b.z + Math.cos(m.a) * r;
     }
-    if (!f.hit && k >= FINISH.blow) { f.hit = true; core.damageFoe(b, p, FINISH.dmg, true, 'heavy'); }
+    if (!f.hit && k >= FINISH.blow) { f.hit = true; if (core.friends.guest) core.friends.finish(true); else core.damageFoe(b, p, FINISH.dmg, true, 'heavy'); }
     if (f.t >= f.dur) { s.finisher = null; core.act(p, 'idle', 1); this.sinceSkill = 99; }
   }
   private strike(shape: SkillId, angle: number): void {
@@ -526,6 +528,8 @@ export class Player {
     core.act(s.player, 'downed', PLAYER.downTime);
     core.bus.emit('playerDown', {});
   }
+  /** A friend is near and still fighting: back on your feet where you fell. */
+  private rise(): void { const { core } = this, s = core.state, p = s.player; this.resetAfterFall(); s.playerDown = false; p.hp = Math.round(p.maxHp * FRIENDS.rise); this.invuln = 1.5; core.act(p, 'idle', 1); core.bus.emit('respawn', {}); core.bus.emit('toast', { text: 'A friend helps you up.', tone: 'gold' }); }
   private clear(): void {
     this.skill = null; this.recover = this.stagger = this.parryT = this.parryPose = this.invuln = this.warpT = 0;
     this.buffer = null; this.boost = 1; this.dodge.t = 99; this.dodge.invuln = 0; this.parryFoe = null; this.sinceSkill = 99;
@@ -536,7 +540,7 @@ export class Player {
     if (s.playerDown) {
       if (this.hop.on) this.tickJump(dt, axes, camYaw);
       this.downT -= dt;
-      if (this.downT <= 0) core.respawn();
+      if (this.downT <= 0) { if (core.friends.helper(p)) this.rise(); else core.respawn(); }
       return;
     }
     for (const id in s.cooldowns) { const c = s.cooldowns[id as SkillId]!; c.left = Math.max(0, c.left - dt); }

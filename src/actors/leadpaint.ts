@@ -1,4 +1,4 @@
-import type { AssetContainer, BaseTexture, PBRMaterial } from '@babylonjs/core';
+import { type AssetContainer, type BaseTexture, DynamicTexture, type PBRMaterial, type Texture } from '@babylonjs/core';
 import { BASE_LOOK, type LeadLook, type Who } from '../core/look';
 import { repaint, touched, type Sheet } from './repaint';
 
@@ -35,4 +35,17 @@ export function dress(who: Who, look: LeadLook): Promise<void> {
       inner._dynamicTextureSource = null; cv.width = cv.height = 1;
     }
   }).catch((e) => console.warn('[look]', e)));
+}
+
+/** Colours for a friend's body: pictures of its own, because the shared ones show this player's choice. Empty where the two agree. */
+export async function paintApart(who: Who, look: LeadLook): Promise<Partial<Record<Sheet, DynamicTexture>>> {
+  await line; const out: Partial<Record<Sheet, DynamicTexture>> = {};
+  for (const s of touched(who, worn[who], look)) {
+    const k = kept[who][s], scene = k?.tex.getScene(); if (!k || !scene) continue;
+    const pic = await createImageBitmap(k.blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), cv = new OffscreenCanvas(pic.width, pic.height), c = cv.getContext('2d', { willReadFrequently: true })!;
+    c.drawImage(pic, 0, 0); pic.close(); const px = c.getImageData(0, 0, cv.width, cv.height); repaint(px.data, who, s, look); c.putImageData(px, 0, 0);
+    const old = k.tex as Texture, t = new DynamicTexture(`friend-${s}`, { width: cv.width, height: cv.height }, scene, true); scene.getEngine().updateDynamicTexture(t.getInternalTexture(), cv, k.tex.getInternalTexture()?.invertY ?? false); const inner = t.getInternalTexture(); if (inner) inner._dynamicTextureSource = null; cv.width = cv.height = 1;
+    t.hasAlpha = old.hasAlpha; t.wrapU = old.wrapU; t.wrapV = old.wrapV; t.coordinatesIndex = old.coordinatesIndex; t.anisotropicFilteringLevel = 8; out[s] = t;
+  }
+  return out;
 }
