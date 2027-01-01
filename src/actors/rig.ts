@@ -87,10 +87,10 @@ const lastBlow = (v?: string) => (v?.startsWith('finish-') ? 0.8 : v === 'heavy'
 const CARRIED = new Set(['skill', 'attack', 'dodge', 'dash', 'windup', 'stagger', 'downed', 'death']);
 const FIGHT = new Set(['skill', 'parry', 'hurt', 'dodge', 'attack', 'windup', 'dash', 'stagger']);
 /** Seconds from the hand leaving to the guard being up, and back. The first swing takes the blade along in passing. */
-const DRAW = 0.6, SHEATHE = 1.0, DRAW_FAST = 0.13, DRAW_HURRY = 0.32;
+const DRAW = 0.6, SHEATHE = 1.3, DRAW_FAST = 0.13, DRAW_HURRY = 0.32;
 const RAPID = new Set(['skill', 'attack', 'parry']);
 /** Parts of the draw, 0 = sheathed, 1 = on guard: the hand is at the hilt, holds it, has pulled it out, lets the blade swing free. */
-const GRAB = 0.34, HELD = 0.42, OUT = 0.66;
+const GRAB = 0.34, HELD = 0.42, OUT = 0.66, FLOURISH = 0.8;
 const JUMPS = ['standR', 'standL', 'runR', 'runL'].map((k) => [k, k + 'A']);
 interface Sim { c: Chain; first: number; n: number; pos: Vector3[]; old: Vector3[]; len: number[]; rest: Vector3[]; restQ: Quaternion[] }
 
@@ -111,16 +111,20 @@ export class Rig {
   private readonly feet: [Foot, Foot] = [newFoot(), newFoot()];
   private clip: Clip | null = null; private clipSeq = NaN; private clipName = ''; private clipWay: string | undefined; private clipDual = false;
   private readonly elbow = [new Vector3(), new Vector3()];
-  private readonly ways: Way[]; private readonly seatQ: Quaternion[] = []; private readonly open = new Float32Array(FIELDS);
+  private readonly ways: Way[]; readonly seatQ: Quaternion[] = []; private readonly open = new Float32Array(FIELDS);
   private out = 1; private reach = 0; private dip = 0; private dipV = 0; private aloft = 0; private foot = 0;
   private grab = 1; private readonly miss = [new Vector3(), new Vector3()];
   /** Where the weapon would be in the hand and in the scabbard (as far out as it is drawn), and how far it belongs to the hand (0..1). */
   readonly inHand = [new Vector3(), new Vector3()]; readonly inSeat = [new Vector3(), new Vector3()]; hold = 1;
+  /** From this skeleton's neck to the neck of the body it moves, for what hangs on the back. */
+  readonly nape = new Vector3(); private want = true; private get keeps() { return this.seats.length > 0 || this.style.stows; }
   /** 0 = sheathed, 1 = drawn and on guard. */
   get drawn() { return this.out; }
   private sag = 0;
   private sims: Sim[] = []; private readonly restInv: Quaternion[] = []; private readonly scale: number;
   /** Extra yaw applied by spinning moves; the owner adds it to the root. */
+  /** The left hand carries something that is kept on the back. */
+  offhand = false;
   spin = 0; lift = 0; dual = false; restless = 0;
   /** Extra turn of the head only, for people who look at each other while they talk. */
   gaze = 0;
@@ -242,13 +246,13 @@ export class Rig {
   }
   /** Moves the sword between scabbard and hand. */
   private arming(e: Entity, dt: number, jump: boolean) {
-    const a = e.action, want = !this.seats.length || e.armed !== false;
+    const a = e.action, want = this.want = !this.keeps || e.armed !== false;
     if (jump) this.out = want ? 1 : 0;
     else if (want) this.out = Math.min(1, this.out + dt / (RAPID.has(a.name) ? DRAW_FAST : FIGHT.has(a.name) ? DRAW_HURRY : DRAW));
     // Not begun in mid-air, where the arms are busy.
     else if (this.out < 1 || !((e.air ?? 0) > 0 || a.name === 'jump')) this.out = Math.max(0, this.out - dt / SHEATHE);
     const u = this.out;
-    this.grab = this.seats.length ? smooth(GRAB, HELD, u) : 1; this.hold = this.seats.length ? smooth(OUT - 0.1, OUT + 0.14, u) : 1; this.reach = this.seats.length ? smooth(0, GRAB, u) * (1 - smooth(OUT - 0.04, 1, u)) : 0;
+    this.grab = this.keeps ? smooth(GRAB, HELD, u) : 1; this.hold = this.keeps ? smooth(OUT - 0.1, OUT + 0.14, u) : 1; this.reach = this.keeps ? smooth(0, GRAB, u) * (1 - smooth(OUT - 0.04, 1, u)) : 0;
   }
   /** Knees and trunk take up the landing, then push back up. */
   private land(e: Entity, dt: number) {
@@ -331,14 +335,17 @@ export class Rig {
   }
   /** The trunk helps the arm to the hilt and out again. */
   private gesture(t: Float32Array) {
-    const u = this.out; if (u <= 0 || u >= 1 || !this.seats.length) return;
+    const u = this.out; if (u <= 0 || u >= 1 || !this.keeps) return;
+    if (this.offhand) { // the left hand brings the bow or the shield over its shoulder, or fetches it
+      const k = smooth(0.05, 0.36, u) * (1 - smooth(0.6, 0.95, u)), to = (i: number, v: number) => { t[i] = lerp(t[i], v, k); }; to(F.LX, -0.25); to(F.LY, 0.1); to(F.LZ, -0.06); to(F.LDX, 0.3); to(F.LDY, 0.8); to(F.LDZ, -0.5); to(F.LEL, 0.8); to(F.LCURL, 1); t[F.SROL] += 0.07 * k; t[F.SYAW] -= 0.12 * k; if (this.style.stows) return;
+    }
     const go = this.reach, pull = smooth(HELD, OUT, u), back = this.style.weapon === 'blade';
     if (back) { t[F.SYAW] += go * (this.dual ? 0 : 0.2 - 0.34 * pull); t[F.SPIT] += go * (0.1 - 0.16 * pull); t[F.SROL] += go * (this.dual ? 0 : -0.07); t[F.GPIT] += go * 0.05; }
     else { t[F.SYAW] += go * (-0.3 + 0.42 * pull); t[F.HYAW] += go * (-0.06 + 0.12 * pull); t[F.SPIT] += go * (0.09 - 0.09 * pull); t[F.GPIT] += go * 0.13 * (1 - pull); }
   }
   /** Arms of someone whose weapon is put away. */
   private free(t: Float32Array, run: number, c: number, mid: number, fast: number, late = c) {
-    const k = 1 - smooth(HELD, OUT, this.out); if (k <= 0 || !this.seats.length) return;
+    const k = 1 - smooth(HELD, OUT, this.out); if (k <= 0 || !this.keeps) return;
     this.open.set(t); this.style.stroll(this.open, run, c, mid, fast, late); for (let i = F.RX; i <= F.LCURL; i++) t[i] = lerp(t[i], this.open[i], k);
   }
 
@@ -357,9 +364,9 @@ export class Rig {
       // A look around: eyes and head first, the chest a little behind.
       const l1 = pulse(q, 13, 3.2), l2 = pulse(q - 6.1, 17, 2.8);
       t[F.GYAW] += (l1 * 0.62 - l2 * 0.5) * r; t[F.GPIT] += (l1 * -0.03 + l2 * 0.05) * r; t[F.SYAW] += (pulse(q - 0.25, 13, 3.2) * 0.17 - pulse(q - 6.35, 17, 2.8) * 0.14) * r;
-      const g = pulse(q - 9.4, 19, 1.7) * r, idle = (s.armed && this.seats.length ? this.out === 0 : true) && this.spd < 0.2 && !this.busy, l = 1 - Math.exp(-dt * (idle ? 5 : 22));
+      const g = pulse(q - 9.4, 19, 1.7) * r, idle = (s.armed && this.keeps ? this.out === 0 : true) && this.spd < 0.2 && !this.busy, l = 1 - Math.exp(-dt * (idle ? 5 : 22));
       this.ease1 += ((idle ? 1 : 0) - this.ease1) * l; this.ease += (this.ease1 - this.ease) * l;
-      if (g > 0 && this.out === 1 && s.armed && this.seats.length) s.fidget(t, g); else if (this.ease > 0.002) habit(t, q, this.seed, r * this.ease * (1 - tired * 0.8), town ? 'town' : 'lead', s.base[F.RX], !eyes, !eyes && !s.strap);
+      if (g > 0 && this.out === 1 && s.armed && this.seats.length) s.fidget(t, g); else if (this.ease > 0.002) habit(t, q, this.seed, r * this.ease * (1 - tired * 0.8), town ? 'town' : 'lead', s.base[F.RX], !eyes && s.weapon !== 'staff', !eyes && !s.strap && s.weapon !== 'staff');
     }
     if (!at && r > 0) habit(t, q, this.seed, r, 'lead', s.base[F.RX], false, true);
     if (h > 0) {
@@ -383,7 +390,7 @@ export class Rig {
     // The style follows the speed a little late, so the first steps still look like walking.
     const eager = smooth(2.3, 4.4, Math.min(v, this.slow + 0.5));
     // With the weapon away nobody hurries: long low steps, the chest upright, the weight rolling from side to side.
-    const easy = this.seats.length ? run * (1 - fast) * (1 - smooth(HELD, OUT, this.out)) : 0;
+    const easy = this.keeps ? run * (1 - fast) * (1 - smooth(HELD, OUT, this.out)) : 0;
     const lat = Math.abs(this.side), fw = this.fwd, sd = this.side, ds = smooth(-0.65, -0.25, fw) * 2 - 1;
     // Length of ground a foot covers while it carries weight; the share of the cycle follows, so it moves exactly with the ground.
     const cyc = lerp((0.72 + 0.3 * v) * g.pace, (0.95 + 0.38 * v) * g.stride * (1 + 0.1 * easy), run), amp = Math.min(lerp(0.62, 0.34, run) * cyc, lerp(0.78, 0.75 + 0.07 * fast + 0.04 * easy, run) - 0.1 * lat), duty = amp / cyc;
@@ -582,6 +589,8 @@ export class Rig {
     const w = s > 0 ? B.wpnR : B.wpnL; this.child(B.handR + o, w);
     look(b, fin, Q0); Q0.multiplyToRef(this.restInv[2 + si], Q[w]);
     if (!held) return;
+    // Putting it away begins with a flourish: one turn of the blade beside the body.
+    if (!this.want && this.out < 1 && this.out > FLOURISH) { const k = 1 - smooth(FLOURISH, 1, this.out); T2.copyFrom(palmDir(s)).applyRotationQuaternionInPlace(Q[w]); Quaternion.RotationAxisToRef(T2, -s * Math.PI * 2 * k, Q1); Q1.multiplyToRef(Q[w], Q0); Q[w].copyFrom(Q0); }
     this.inHand[si].copyFrom(P[w]);
     if (this.out < 1) {
       const h = this.hold; Vector3.LerpToRef(this.inSeat[si], P[w], h, P[w]);

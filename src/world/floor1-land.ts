@@ -2,6 +2,7 @@ import { FLOORS } from '../core/data';
 import { n3 } from './citadel';
 import { clamp, smooth } from './floor1-geo';
 import { valeGround } from './floor1-vale-plan';
+import { LODGES } from '../core/lodge';
 import { wayOf } from './forest-way';
 
 /** Windfall Downs and Hollowbrook: the shape of the ground west of the road. Everything here is plain numbers. */
@@ -17,6 +18,7 @@ export const PATHS: [number, number][][] = [
   [[-9, -44], [-15, -44.5], [-24, -46], [-33, -50.5], [-42, -53], [-52, -58.5], [-62, -64.5], [-72, -62.5], [-84, -56.5], [-95, -54], [-104, -51]],
   [[-110, -56], [-110.5, -66], [-110, -76], [-113.4, -87.5]],
   [[-64, -67], [-70, -76], [-76.5, -84.5]],
+  [[-110.4, -64.5], [-113.2, -67.5], [-116.4, -69.6], [-118, -72]],
 ];
 /** The way through the old wood, and the trodden track that leads to it from the hollow. */
 export const WOOD_LINE: [number, number][] = [[-68, -99.5], [-63.5, -107], [-64.5, -116.5], [-71.5, -124.5], [-74, -134], [-68.5, -143.5], [-59, -149.5], [-50, -156], [-46, -165]];
@@ -33,6 +35,9 @@ const LEVEL = [...F.camps.map((c) => ({ x: c.x, z: c.z, r: c.r - 0.6, e: 6 })), 
 const meadow = (x: number, z: number): number => { let y = roll(x, z); for (const c of LEVEL) { const w = smooth(c.r + c.e, c.r, hyp(x - c.x, z - c.z)); y += (c.y - y) * w; } return y; };
 const ridge = (x: number, z: number) => { const a = 1 - Math.abs(n3(x * 0.012, 41, z * 0.012)) * 1.5, b = 1 - Math.abs(n3(x * 0.034, 43, z * 0.034)) * 1.6; return clamp(a) * 0.72 + clamp(b) * 0.28; };
 /** A hollow way: flat between the trunks, then banks and wooded hills on both sides, so there is no sky between the trees. */
+const YARD = { x: LODGES[1].x, z: LODGES[1].z - 2, r: LODGES[1].r + 0.1, y: 4.3 };
+/** The guildhouse stands on a terrace halfway up to the cave. Laid over everything else, because the hill behind belongs to the next valley. */
+export function terrace(x: number, z: number, y: number): number { const d = hyp(x - YARD.x, z - YARD.z); return d > YARD.r + 5.5 ? y : y + (YARD.y - y) * smooth(YARD.r + 5.5, YARD.r, d); }
 export function wildGround(x: number, z: number, old: number): number {
   const y = downs(x, z, old), a = woodA(x, z); if (a > 46) return y;
   const k = smooth(46, 31, a) * smooth(36, 50, hyp(x, z + 78)) * smooth(-13, -22, x) * smooth(-1, 5, wildD(x, z)), n = n3(x * 0.06, 141, z * 0.06);
@@ -55,7 +60,7 @@ function downs(x: number, z: number, old: number): number {
 const X0 = -214, Z0 = -196, STEP = 1.25, NX = 162, NZ = 164;
 export function landGrid(ground: (x: number, z: number) => number) {
   const H = new Float32Array((NX + 1) * (NZ + 1));
-  for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) { const x = X0 + i * STEP, z = Z0 + j * STEP; H[j * (NX + 1) + i] = valeGround(x, z, ground(x, z)); }
+  for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) { const x = X0 + i * STEP, z = Z0 + j * STEP; H[j * (NX + 1) + i] = terrace(x, z, valeGround(x, z, ground(x, z))); }
   const at = (i: number, j: number) => H[j * (NX + 1) + i];
   return {
     x0: X0, x1: X0 + NX * STEP, z0: Z0, z1: Z0 + NZ * STEP, nx: NX, nz: NZ,

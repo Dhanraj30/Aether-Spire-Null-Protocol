@@ -2,7 +2,8 @@ import { groundAt, turned } from '../core/height';
 import { SHEATH } from './sheaths';
 import { Arms } from './swords';
 import { BoundingInfo, Color3, Matrix, Mesh, Scene, StandardMaterial, Texture, TransformNode, Vector3 } from '@babylonjs/core';
-import type { Entity } from '../core/types';
+import type { Entity, GearId } from '../core/types';
+import { GEAR } from './gear';
 import type { Stage } from '../render/stage';
 import { glow, ink, painted, toon } from '../render/toon';
 import type { ActorView } from './types';
@@ -55,12 +56,12 @@ function bumpSet(scene: Scene) {
 }
 
 /** `inside`: only the skeleton and what is carried are wanted, a modelled townsperson goes on top. */
-export function createPerson(stage: Stage, kind: PersonKind, seed = 0, inside?: { fem: boolean; size: number }): ActorView & { rig: Rig } {
-  const { scene, shadows } = stage, d = describe(kind, seed), l = d.look; if (inside) { Object.assign(l, { atlas: 1024, faceSize: 64, fem: inside.fem, bulk: 1, belly: 0 }); l.frame = { sh: inside.fem ? 0.15 : 0.166, hw: 0.092, scale: inside.size }; } l.frame.scale *= tallness(kind); const lead = l.q > 0.8;
+export function createPerson(stage: Stage, kind: PersonKind, seed = 0, inside?: { fem: boolean; size: number; gear?: GearId }): ActorView & { rig: Rig } {
+  const { scene, shadows } = stage, d = describe(kind, seed), l = d.look, kit = inside?.gear; if (kit) d.weapon = GEAR[kit].style; if (inside) { Object.assign(l, { atlas: 1024, faceSize: 64, fem: inside.fem, bulk: 1, belly: 0 }); l.frame = { sh: inside.fem ? 0.15 : 0.166, hw: 0.092, scale: inside.size }; } l.frame.scale *= tallness(kind); const lead = l.q > 0.8, bare = !!inside && (!!kit || d.weapon === 'none');
   const parts: Parts = kind === 'hero' ? buildHero(l) : kind === 'vanguard' ? buildPartner(l) : buildTownsfolk(l, d.outfit!, kind);
-  const rig = new Rig(scene, l.frame, makeStyle(d.weapon, { hw: l.frame.hw, sh: l.frame.sh, scale: l.frame.scale, fem: l.fem, variant: seed, strap: kind === 'climber' }), parts.chains, seed * 1.7 + kind.length, kind === 'hero' ? [SHEATH.hero, SHEATH.heroOff] : kind === 'vanguard' ? [SHEATH.vanguard] : []);
+  const rig = new Rig(scene, l.frame, makeStyle(d.weapon, { hw: l.frame.hw, sh: l.frame.sh, scale: l.frame.scale, fem: l.fem, variant: seed, strap: kind === 'climber', flag: kit === 'banner', heavy: kit === 'bulwark' }), parts.chains, seed * 1.7 + kind.length, kind === 'hero' ? [SHEATH.hero, SHEATH.heroOff] : kind === 'vanguard' || kit === 'bulwark' ? [SHEATH.vanguard] : kit === 'twins' ? [SHEATH.hero, SHEATH.heroOff] : []);
   const root = new TransformNode('person-' + kind, scene); root.scaling.setAll(l.frame.scale);
-  const map = painted(scene, `${kind}${seed}-${root.uniqueId}`, inside && d.weapon === 'none' ? 4 : l.atlas, inside && d.weapon === 'none' ? () => {} : parts.atlas.draw), faceTex = faceTexture(scene, l.face, l.faceSize), bump = bumpSet(scene);
+  const map = painted(scene, `${kind}${seed}-${root.uniqueId}`, bare ? 4 : l.atlas, bare ? () => {} : parts.atlas.draw), faceTex = faceTexture(scene, l.face, l.faceSize), bump = bumpSet(scene);
   const mats = {
     cloth: toon(scene, 'person-cloth', '#ffffff', { map, bump: bump.weave, rough: 0.9, rim: 0.3 }), leather: toon(scene, 'person-leather', '#ffffff', { map, bump: bump.grain, rough: 0.55, rim: 0.25 }), metal: toon(scene, 'person-metal', '#ffffff', { map, bump: bump.brush, rough: 0.35, metal: 0.8, rim: 0.3 }),
     hair: toon(scene, 'person-hair', '#ffffff', { map, rough: 0.5, rim: 0.4 }), face: toon(scene, 'person-face', '#ffffff', { map: faceTex, rough: 0.6, rim: 0.25 }), glow: glow(scene, 'person-glow', '#ffffff'),
@@ -71,7 +72,7 @@ export function createPerson(stage: Stage, kind: PersonKind, seed = 0, inside?: 
   const all: StandardMaterial[] = Object.values(mats); for (const m of all) m.uniqueId += 1e7;
   const meshes: Mesh[] = [], box = new BoundingInfo(new Vector3(-1.5, -0.4, -1.5), new Vector3(1.5, 3, 1.5));
   for (const k of ['cloth', 'leather', 'metal', 'hair', 'face', 'glow'] as const) {
-    const g: Geo = parts[k]; if (!g.idx.length || (inside && (d.weapon === 'none' || k === 'hair' || k === 'face'))) continue;
+    const g: Geo = parts[k]; if (!g.idx.length || (inside && (bare || k === 'hair' || k === 'face'))) continue;
     const m = g.build(`${kind}-${k}`, scene, rig.skeleton); m.material = mats[k]; m.parent = root; m.isPickable = false; m.receiveShadows = k !== 'glow';
     if (k !== 'glow') { ink(m, k === 'hair' ? 0.003 : 0.008); shadows.addShadowCaster(m); }
     // Bounds do not follow the skeleton, so frustum culling would drop people who walk away from their spawn point.

@@ -1,3 +1,4 @@
+import { yardD } from '../core/lodge';
 import { Color3, Material, Mesh, Vector3, type BaseTexture, type StandardMaterial } from '@babylonjs/core';
 import type { Circle, V2 } from '../core/types';
 import { toon } from '../render/toon';
@@ -165,7 +166,7 @@ export function buildWilds(o: WildsIn): Wilds {
   for (let q = 0; q < 22; q++) { const t = TRAILS[q % 3], a = t[Math.floor(r() * t.length)], x = a[0] + (r() - 0.5) * 9, z = a[1] + (r() - 0.5) * 9; if (Math.hypot(x - VILLAGE.x, z - VILLAGE.z) > 13 && wildD(x, z) < 1 && x < -14) beam(x, z, 1 + r() * 1.7, 0.3 + r() * 0.4); }
 
   // ---------- the lodge by the tarn ----------
-  for (const l of [...tree, birchAt, fernAt, shrubAt, grassAt, bloomAt, shroomA, shroomB, sprayAt]) { let n = 0; for (const p of l) if (!inGlade(p.x, p.z) && natD(p.x, p.z) > (l === grassAt || l === fernAt || wildD(p.x, p.z) < 1.4 ? 1 : 13)) l[n++] = p; l.length = n; }
+  for (const l of [...tree, birchAt, fernAt, shrubAt, grassAt, bloomAt, shroomA, shroomB, sprayAt]) { let n = 0; for (const p of l) if (!inGlade(p.x, p.z) && yardD(22, p.x, p.z) > (l === grassAt || l === fernAt || l === bloomAt ? 0 : 1.2) && natD(p.x, p.z) > (l === grassAt || l === fernAt || wildD(p.x, p.z) < 1.4 ? 1 : 13)) l[n++] = p; l.length = n; }
   { let n = 0; for (const p of reedAt) { const q = lodgeLocal(p.x, p.z); if (!(q.x > -5 && q.x < 5.4 && q.z > -3.6 && q.z < 7)) reedAt[n++] = p; } reedAt.length = n; }
   for (const l of [fernAt, shrubAt, grassAt, birchAt]) for (const p of l) { const g = goldAt(p.x, p.z); if (g > 0) { const c = p.c ?? [1, 1, 1]; p.c = [c[0] * lerp(1, 1.6, g), c[1] * lerp(1, 1.12, g), c[2] * lerp(1, 0.6, g)]; } }
   lodge(kits[5], land); const goldBeams: typeof beams = [], goldMist = glade(kits[5], land, { grass: grassAt, shrub: shrubAt, bloom: bloomAt, fern: fernAt, tree }, (x, z, w, q) => { const y = gy(x, z); goldBeams.push({ a: [x + 17, y + 13, z - 8.3], b: [x, y - 0.4, z], w0: w * 0.6, w1: w, k: q }); });

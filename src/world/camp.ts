@@ -18,7 +18,7 @@ const LOOK: Record<FloorId, { low: RGB; mid: RGB; top: RGB; far: RGB; near: RGB;
   75: { low: [0.46, 0.34, 0.72], mid: [0.18, 0.12, 0.42], top: [0.05, 0.03, 0.15], far: [0.24, 0.17, 0.44], near: [0.09, 0.06, 0.2], grass: [0.34, 0.33, 0.44], moon: C(0.6, 0.48, 1), cloth: '#9a6a78' },
 };
 /** Ring of stones with crossed logs; the same one stands cold in the open and burns at the camp. */
-function ring(rock: Geo, wood: Geo, x: number, y: number, z: number, burnt: number): void {
+export function ring(rock: Geo, wood: Geo, x: number, y: number, z: number, burnt: number): void {
   for (let k = 0; k < 11; k++) { const a = k / 11 * TAU; rock.at(x, y, z).rock(Math.sin(a) * 0.66, 0.07, Math.cos(a) * 0.66, 0.17 + (k % 3) * 0.025, { seed: k * 5 + 2, base: [0.5 * burnt, 0.48 * burnt, 0.47 * burnt], sy: 0.75 }); }
   for (let k = 0; k < 6; k++) { const a = k / 6 * TAU + 0.3, s = Math.sin(a), c = Math.cos(a); wood.at(x, y, z).tint([0.42 * burnt, 0.29 * burnt, 0.2 * burnt]).beam([s * 0.5, 0.05, c * 0.5], [-s * 0.09, 0.5, -c * 0.09], 0.06, 8, 0.045); }
 }

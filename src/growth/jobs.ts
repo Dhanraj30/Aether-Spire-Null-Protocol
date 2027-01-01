@@ -1,4 +1,5 @@
-import { FLOORS, HALL } from '../core/data';
+import { DUNGEON, FLOOR_ORDER, FLOORS, HALL } from '../core/data';
+import { LODGES } from '../core/lodge';
 import type { FloorId, V2 } from '../core/types';
 import type { Dialogue } from '../ui/types';
 import { ITEMS, type ItemId } from './content';
@@ -15,6 +16,8 @@ export interface Job {
   at: V2; r: number; who?: string; what: string;
   /** Said by the person who gets it, or shown on arrival. */ then: string;
   xp: number; item: ItemId; count: number;
+  /** From the lodge's board, meant for a party; boss: the floor's guardian counts; mark: where the map points when the place itself is below ground. */
+  guild?: boolean; boss?: boolean; mark?: V2;
 }
 type Row = Omit<Job, 'at' | 'r' | 'need' | 'count'> & Partial<Pick<Job, 'at' | 'r' | 'need' | 'count'>>;
 const ROWS: Row[] = [
@@ -31,6 +34,16 @@ const ROWS: Row[] = [
   { id: 'wisp', floor: 75, title: 'Wisps in the cloister', from: 'Ansel, lamps', kind: 'hunt', need: 2, at: { x: -53, z: -65 }, r: 12, what: 'Drive off Gravewisps in the cloister', text: 'I light a lamp, they lean over it, it goes out. I have counted. It is always the same two.', then: 'The lamps stay lit behind you.', xp: 360, item: 'wick' },
   { id: 'soup', floor: 75, title: 'Supper for Candlewick', from: 'Bea', kind: 'carry', who: 'Tolly', what: 'Carry the soup to Tolly', text: 'It is a long street and he forgets to eat. Do not run. You will see why.', then: 'Is that the soup? It is the same soup! Oh, that is good.', xp: 320, item: 'wick' },
 ];
+/** Work for a whole party, the same three kinds on every floor: the rare beast, the old one in the deep, the guardian. */
+const PAY: Record<FloorId, [number, ItemId]> = { 1: [260, 'ember'], 22: [620, 'scale'], 75: [1100, 'wick'] };
+for (const f of FLOOR_ORDER) {
+  const F = FLOORS[f], [xp, item] = PAY[f], from = LODGES[f].name;
+  ROWS.push(
+    { id: `g${f}-rare`, floor: f, guild: true, title: `Hunt: ${F.rareName}`, from, kind: 'hunt', need: 1, at: F.rareAt, r: 9, what: `Bring down ${F.rareName}`, text: `It has sent four hunters home limping. Go as a party: one to hold its eye, and the rest anywhere but in front of it.`, then: `${F.rareName} is down.`, xp, item, count: 4 },
+    { id: `g${f}-deep`, floor: f, guild: true, title: `Raid: ${F.cave.name}`, from, kind: 'hunt', need: 3, at: DUNGEON.elder, r: 9, mark: F.cave, what: `Clear the vault of ${F.cave.name}`, text: `The ${F.elderName} has company down there. Take light, take a healer, and count heads on the way out.`, then: 'The vault is silent.', xp: Math.round(xp * 1.3), item, count: 5 },
+    { id: `g${f}-boss`, floor: f, guild: true, boss: true, title: `Guardian: ${F.bossName}`, from, kind: 'hunt', need: 1, at: { x: 0, z: 0 }, r: 20, what: `Defeat ${F.bossName}`, text: `It is back at its post, as they always are. The guild pays for every time it is put down again.`, then: `${F.bossName} has fallen to the guild.`, xp: Math.round(xp * 1.8), item, count: 6 },
+  );
+}
 const spot = (f: FloorId, name: string): V2 => { const n = FLOORS[f].npcs.find((q) => q.name === name); if (!n) throw new Error(`Nobody called ${name} on floor ${f}`); return { x: n.x, z: n.z }; };
 export const JOBS: Job[] = ROWS.map((q) => ({ r: 3, need: 1, count: 2, ...q, at: q.at ?? spot(q.floor, q.who!) }));
 export const JOB: Record<string, Job> = Object.fromEntries(JOBS.map((j) => [j.id, j]));
@@ -49,14 +62,14 @@ export function tidyJobs(v: unknown): JobState {
 
 export class Jobs {
   constructor(private g: Growth) {
-    g.bus.on('death', (e) => { if (e.kind === 'mob') for (const { job, at } of this.open('hunt')) if (Math.hypot(e.x - job.at.x, e.z - job.at.z) < job.r + 4) this.bump(job, at.n + 1); });
+    g.bus.on('death', (e) => { for (const { job, at } of this.open('hunt')) if (e.kind === (job.boss ? 'boss' : 'mob') && Math.hypot(e.x - job.at.x, e.z - job.at.z) < job.r + 4) this.bump(job, at.n + 1); });
   }
   private get s(): JobState { return this.g.state.jobs; }
   private open(kind: Job['kind']) { return this.s.active.map((at) => ({ at, job: JOB[at.id] })).filter(({ at, job }) => job.kind === kind && job.floor === this.g.floor && at.n < job.need); }
   private bump(j: Job, n: number): void {
     const a = this.s.active.find((x) => x.id === j.id)!; a.n = Math.min(j.need, n); this.g.refreshQuests();
     if (a.n < j.need) { this.g.bus.emit('toast', { text: `${j.title}: ${a.n} of ${j.need}`, tone: 'info' }); return; }
-    if (j.kind !== 'carry') this.g.bus.emit('toast', { text: j.then, tone: 'gold' }); this.g.bus.emit('toast', { text: `${j.title}: report to the Climbers' Hall`, tone: 'gold' });
+    if (j.kind !== 'carry') this.g.bus.emit('toast', { text: j.then, tone: 'gold' }); this.g.bus.emit('toast', { text: `${j.title}: report to ${j.guild ? 'the guildhouse' : 'the Climbers\' Hall'}`, tone: 'gold' });
     this.g.bus.emit('quest', { id: `job-${j.id}`, done: false });
   }
   get total(): number { return Object.values(this.s.done).reduce((a, b) => a + b, 0); }
@@ -66,8 +79,10 @@ export class Jobs {
   ready(id: string): boolean { return this.progress(id) === JOB[id].need; }
   get finished(): Job[] { return this.s.active.filter((a) => this.ready(a.id)).map((a) => JOB[a.id]); }
   /** What hangs on the board: work taken first, then what has been done least. */
-  board(): Job[] {
-    const mine = this.s.active.map((a) => JOB[a.id]), rest = JOBS.filter((j) => this.g.state.unlocked.includes(j.floor) && !mine.includes(j));
+  board(guild = false): Job[] {
+    const mine = this.s.active.map((a) => JOB[a.id]), rest = JOBS.filter((j) => this.g.state.unlocked.includes(j.floor) && !mine.includes(j) && !!j.guild === guild && !(guild && j.boss && !this.g.state.cleared.includes(j.floor) && !this.g.gateOpen(j.floor)));
+    // At the lodge, this floor's work comes first.
+    if (guild) return [...mine, ...rest.sort((a, b) => +(b.floor === this.g.floor) - +(a.floor === this.g.floor))].slice(0, SHOWN);
     return [...mine, ...rest.sort((a, b) => (this.s.done[a.id] ?? 0) - (this.s.done[b.id] ?? 0) || JOBS.indexOf(a) - JOBS.indexOf(b))].slice(0, SHOWN);
   }
   /** Set by the game: monsters return to a place when somebody is sent to clear it. */
@@ -94,8 +109,9 @@ export class Jobs {
   }
   goal(): { title: string; text: string; at?: V2 } | null {
     const id = this.s.track, j = id ? JOB[id] : null; if (!j) return null; const n = this.progress(j.id)!;
+    if (n >= j.need && j.guild) return { title: j.title, text: 'Report to the guildhouse', at: LODGES[this.g.floor] };
     if (n >= j.need) return this.g.floor === 1 ? { title: j.title, text: 'Report to the Climbers\' Hall', at: HALL.door } : { title: j.title, text: 'Report to the Climbers\' Hall on floor 1' };
     if (this.g.floor !== j.floor) return { title: j.title, text: `Go to floor ${j.floor}` };
-    return { title: j.title, text: j.need > 1 ? `${j.what} (${n}/${j.need})` : j.what, at: j.at };
+    return { title: j.title, text: j.need > 1 ? `${j.what} (${n}/${j.need})` : j.what, at: j.mark ?? j.at };
   }
 }

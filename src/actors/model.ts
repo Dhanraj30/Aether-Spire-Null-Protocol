@@ -9,6 +9,8 @@ import { boneSlot, type Part } from './bonenames';
 import { ANKLE, B, HIP_Y, armDir, palmDir } from './rig';
 import { Drape, type Limb, type Post } from './drape';
 import { faceCell, faceRow, setFace } from './faces';
+import { wearGear } from './gear';
+import { wearSuit } from './worn';
 import { loadTown, townBody, type TownBody } from './town-model';
 import { keepSheets, tallness } from './leadpaint';
 import type { ActorView } from './types';
@@ -225,6 +227,7 @@ function wearModel(stage: Stage, kind: PersonKind, id: number, m: Loaded, town?:
     // The game's own weapon goes wherever this body's fist ended up.
     // In its scabbard it follows this body's neck or hips instead, and on the way it moves from one to the other.
     const back = own.rig.style.weapon === 'blade', seat = back ? (nape === 'neck0' ? B.neck : B.head) : B.hips; J(back ? nape : 'hips0').pos.subtractToRef(rig.P[seat], shift); shift.y += settle;
+    J(nape).pos.subtractToRef(rig.P[nape === 'neck0' ? B.neck : B.head], rig.nape); rig.nape.y += settle;
     grip.forEach((g, i) => {
       joints[hands[i]].now.getTranslationToRef(w); w.y += settle; const p = rig.P[g.weapon];
       if (rig.hold < 1) { p.copyFrom(rig.inHand[i]).subtractInPlace(rig.P[g.bone]).scaleInPlace(g.reach).addInPlace(w); v.copyFrom(rig.inSeat[i]).addInPlace(shift); Vector3.LerpToRef(v, p, rig.hold, p); }
@@ -234,12 +237,12 @@ function wearModel(stage: Stage, kind: PersonKind, id: number, m: Loaded, town?:
     // A shield is strapped to the forearm, so it moves by as much as the two forearms differ.
     J('fore-1').pos.addToRef(J('hand-1').pos, w).scaleInPlace(0.5); w.y += settle; rig.P[B.foreL].addToRef(rig.P[B.handL], v).scaleInPlace(0.5); rig.P[B.twL].addInPlace(w).subtractInPlace(v); palmDir(-1).scaleToRef(-0.014, v); v.applyRotationQuaternionInPlace(rig.Q[B.twL]); rig.P[B.twL].addInPlace(v);
   };
-  bd.root.parent = own.root; const mime = features(bd.nodes);
+  const worn = town?.frame.gear ? wearSuit(stage, town.frame.gear, bd, own.root) : null; bd.root.parent = own.root; const gear = town?.frame.gear ? wearGear(stage, town.frame.gear, rig, own.root, town.trim, town.main) : null; const mime = features(bd.nodes);
   const arms = own.meshes.filter((x) => { const keep = m.tune.weapon !== false && keepWeapon(x as Mesh); if (!keep) { stage.shadows.removeShadowCaster(x); x.setEnabled(false); } return keep; });
   return {
-    root: own.root, meshes: [...bd.meshes, ...arms], height: own.height,
+    root: own.root, meshes: [...bd.meshes, ...arms, ...(gear?.meshes ?? []), ...(worn?.meshes ?? [])], height: own.height,
     sync(e, dt, time) {
-      own.sync(e, dt, time); sway(dt, time); bd.fill((e as Entity & { fill?: number }).fill ?? 0); bd.tick(dt); mime?.(e.action.name, dt, time);
+      own.sync(e, dt, time); gear?.sync(e, dt, time); worn?.sync(e, dt, time); sway(dt, time); bd.fill((e as Entity & { fill?: number }).fill ?? 0); bd.tick(dt); mime?.(e.action.name, dt, time);
       if ((bd.face || bd.mood) && face.next(e.action.name, dt, time)) { if (bd.mood) bd.mood(face.mood, face.col, faceRow(face.mood)); else setFace(bd.face!, face.mood, face.col, 1); }
     },
     // This body's own fists, a palm's length past the wrists.
@@ -248,8 +251,8 @@ function wearModel(stage: Stage, kind: PersonKind, id: number, m: Loaded, town?:
       for (let i = 0; i < n; i++) { joints[hands[i]].now.getTranslationToRef(w); const b = i ? B.handL : B.handR; v.copyFrom(rig.J[i ? B.wpnL : B.wpnR]).subtractInPlace(rig.J[b]).applyRotationQuaternionInPlace(rig.Q[b]); o.addInPlace(w).addInPlace(v); o.y += settle; }
       return Vector3.TransformCoordinatesToRef(o.scaleInPlace(1 / n), own.root.getWorldMatrix(), o);
     },
-    blades: own.blades, flash(c, d) { own.flash(c, d); bd.flash(c, d); },
-    dispose() { rig.post = null; bd.dispose(); own.dispose(); },
+    blades: gear ? gear.blades : own.blades, flash(c, d) { own.flash(c, d); bd.flash(c, d); },
+    dispose() { rig.post = null; gear?.dispose(); worn?.dispose(); bd.dispose(); own.dispose(); },
   };
 }
 /** A modelled face has bones for its lids and jaw (face_LidL, face_LidR, face_Jaw): it blinks, narrows its eyes in a fight and speaks. */

@@ -17,7 +17,7 @@ export const FIELDS = NAMES.length;
 export type Pose = Partial<Record<Name, number>>;
 const put = (t: Float32Array, p: Pose) => { for (const k in p) t[F[k as Name]] = p[k as Name]!; };
 
-export type WeaponKind = 'blade' | 'rapier' | 'hammer' | 'spear' | 'none';
+export type WeaponKind = 'blade' | 'rapier' | 'hammer' | 'spear' | 'staff' | 'bow' | 'tome' | 'none';
 /**
  * How someone walks and runs. pace / stride: step length walking / running, low: how deep the hips sit, bounce: rise and fall,
  * lean: hips and chest tipped forward when running, dash: more of it when sprinting, twist: shoulders against hips (walking, running),
@@ -27,6 +27,10 @@ export interface Gait { pace: number; stride: number; low: number; bounce: numbe
 export interface Style {
   /** The left hand stays where rest() puts it: it holds a strap. */
   strap: boolean;
+  /** Put away on the back by the gear itself, without a scabbard. */
+  stows: boolean;
+  /** A war hammer behind a shield: overhead blows, not thrusts. */
+  heavy: boolean;
   id: string; weapon: WeaponKind; armed: boolean; hw: number; scale: number; base: Float32Array; gait: Gait;
   rest(t: Float32Array, combat: boolean, dual?: boolean): void;
   carry(t: Float32Array, run: number, dual?: boolean): void;
@@ -65,14 +69,26 @@ function pump(t: Float32Array, s: number, hx: number, f: number, run: number, fa
   const o = s > 0 ? F.RX : F.LX, d = a + b + 0.35 * (late - f); t[o + 4] = Math.sin(d); t[o + 5] = Math.cos(d);
 }
 
-export function makeStyle(weapon: WeaponKind, o: { hw: number; sh: number; scale: number; fem?: boolean; variant?: number; strap?: boolean }): Style {
+export function makeStyle(weapon: WeaponKind, o: { hw: number; sh: number; scale: number; fem?: boolean; variant?: number; strap?: boolean; flag?: boolean; heavy?: boolean }): Style {
   const { hw, sh } = o, vr = o.variant ?? 0, base = new Float32Array(FIELDS), hx = sh + 0.05;
   put(base, { GAZE: 0.8, RCURL: weapon === 'none' ? 0.35 : 1, LCURL: 0.35, RX: hx, RY: -0.485, RZ: 0.05, RDZ: 1, RDY: -0.1, LX: -hx - 0.01, LY: -0.465, LZ: 0.06, LDZ: 1, LDY: -0.1, LDX: 0.25, RDX: -0.25, FRX: hw, FLX: -hw });
   const relaxed: Pose = { HX: 0.022, HROL: 0.035, SROL: -0.05, FRX: hw + 0.02, FRYAW: 0.2, FRZ: -0.03, FLX: -hw - 0.045, FLYAW: -0.42, FLZ: 0.07, HY: -0.008, KNEE: 0.05, SPIT: -0.02, GPIT: 0.02 };
   if (o.fem) Object.assign(relaxed, { FRX: hw, FLX: -hw - 0.02, HROL: 0.055, SROL: -0.075, FLZ: 0.1 });
-  if (weapon === 'blade') Object.assign(relaxed, { RX: hx + 0.055, RY: -0.47, RZ: 0.03, RDX: 0.42, RDY: -0.62, RDZ: 0.66 });
+  /** The flat of the blade lies on the shoulder, the hand in front of it. */
+  const shouldered: Pose = { RX: 0.19, RY: -0.13, RZ: 0.24, RDX: 0.16, RDY: 0.6, RDZ: -0.78, REL: 0.12 };
+  if (weapon === 'blade') Object.assign(relaxed, shouldered);
   if (weapon === 'rapier') Object.assign(relaxed, { RX: hx + 0.05, RY: -0.47, RZ: 0.02, RDX: 0.35, RDY: -0.68, RDZ: 0.55, LX: -hx - 0.02, LY: -0.44, LZ: 0.1, LDX: 0.3, LDY: 0.35, LDZ: 0.9 });
-  if (weapon === 'spear') Object.assign(relaxed, { RX: hx + 0.1, RY: -0.24, RZ: 0.2, RDX: 0.02, RDY: 1, RDZ: 0, HX: 0, HROL: 0, SROL: 0, LX: -hx - 0.02, LY: -0.47 });
+  /** The book floats over the left hand, the right is free to point. */
+  const reading: Pose = { LX: -0.22, LY: -0.27, LZ: 0.27, LDX: 0.3, LDY: 0.45, LDZ: 0.8, LCURL: 0.05, LEL: 0.15 };
+  if (weapon === 'tome') Object.assign(relaxed, reading, { RX: 0.02, RY: -0.3, RZ: -0.14, RDX: -0.9, RDY: 0.1, RDZ: -0.3, RCURL: 0.5, REL: 0.3 });
+  if (o.heavy) Object.assign(relaxed, { RX: 0.25, RY: -0.16, RZ: 0.2, RDX: 0.1, RDY: 0.62, RDZ: -0.76, REL: 0.15 });
+  const long = weapon === 'spear' || weapon === 'staff';
+  /** The bow hangs in the left fist, slanted so that neither end touches the ground. */
+  const slung: Pose = { LX: -hx - 0.05, LY: -0.42, LZ: 0.1, LDX: -0.12, LDY: 0.5, LDZ: 0.85, LCURL: 1, LEL: 0.15 };
+  if (weapon === 'bow') Object.assign(relaxed, slung, { RCURL: 0.35 });
+  if (long) Object.assign(relaxed, { RX: hx + 0.1, RY: -0.24, RZ: 0.2, RDX: 0.02, RDY: 1, RDZ: 0, HX: 0, HROL: 0, SROL: 0, LX: -hx - 0.02, LY: -0.47 });
+  // The staff stands on the ground: both hands on it, or one and the other at the belt.
+  if (weapon === 'staff') Object.assign(relaxed, o.fem && !o.flag ? { RX: 0.07, RY: -0.24, RZ: 0.33, RDX: 0.03, RDY: 1, RDZ: -0.05, LX: -0.03, LY: -0.15, LZ: 0.3, LDX: 0.35, LDY: 0.93, LDZ: -0.05, LCURL: 0.95 } : { RX: hx + 0.09, RY: -0.22, RZ: 0.26, LX: -hx + 0.02, LY: -0.37, LZ: 0.03, LDX: 0.7, LDY: 0.1, LDZ: 0.5, LEL: 0.55, LCURL: 0.6 });
   if (weapon === 'hammer') Object.assign(relaxed, { RX: hx + 0.1, RY: -0.46, RZ: 0.08, RDX: 0.15, RDY: -0.5, RDZ: 0.85, LX: -hx - 0.02, LY: -0.4, LZ: -0.02, LEL: 0.2 });
   if (weapon === 'none') {
     if (o.strap) Object.assign(relaxed, { LX: -0.09, LY: -0.18, LZ: 0.095, LDX: 0.35, LDY: 0.9, LDZ: 0.05, LEL: 0.05, LCURL: 1 }); // left hand on the strap across the chest
@@ -82,31 +98,47 @@ export function makeStyle(weapon: WeaponKind, o: { hw: number; sh: number; scale
   }
   const guard: Pose = weapon === 'rapier'
     ? { HY: -0.1, HYAW: 0.38, SYAW: 0.1, SPIT: 0.1, FLX: -0.13, FLZ: 0.3, FLYAW: -0.05, FRX: 0.17, FRZ: -0.26, FRYAW: 0.85, KNEE: 0.12, HZ: 0,
-        RX: 0.3, RY: -0.22, RZ: 0.06, RDX: -0.12, RDY: 0.12, RDZ: 1, REL: 0.15, LX: -0.12, LY: -0.2, LZ: 0.32, LDX: 0.25, LDY: 1, LDZ: 0.1, LCURL: 0.9 }
+        RX: 0.3, RY: -0.22, RZ: 0.06, RDX: -0.12, RDY: 0.12, RDZ: 1, REL: 0.15, LX: -0.12, LY: -0.2, LZ: 0.32, LDX: 0.25, LDY: 1, LDZ: 0.1, LCURL: 0.9,
+        // A fencer: sword side to the enemy, the point at the height of the eyes, the shield drawn in before the heart.
+        ...(o.fem && { HY: -0.13, HYAW: -0.42, SYAW: -0.12, SPIT: 0.05, FRX: 0.13, FRZ: 0.33, FRYAW: 0.04, FLX: -0.17, FLZ: -0.27, FLYAW: -1, RX: 0.2, RY: -0.15, RZ: 0.38, RDX: 0.34, RDY: 0.2, RDZ: 0.92, REL: 0.1, LX: -0.16, LY: -0.24, LZ: 0.25 }) }
     : { HY: -0.15, HYAW: 0.3, SYAW: 0.16, SPIT: 0.2, HPIT: 0.05, FLX: -0.21, FLZ: 0.31, FLYAW: -0.12, FRX: 0.27, FRZ: -0.31, FRYAW: 0.75, KNEE: 0.2,
-        RX: 0.38, RY: -0.3, RZ: -0.08, RDX: 0.55, RDY: -0.24, RDZ: -0.55, REL: 0.2, LX: -0.24, LY: -0.24, LZ: 0.27, LDX: 0.3, LDY: 0.8, LDZ: 0.2, LCURL: 0.15 };
+        // Both hands on the hilt beside the right hip, the point at the enemy's throat.
+        RX: 0.13, RY: -0.3, RZ: 0.3, RDX: -0.42, RDY: 0.42, RDZ: 0.8, REL: 0.25, LX: 0.15, LY: -0.35, LZ: 0.215, LDX: -0.42, LDY: 0.42, LDZ: 0.8, LCURL: 1, LEL: 0.12 };
+  /** With two blades: one drawn back beside the cheek, level, the other low in front. */
+  const ox: Pose = { RX: 0.27, RY: -0.02, RZ: 0.06, RDX: -0.42, RDY: 0.34, RDZ: 0.84, REL: 0.75 };
+  if (weapon === 'staff') Object.assign(guard, { HY: -0.08, SPIT: 0.1, KNEE: 0.1, RX: 0.2, RY: -0.12, RZ: 0.31, RDX: 0.42, RDY: 0.82, RDZ: 0.38, REL: 0.3, LX: 0.02, LY: -0.43, LZ: 0.19, LDX: 0.42, LDY: 0.82, LDZ: 0.38, LCURL: 1, LEL: 0.2 });
+  if (weapon === 'bow') Object.assign(guard, { HY: -0.09, SPIT: 0.08, KNEE: 0.1, HYAW: 0.45, LX: -0.32, LY: -0.26, LZ: 0.3, LDX: 0.25, LDY: 0.9, LDZ: 0.25, LCURL: 1, LEL: 0.2, RX: -0.02, RY: -0.3, RZ: 0.3, RDX: -0.4, RDY: 0.7, RDZ: 0.3, RCURL: 0.7 });
+  if (weapon === 'tome') Object.assign(guard, reading, { HY: -0.05, HYAW: -0.25, SPIT: 0.02, KNEE: 0.06, LY: -0.2, RX: 0.34, RY: -0.02, RZ: 0.24, RDX: 0.15, RDY: 0.95, RDZ: 0.2, REL: 0.4, RCURL: 0.1 });
+  if (o.heavy) Object.assign(guard, { HY: -0.14, FLX: -0.19, FRX: 0.24, RX: 0.33, RY: -0.04, RZ: 0.0, RDX: 0.12, RDY: 0.86, RDZ: -0.48, REL: 0.45 });
   return {
-    strap: !!o.strap, id: weapon + (o.fem ? 'f' : '') + (o.strap ? 's' : ''), weapon, armed: weapon === 'blade' || weapon === 'rapier', hw, scale: o.scale, base,
-    gait: weapon === 'blade' ? GAITS.kael : weapon === 'rapier' ? GAITS.lyra : o.strap ? HIKER : own(vr),
-    rest(t, combat, dual) { t.set(base); put(t, relaxed); if (combat) put(t, guard); if (dual) put(t, combat ? twinGuard : twinRest); },
+    heavy: !!o.heavy, strap: !!o.strap, id: weapon + (o.fem ? 'f' : '') + (o.flag ? 'b' : '') + (o.heavy ? 'h' : '') + (o.strap ? 's' : ''), weapon, armed: weapon === 'blade' || weapon === 'rapier' || weapon === 'staff' || weapon === 'bow' || weapon === 'tome', stows: weapon === 'bow' || weapon === 'tome', hw, scale: o.scale, base,
+    gait: weapon === 'blade' ? GAITS.kael : o.heavy ? { ...GAITS.plain, pace: 1.1, stride: 1.02, low: 0.07, bounce: 0.026, twist: [0.3, 0.4], line: 1.2, toes: 0.16, sway: 1.5 } : weapon === 'rapier' ? GAITS.lyra : o.strap ? HIKER : own(vr),
+    rest(t, combat, dual) { t.set(base); put(t, relaxed); if (combat) put(t, guard); if (dual) put(t, combat ? { ...ox, ...twinGuard } : twinRest); },
     carry(t, run, dual) {
       // Kael trails the blade low and wide; Lyra runs with the point up at her shoulder, clear of everyone.
-      if (weapon === 'blade') put(t, { RX: mix(hx + 0.05, hx + 0.12, run), RY: mix(-0.47, -0.4, run), RZ: mix(0.02, -0.17, run), RDX: mix(0.35, 0.46, run), RDY: mix(-0.46, -0.5, run), RDZ: mix(0.8, -0.8, run), REL: 0.15 * run });
+      if (weapon === 'blade') put(t, dual ? { RX: mix(hx + 0.05, hx + 0.12, run), RY: mix(-0.47, -0.4, run), RZ: mix(0.02, -0.17, run), RDX: mix(0.35, 0.46, run), RDY: mix(-0.46, -0.5, run), RDZ: mix(0.8, -0.8, run), REL: 0.15 * run }
+        : { RX: mix(0.19, hx + 0.12, run), RY: mix(-0.13, -0.4, run), RZ: mix(0.24, -0.17, run), RDX: mix(0.16, 0.46, run), RDY: mix(0.6, -0.5, run), RDZ: mix(-0.78, -0.8, run), REL: 0.12 });
+      else if (o.heavy) put(t, { RX: mix(0.25, 0.28, run), RY: mix(-0.16, -0.13, run), RZ: 0.18, RDX: 0.1, RDY: 0.62, RDZ: -0.76, REL: 0.15 + 0.1 * run });
       else if (weapon === 'rapier') put(t, { RX: mix(hx + 0.05, hx + 0.09, run), RY: mix(-0.47, -0.31, run), RZ: mix(0.02, 0.13, run), RDX: mix(0.3, 0.42, run), RDY: mix(-0.66, 0.84, run), RDZ: mix(0.62, 0.3, run), REL: 0.12 * run });
-      else if (weapon === 'spear') put(t, { RX: hx + 0.08, RY: -0.26, RZ: 0.18, RDX: 0.02, RDY: 1, RDZ: 0.06 });
-      else if (weapon === 'none') put(t, { RX: mix(hx, hx + 0.02, run), RY: mix(-0.485, -0.3, run), RZ: mix(0.03, 0.05, run), RDX: -0.2, RDY: mix(-0.1, 0.75, run), RDZ: mix(1, 0.4, run) });
+      // Walking, the staff is a walking stick; running, it lies level in the hand, and a banner leans on the shoulder.
+      else if (weapon === 'staff') put(t, o.flag ? { RX: mix(hx + 0.08, 0.2, run), RY: mix(-0.24, -0.2, run), RZ: mix(0.24, 0.28, run), RDX: mix(0.02, 0.12, run), RDY: 1, RDZ: mix(0.05, -0.55, run) } : { RX: hx + mix(0.08, 0.06, run), RY: mix(-0.24, -0.42, run), RZ: mix(0.24, 0.03, run), RDX: mix(0.02, 0.06, run), RDY: mix(1, 0.24, run), RDZ: mix(0.08, 0.97, run) });
+      else if (long) put(t, { RX: hx + 0.08, RY: -0.26, RZ: 0.18, RDX: 0.02, RDY: 1, RDZ: 0.06 });
+      else if (weapon === 'none' || weapon === 'bow' || weapon === 'tome') put(t, { RX: mix(hx, hx + 0.02, run), RY: mix(-0.485, -0.3, run), RZ: mix(0.03, 0.05, run), RDX: -0.2, RDY: mix(-0.1, 0.75, run), RDZ: mix(1, 0.4, run) });
       if (dual) put(t, { LX: mix(-0.27, -0.33, run), LY: mix(-0.46, -0.38, run), LZ: mix(0.03, -0.12, run), LDX: mix(-0.42, -0.46, run), LDY: mix(-0.48, -0.5, run), LDZ: mix(0.78, -0.8, run), LCURL: 1, LEL: 0.15 });
     },
     swing(t, run, c, mid, dual, fast = 0, late = c) {
-      const armed = weapon !== 'none', shield = weapon === 'rapier';
+      const armed = weapon !== 'none' && weapon !== 'bow' && weapon !== 'tome', shield = weapon === 'rapier';
       // Left arm swings with the right foot (c > 0 when the right foot is forward).
       if (dual) { t[F.LZ] += c * mix(0.1, 0.05, run); t[F.LY] += mid * 0.012; }
       else if (shield) {
         // The shield rides in front of the heart and hardly moves.
         put(t, { LX: mix(-hx - 0.02, -0.19, run), LY: mix(-0.4, -0.235, run), LZ: mix(0.12, 0.25, run), LDX: 0.28, LDY: mix(0.45, 1, run), LDZ: mix(0.85, 0.16, run), LCURL: 0.9, LEL: 0.05 });
         t[F.LZ] += c * mix(0.075, 0.035, run); t[F.LX] += c * 0.02 * run; t[F.LY] += mid * 0.01;
-      } else pump(t, -1, hx, c, run, fast, armed ? 0.85 : 0.72, 1, 0.02, 0, late);
-      if (weapon === 'spear') return;
+      } else if (weapon === 'bow') { put(t, slung); t[F.LZ] += c * 0.06; t[F.LY] += run * 0.06; t[F.LDY] -= 0.2 * run; }
+      else if (weapon === 'tome') { put(t, reading); t[F.LZ] += c * 0.03; t[F.LY] += mid * 0.01 + 0.03 * run; }
+      else pump(t, -1, hx, c, run, fast, armed ? 0.85 : 0.72, 1, 0.02, 0, late);
+      if (weapon === 'staff') { t[F.RZ] -= c * (o.flag ? 0.02 : mix(0.06, 0.05, run)); t[F.RDZ] += c * 0.12 * (1 - run); }
+      if (long) return;
       if (!armed) { pump(t, 1, hx, -c, run, fast, 0.72, 1, 0.02, 0, -late); return; }
       t[F.RZ] -= mix(0.13, shield ? 0.07 : 0.085, run) * c; t[F.RY] += mid * 0.012 + run * Math.abs(c) * 0.012;
       // The heavier the blade, the later its point follows the hand.
@@ -390,7 +422,7 @@ function other(name: ActionName, st: Style, dual: boolean, seq: number, variant?
       // One knee down, leaning on the planted blade.
       const kneel: Pose = { HY: -0.44, HZ: -0.04, HYAW: 0.1, SPIT: 0.5, HPIT: 0.16, SROL: 0.07, GPIT: 0.55, GAZE: 0.55, FLX: -hw - 0.06, FLZ: 0.3, FLYAW: -0.1, FLPIT: 0, FRX: hw + 0.03, FRZ: -0.36, FRPIT: 1.25, FRYAW: 0.05, KNEE: 0.02,
         RX: 0.25, RY: -0.24, RZ: 0.42, RDX: 0.05, RDY: -0.86, RDZ: -0.5, REL: 0.35, LX: -0.12, LY: -0.42, LZ: 0.32, LDX: 0.8, LDY: 0.3, LDZ: 0.3, LCURL: 0.4 };
-      if (!st.armed) Object.assign(kneel, { RX: 0.14, RY: -0.44, RZ: 0.3, RDX: -0.7, RDY: 0.3, RDZ: 0.3 });
+      if (!st.armed || st.weapon === 'bow') Object.assign(kneel, { RX: 0.14, RY: -0.44, RZ: 0.3, RDX: -0.7, RDY: 0.3, RDZ: 0.3 });
       return c.set(0.5, kneel).set(1, { SPIT: 0.54 });
     }
     case 'death':
@@ -440,10 +472,47 @@ function other(name: ActionName, st: Style, dual: boolean, seq: number, variant?
     case 'phase': case 'windup':
       return c.set(1, { HY: -0.14, HZ: -0.08, HYAW: 0.4, SYAW: 0.4, RX: 0.3, RY: 0.02, RZ: -0.1, RDX: 0.35, RDY: 0.7, RDZ: -0.55, REL: 0.4, FRX: 0.22, FRZ: -0.28, FLX: -0.18, FLZ: 0.24 });
     case 'attack':
+      if (st.weapon === 'staff') return variant === 'bless' ? bless(c, hw) : cast(c, hw);
+      if (st.weapon === 'bow') return loose(c, hw);
+      if (st.weapon === 'tome') return hurl(c, hw);
+      if (st.heavy) return smash(c, hw);
       if (variant && variant in SKILLS) return skill(variant as SkillId, st, dual, seq);
             return skill('basic', st, dual, seq);
   }
   return null;
+}
+
+/** The staff is drawn back, then driven out at the enemy; the spell leaves at 0.55. */
+function cast(c: Clip, hw: number): Clip {
+  return c.set(0.3, { HY: -0.1, HZ: -0.08, HYAW: 0.5, SYAW: 0.45, SPIT: -0.05, FRX: hw + 0.1, FRZ: -0.3, FRYAW: 0.7, FLX: -hw - 0.05, FLZ: 0.26, RX: 0.34, RY: -0.06, RZ: 0.02, RDX: 0.1, RDY: 0.95, RDZ: -0.3, REL: 0.5, LX: -0.14, LY: -0.12, LZ: 0.4, LDX: 0.4, LDY: 0.8, LDZ: 0.3, LCURL: 0.05, LEL: 0.3 })
+    .set(0.55, { HY: -0.2, HZ: 0.12, HYAW: 0, SYAW: -0.35, SPIT: 0.22, FLZ: 0.44, FRZ: -0.4, FRPIT: 0.6, RX: 0.1, RY: -0.12, RZ: 0.5, RDX: -0.05, RDY: 0.62, RDZ: 0.8, LX: -0.36, LY: -0.24, LZ: 0.04 })
+    .set(0.75, { RZ: 0.47, SPIT: 0.19 }).set(1, { HY: -0.1, HZ: 0, SYAW: 0, SPIT: 0.1, FRPIT: 0.1, RX: 0.27, RY: -0.2, RZ: 0.28, RDX: -0.1, RDY: 1, RDZ: 0.1 });
+}
+/** The staff is lifted high with an open hand beside it: healing and the standard bearer's call. It takes hold at 0.55. */
+function bless(c: Clip, hw: number): Clip {
+  return c.set(0.2, { HY: -0.13, SPIT: 0.16, GPIT: 0.2, FRX: hw + 0.04, FLX: -hw - 0.04, RX: 0.2, RY: -0.3, RZ: 0.28, RDX: 0, RDY: 1, RDZ: 0.05, LX: -0.16, LY: -0.28, LZ: 0.28, LCURL: 0.3 })
+    .set(0.55, { HY: 0.01, SPIT: -0.14, GPIT: -0.24, RX: 0.22, RY: 0.16, RZ: 0.24, RDX: -0.06, RDY: 1, RDZ: 0.08, REL: 0.4, LX: -0.4, LY: 0.05, LZ: 0.18, LDX: -0.6, LDY: 0.75, LDZ: 0.2, LCURL: 0, LEL: 0.3 })
+    .set(0.8, { RY: 0.14, SPIT: -0.11, GPIT: -0.18 }).set(1, { HY: -0.05, SPIT: 0.06, GPIT: 0, RX: 0.27, RY: -0.2, RZ: 0.26, LX: -0.24, LY: -0.34, LZ: 0.24, LCURL: 0.3 });
+}
+/** A page turns, the free hand gathers the crystals behind the head and throws them. They leave at 0.55. */
+function hurl(c: Clip, hw: number): Clip {
+  return c.set(0.3, { HY: -0.06, HZ: -0.06, HYAW: 0.45, SYAW: 0.5, SPIT: -0.08, FRX: hw + 0.06, FRZ: -0.26, FRYAW: 0.7, FLX: -hw - 0.03, FLZ: 0.24, RX: 0.36, RY: 0.12, RZ: -0.06, RDX: 0.2, RDY: 0.95, RDZ: -0.25, REL: 0.7, RCURL: 0.3, LX: -0.24, LY: -0.14, LZ: 0.32, LCURL: 0.05 })
+    .set(0.55, { HY: -0.15, HZ: 0.1, HYAW: -0.1, SYAW: -0.45, SPIT: 0.16, FLZ: 0.38, FRZ: -0.34, FRPIT: 0.6, RX: 0.12, RY: 0.0, RZ: 0.53, RDX: 0, RDY: 0.75, RDZ: 0.65, REL: 0.3, RCURL: 0, LX: -0.36, LY: -0.18, LZ: 0.14 })
+    .set(0.76, { RZ: 0.5, RY: 0.03, SPIT: 0.13 }).set(1, { HY: -0.05, HZ: 0, HYAW: -0.25, SYAW: 0, SPIT: 0.02, FRPIT: 0, RX: 0.34, RY: -0.02, RZ: 0.24, RDX: 0.15, RDY: 0.95, RDZ: 0.2, LX: -0.22, LY: -0.2, LZ: 0.27, RCURL: 0.1 });
+}
+/** Up from behind the shoulder and down with the whole weight. It lands at 0.55. */
+function smash(c: Clip, hw: number): Clip {
+  const wall: Pose = { LX: -0.24, LY: -0.18, LZ: 0.3, LDX: 0.2, LDY: 1, LDZ: 0.1, LCURL: 0.9, LEL: 0.2 };
+  return c.set(0.34, { ...wall, HY: -0.03, HZ: -0.08, HYAW: 0.4, SYAW: 0.45, SPIT: -0.16, FRX: hw + 0.13, FRZ: -0.3, FRYAW: 0.7, FLX: -hw - 0.1, FLZ: 0.28, RX: 0.28, RY: 0.2, RZ: -0.04, RDX: 0.05, RDY: 0.72, RDZ: -0.7, REL: 0.8 })
+    .set(0.46, { RX: 0.22, RY: 0.16, RZ: 0.3, RDX: 0, RDY: 0.9, RDZ: 0.45, SPIT: 0.14, SYAW: 0, HZ: 0.08 })
+    .set(0.55, { LX: -0.34, LZ: 0.16, HY: -0.28, HZ: 0.16, HYAW: -0.1, SYAW: -0.3, SPIT: 0.5, FLZ: 0.46, FRZ: -0.42, FRPIT: 0.7, KNEE: 0.2, RX: 0.1, RY: -0.3, RZ: 0.48, RDX: -0.08, RDY: -0.3, RDZ: 0.95, REL: 0.15 })
+    .set(0.62, { RY: -0.27, RDY: -0.2 }).set(0.74, { SPIT: 0.45, HY: -0.26 }).set(1, { ...wall, HY: -0.14, HZ: 0, HYAW: 0.3, SYAW: 0.1, SPIT: 0.12, FRPIT: 0.1, RX: 0.33, RY: -0.04, RZ: 0, RDX: 0.12, RDY: 0.86, RDZ: -0.48, REL: 0.45 });
+}
+/** Side on, bow arm straight at the enemy, the string to the cheek. The arrow flies at 0.6. */
+function loose(c: Clip, hw: number): Clip {
+  const aim: Pose = { HYAW: 0.85, SYAW: 0.35, SPIT: 0.02, HY: -0.08, KNEE: 0.06, FRX: hw + 0.1, FRZ: -0.22, FRYAW: 1.2, FLX: -hw - 0.04, FLZ: 0.24, FLYAW: 0.3, LX: -0.62, LY: 0, LZ: 0.18, LDX: 0.06, LDY: 1, LDZ: 0, LCURL: 1, LEL: 0.1 };
+  return c.set(0.16, { ...aim, LX: -0.5, LY: -0.08, LZ: 0.26, RX: -0.3, RY: -0.1, RZ: 0.28, RDX: -0.2, RDY: 0.2, RDZ: 0.9, RCURL: 0.85 })
+    .set(0.45, { ...aim, RX: 0.03, RY: 0.03, RZ: 0.15, REL: 0.75, RCURL: 1 }).set(0.6, { RX: 0.05, LX: -0.63 }).set(0.68, { RX: 0.24, RY: 0.02, RZ: 0.02, RCURL: 0.1, LY: -0.03 }).set(1, { HYAW: 0.45, SYAW: 0.16, LX: -0.34, LY: -0.24, LZ: 0.3, RX: 0.1, RY: -0.28, RZ: 0.26, RCURL: 0.5 });
 }
 
 /** The finishing moves. The blow lands at 0.8 (combat/tuning FINISH). */

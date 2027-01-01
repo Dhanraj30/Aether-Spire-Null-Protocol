@@ -1,5 +1,6 @@
 import { isleAt, SKIES } from './sky';
 import { LOOKS, MORE } from './folk';
+import { LODGES, lodgePeople } from './lodge';
 import type { Archetype, Circle, Find, FloorId, NpcSpawn, SkillId, V2 } from './types';
 /** Every player-facing name lives here, so renaming never touches game code. */
 export const TITLE = 'Aether Spire: Null Protocol';
@@ -244,7 +245,7 @@ export const FLOORS: Record<FloorId, FloorDef> = {
   },
 };
 FLOORS[1].npcs.push({ archetype: 'townsfolk', name: NAMES.registrar, ...LEDGER });
-for (const f of [1, 22, 75] as FloorId[]) { FLOORS[f].npcs.push(...MORE[f]); for (const n of FLOORS[f].npcs) n.look ??= LOOKS[n.name]; }
+for (const f of [1, 22, 75] as FloorId[]) { FLOORS[f].npcs.push(...MORE[f], ...lodgePeople(f)); for (const n of FLOORS[f].npcs) n.look ??= LOOKS[n.name]; }
 export const FLOOR_ORDER: FloorId[] = [1, 22, 75];
 /** Shared palette, sampled from the concept art. */
 export const PAL = {
@@ -264,6 +265,7 @@ export function placeAt(floor: FloorId, x: number, z: number, zone: 'town' | 'fi
   if (x > DUNGEON.x) return { id: 'cave', name: f.cave.name, note: `${note}, underground` };
   if (zone === 'town') return { id: 'town', name: f.town, note: `${note}, safe ground` };
   if (zone === 'arena') return { id: 'arena', name: f.arena, note: `${note}, guardian ahead` };
+  if (Math.hypot(x - LODGES[floor].x, z - LODGES[floor].z) < LODGES[floor].r) return { id: 'lodge', name: LODGES[floor].name, note: `${note}, the guild's own ground` };
   if (Math.hypot(x - f.village.x, z - f.village.z) < f.village.r) return { id: 'village', name: f.village.name, note: `${note}, village` };
   for (const p of f.places ?? []) if (Math.hypot(x - p.x, z - p.z) < p.r) return { id: p.id, name: p.name, note: `${note}, ${p.note}` };
   if (x < -LAYOUT.field.halfW - 1) return { id: 'wilds', name: f.wildsName, note };

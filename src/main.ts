@@ -27,6 +27,8 @@ import type { HallWorld } from './world/hall';
 import type { ShrineWorld } from './world/shrine';
 import { buildRing, type CampWorld } from './world/camp';
 import { MEALS, type MealId } from './growth/camp';
+import { atLodge, lodgeColliders, LODGES } from './core/lodge';
+import { buildLodge, type LodgeWorld } from './world/lodge';
 import { Seal, SIGNS } from './growth/seal';
 import type { ActorView } from './actors/types';
 import type { UiCallbacks } from './ui/types';
@@ -87,7 +89,7 @@ let finds: Finds | null = null;
 let dungeon: DungeonWorld | null = null, inside = false;
 let hall: HallWorld | null = null, indoors = false;
 let shrine: ShrineWorld | null = null, inChamber = false, seal: Seal | null = null;
-let camp: CampWorld | null = null, fireRing: { dispose(): void } | null = null, atCamp: { x: number; z: number; yaw: number } | null = null, campNext: (() => void) | null = null;
+let camp: CampWorld | null = null, fireRing: { dispose(): void } | null = null, lodge: LodgeWorld | null = null, atCamp: { x: number; z: number; yaw: number } | null = null, campNext: (() => void) | null = null;
 let skyPic: { dispose(): void } | null = null;
 let floor: FloorId = 1;
 let playing = false, busy = false, voiceOn = false;
@@ -137,7 +139,8 @@ const cb: UiCallbacks = {
 const ui = createUi(host, bus, cb, () => growth.goal(), growth.jobs);
 // Replies to a dialogue choice arrive after the choice is picked.
 growth.onDialogue = (d) => ui.say(d); growth.onForge = () => ui.openForge(); growth.onBoard = () => ui.openBoard();
-growth.jobs.onHunt = (j) => { if (j.floor === floor) sim?.wake(j.at.x, j.at.z, j.r + 2); };
+growth.jobs.onHunt = (j) => { if (j.floor === floor) { sim?.wake(j.at.x, j.at.z, j.r + 2, j.boss); if (j.boss) world?.setCleared(false); } };
+growth.guild.onParty = (ids) => { sim?.setParty(ids); save(); };
 const cine = new Cine(gcam, host);
 /** Conversations always stand the two face to face and take the camera. */
 const speak = (n: Entity, d: Dialogue) => { const p = sim!.state.player; n.yaw = Math.atan2(p.x - n.x, p.z - n.z); talk.begin(n, sim!.state, world!.colliders); ui.say(d); };
@@ -148,9 +151,10 @@ bus.on('playerHit', () => pad.rumble(0.7, 160)); bus.on('parry', (e) => { if (e.
 
 function save() { store(growth.serialize()); }
 function npcNear(): Entity | null {
-  const s = sim!.state, p = s.player; let best: Entity | null = null, low = Infinity;
-  // Of two people side by side, the one the player looks at.
-  for (const e of s.entities) if (e.kind === 'npc') { const x = e.x - p.x, z = e.z - p.z, d = Math.hypot(x, z), cost = d - (1.2 * (x * Math.sin(p.yaw) + z * Math.cos(p.yaw))) / Math.max(0.01, d); if (d < 3 && cost < low) { low = cost; best = e; } }
+  const s = sim!.state, p = s.player, b = LODGES[floor].board, board = missionsNear(); let best: Entity | null = null;
+  // Of two people side by side, the one the player looks at. The mission board counts as one more, and a companion never stands in its way.
+  const weigh = (q: { x: number; z: number }) => { const x = q.x - p.x, z = q.z - p.z, d = Math.hypot(x, z); return d - (1.2 * (x * Math.sin(p.yaw) + z * Math.cos(p.yaw))) / Math.max(0.01, d); }; let low = board ? weigh(b) : Infinity;
+  for (const e of s.entities) if (e.kind === 'npc' || (e.kind === 'ally' && e.alive && !board && !p.armed && atLodge(floor, p.x, p.z, 2))) { const cost = weigh(e); if (Math.hypot(e.x - p.x, e.z - p.z) < 3 && cost < low) { low = cost; best = e; } }
   return best;
 }
 const LOOK = { chest: 'Open', shrine: 'Visit', vista: 'Look out from', relic: 'Look at', sigil: 'Take the', light: 'Catch', legend: 'Draw' } as const;
@@ -160,7 +164,7 @@ function hint(): string | null {
   const n = npcNear(); if (n) return `E   Talk to ${n.name}`;
   const f = findNear(); if (f) return `E   ${LOOK[f.kind]} ${f.kind === 'light' ? 'the small light' : f.name}`;
   const st = stoneNear(); if (st !== null) return `E   Touch the stone of ${SIGNS[st]}`; if (sealNear()) return seal!.open ? 'E   Step through the seal' : 'E   Look at the seal';
-  if (boardNear()) return 'E   Read the notice board';
+  if (boardNear()) return 'E   Read the notice board'; if (missionsNear()) return 'E   Read the mission board';
   if (!me.armed && windAt(floor, me.x, me.z)) return 'Space, then Space again   Ride the wind';
   if (campNear()) return 'E   Light the fire and make camp';
   const way = wayNear(); if (way === 'hall') return 'E   Enter the Climbers\' Hall'; if (way === 'street') return 'E   Back to the market'; if (way === 'vault') return 'E   Back to the vault'; if (way) return way === 'in' ? `E   Enter ${FLOORS[floor].cave.name}` : 'E   Climb back out';
@@ -217,6 +221,7 @@ async function leaveCamp() {
   if (busy || !atCamp) return; busy = true; input.setEnabled(false); await fade(1);
   standUp(); gcam.snap(sim!.state.player); chase.reset(); view.reset(); syncActors(0, 0); save(); intents = []; busy = false; input.setEnabled(true); await fade(0);
 }
+const missionsNear = () => { const p = sim!.state.player, b = LODGES[floor].board; return Math.hypot(b.x - p.x, b.z - p.z) < 1.9; };
 const boardNear = () => { const p = sim!.state.player; return Math.hypot(HALL.board.x - p.x, HALL.board.z - p.z) < 2.6; };
 function wayNear(): Way | null {
   const p = sim!.state.player, c = FLOORS[floor].cave;
@@ -292,7 +297,7 @@ function interact() {
     const st = stoneNear(); if (st !== null) { touchStone(st); return; }
     if (f) { ui.say(growth.find(f)); finds?.take(f.id); if (f.kind === 'sigil') { sim!.openGate(); buildNav(); sealGate(); dungeon?.calm(); } save(); }
     else if (sealNear()) { if (seal!.open) void passage('shrine'); else ui.say({ who: 'The seal', lines: ['Three signs wake on the door, one after another, and go dark again.', 'The same three signs are cut into the stones of this room.'] }); }
-    else if (boardNear()) ui.openBoard();
+    else if (boardNear()) ui.openBoard(); else if (missionsNear()) { if (growth.joined) ui.openBoard(true); else ui.say({ who: 'Mission board', lines: ['Work for parties only. Nobody here walks alone.'] }); }
     else if (campNear()) void makeCamp();
     else if (way) void passage(way);
     else if (gateNear()) ui.toggleMenu(true, 'map');
@@ -319,6 +324,8 @@ function syncActors(dt: number, time: number) {
     }
     // Far characters are neither posed nor drawn; the margin stops flicker at the border.
     const far = Math.hypot(e.x - s.player.x, e.z - s.player.z), on = e.kind === 'boss' ? far < 95 : far < (a.root.isEnabled(false) ? 58 : 54);
+    // A friend right in front of the lens would fill the picture.
+    if (on && e.kind === 'ally' && !ui.dialogueOpen && Math.hypot(e.x - cam.x, e.z - cam.z) < 1.5) { a.root.setEnabled(false); continue; }
     if (on !== a.root.isEnabled(false)) a.root.setEnabled(on);
     if (!on) continue;
     let q = ease.get(a); if (!q) ease.set(a, (q = { owed: 0, tick: e.id, inked: a.meshes.filter((m) => (m as Mesh).renderOutline) as AbstractMesh[], ink: true }));
@@ -343,13 +350,13 @@ async function travel(f: FloorId) {
   input.setEnabled(false); await loading.open(f, 'Opening the gate');
   save();
   gliders.forEach((g) => g.dispose()); gliders.clear(); actors.forEach((a) => a.dispose()); actors.clear(); skyPic?.dispose(); skyPic = null;
-  camp?.dispose(); camp = null; fireRing?.dispose(); fireRing = null; atCamp = null;
+  camp?.dispose(); camp = null; fireRing?.dispose(); fireRing = null; lodge?.dispose(); lodge = null; atCamp = null;
   if (inChamber) shrine?.setInside(false); inChamber = false; shrine?.dispose(); shrine = null; seal = null; if (indoors) hall?.setInside(false); indoors = false; hall?.dispose(); hall = null; if (inside) dungeon?.setInside(false); inside = false; dungeon?.dispose(); dungeon = null; finds?.dispose(); finds = null; world?.dispose(); world = null; setGround();
   floor = growth.floor = f; intents = [];
-  await loading.step(0.08, 'Building the floor'); world = await (await loadFloor(f))(stage); await loading.step(0.45, 'Calling the climbers'); setGround(world.height?.bind(world)); finds = buildFinds(stage, f, (id) => growth.hasFound(id)); fireRing = buildRing(stage, f); world.colliders.push({ ...CAMPS[f], r: 0.75 });
+  await loading.step(0.08, 'Building the floor'); world = await (await loadFloor(f))(stage); await loading.step(0.45, 'Calling the climbers'); setGround(world.height?.bind(world)); finds = buildFinds(stage, f, (id) => growth.hasFound(id)); fireRing = buildRing(stage, f); lodge = buildLodge(stage, f); world.colliders.push({ ...CAMPS[f], r: 0.75 }, ...lodgeColliders(f));
   const kept = sim?.state;
   nav?.dispose(); nav = null;
-  sim = new Sim(bus, f, growth.modifiers(), { ...(kept && { potions: kept.potions, warps: kept.warps }), gate: growth.gateOpen(f), lead: growth.state.lead, names: growth.state.names, ...(!growth.joined && { post: POST }) }); cine.stop();
+  sim = new Sim(bus, f, growth.modifiers(), { ...(kept && { potions: kept.potions, warps: kept.warps }), gate: growth.gateOpen(f), lead: growth.state.lead, names: growth.state.names, party: growth.joined ? growth.state.guild.party : [], ...(!growth.joined && { post: POST }) }); cine.stop();
   story = new Opening(bus, growth, sim, { film: (shots, done) => cine.play(shots, done), talk: speak, busy: () => cine.busy || ui.dialogueOpen });
   audio.setSpots(world.sounds ?? []); sim.setColliders(world.colliders); sim.setDifficulty(level);
   buildNav(); sealGate();
@@ -462,7 +469,7 @@ engine.runRenderLoop(() => {
     view.after(s); tilt.update(view.model, view.focus);
     fx.update(s, dt, real);
     const feet = (e: Entity) => ({ id: e.id, x: e.x, y: (world!.height?.(e.x, e.z) ?? 0) + (e.air ?? 0), z: e.z, r: Math.min(1.1, 0.42 + e.radius * 0.35) }); walk(feet(s.player), [s.partner, ...s.entities].filter((e) => e.alive && e.id !== s.player.id).map(feet), dt);
-    world.update(dt, time); if (inside) dungeon!.update(dt, time); if (indoors) hall!.update(dt, time); if (inChamber) shrine!.update(dt, time, sim!.state.player); if (atCamp) camp!.update(dt, time);
+    world.update(dt, time); if (!inside && !indoors && !inChamber && !atCamp) lodge?.update(time); if (inside) dungeon!.update(dt, time); if (indoors) hall!.update(dt, time); if (inChamber) shrine!.update(dt, time, sim!.state.player); if (atCamp) camp!.update(dt, time);
     finds?.update(s.player.x, s.player.z, time);
     ui.update(s, growth.state, real);
     ui.prompt(atCamp || held || ui.menuOpen || s.finisher || (s.bossActive && !s.finish) ? null : hint());

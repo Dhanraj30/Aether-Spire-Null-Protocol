@@ -53,6 +53,7 @@ export class Fx {
     on('jump', (e) => this.dust(e.x, e.z, 4, 0.25)); on('land', (e) => this.dust(e.x, e.z, 8, 0.4));
     on('switch', (e) => { const p = this.state?.partner; if (!p || !e.success) return; this.ghostN = 4; this.ghostT = 0; this.ghostId = p.id; this.kick = 0.07; });
     on('heal', () => { this.heal = 0.9; const p = this.state?.player; if (p) { this.ground.add(G.rune, p.x, p.z, 0.4, 1.5, 1.2, ...GREEN, 0.9); this.beam(p.x, p.z, 0.6, 2.9, 0.9, GREEN, 0.4); this.moves.heal(p, this.high); } });
+    on('ally', (e) => this.onAlly(e));
     on('burst', () => { const p = this.state?.player; if (!p) return; this.ground.add(G.rune, p.x, p.z, 1, 3.4, 1.7, ...CYAN, 0.75); this.beam(p.x, p.z, 0.9, 7, 0.8, BLUE, 0.35); this.shake(0.6); this.stop(0.1); this.flash(BLUE, 0.2); this.kick = 0.12; });
     // A boss can grant several levels at once; stacked beams would whiten the screen and hide the shatter.
     let levelled = -9;
@@ -115,6 +116,16 @@ export class Fx {
   dust(x: number, z: number, n: number, r: number): void { for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, v = rnd(0.6, 2.2); this.throw_(K.dust, x + Math.cos(a) * r, rnd(0.1, 0.3), z + Math.sin(a) * r, Math.cos(a) * v, rnd(0.3, 1), Math.sin(a) * v, rnd(0.45, 0.95), rnd(0.12, 0.25), 1, DUST, 1, 0, 2.2, false, rnd(-1, 1), 0.42, rnd(0.45, 0.8)); } }
   debris(x: number, z: number, n: number, v: number): void { const c: RGB = [0.45, 0.37, 0.32]; for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, q = rnd(0.3, 0.8) * v; this.throw_(K.chip, x + Math.cos(a) * 0.5, 0.1, z + Math.sin(a) * 0.5, Math.cos(a) * q, rnd(0.5, 1.1) * v, Math.sin(a) * q, rnd(0.6, 1.1), rnd(0.03, 0.1), 0.8, c, 0.9, 13, 0.3, true, rnd(-12, 12), 1, 0.02); } }
   motes(x: number, z: number, n: number, r: number, c: RGB, up: number): void { for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, q = Math.sqrt(Math.random()) * r; this.throw_(K.chip, x + Math.cos(a) * q, rnd(0, 0.8), z + Math.sin(a) * q, 0, rnd(0.6, 1.6) * up, 0, rnd(0.8, 1.9), rnd(0.03, 0.07), 0.8, c, 1.8, 0, 0.3, false, rnd(-3, 3)); } }
+  /** Guild members: an arrow, a falling star, a green spark, and what heals, cheers or calls. */
+  private onAlly(e: GameEvents['ally']): void {
+    const dx = e.tx - e.x, dz = e.tz - e.z, d = Math.hypot(dx, dz) || 1, t = d / 34, VX = dx / t, VZ = dz / t, mint: RGB = [0.65, 1, 0.9];
+    if (e.what === 'arrow') { for (let i = 0; i < 4; i++) this.throw_(K.spark, e.x + (dx / d) * (0.7 - i * 0.25), 1.35, e.z + (dz / d) * (0.7 - i * 0.25), VX, 0, VZ, t, 0.03 - i * 0.005, 22, i ? mint : WHITE, 2, 0, 0); this.ring(e.tx, e.tz, mint, 0.9); }
+    else if (e.what === 'bolt') { for (let i = 0; i < 7; i++) this.throw_(K.orb, e.x + (dx / d) * 0.5, 1.5 + rnd(-0.08, 0.08), e.z + (dz / d) * 0.5, VX * rnd(0.55, 0.8), 0, VZ * rnd(0.55, 0.8), t * 1.5, 0.1, 1, GREEN, 1.6, 0, 0); this.ring(e.tx, e.tz, GREEN, 0.8); }
+    else if (e.what === 'star') { for (let i = 0; i < 8; i++) this.throw_(K.chip, e.tx + rnd(-1, 1) - 1.5, 7 + rnd(0, 1.5), e.tz + rnd(-1, 1), 1.5 / 0.22, -32, 0, 0.22, rnd(0.08, 0.16), 3, VIOLET, 2.2, 0, 0); this.ground.add(G.rune, e.tx, e.tz, 0.6, 2.6, 0.9, ...VIOLET, 0.8); this.ground.add(G.shock, e.tx, e.tz, 0.4, 3, 0.5, ...VIOLET); this.beam(e.tx, e.tz, 0.5, 6, 0.4, VIOLET, 0.5); this.debris(e.tx, e.tz, 6, 4); this.shake(0.16); }
+    else if (e.what === 'heal') { this.ground.add(G.rune, e.tx, e.tz, 0.4, 1.4, 1.2, ...GREEN, 0.9); this.beam(e.tx, e.tz, 0.6, 2.9, 0.9, GREEN, 0.4); this.motes(e.tx, e.tz, 18, 0.7, GREEN, 1); }
+    else { const c = e.what === 'song' ? GOLD : CRIMSON; this.ground.add(G.shock, e.x, e.z, 0.5, e.what === 'song' ? 7 : 5, 0.9, ...c); this.ground.add(G.rune, e.x, e.z, 0.5, 2.2, 1.2, ...c, 0.7); this.motes(e.x, e.z, 22, 1.6, c, 1.4); }
+  }
+  private ring(x: number, z: number, c: RGB, r: number): void { this.ground.add(G.shock, x, z, 0.2, r, 0.35, ...c); }
   private beam(x: number, z: number, w: number, h: number, life: number, c: RGB, a: number): void {
     const q = this.sp; q.k = K.beam; q.x = x; q.y = h / 2; q.z = z; q.vx = q.vy = q.vz = 0; q.life = life; q.delay = 0; q.s0 = w * 0.5; q.s1 = w; q.stretch = h / (2 * w); q.r = c[0]; q.g = c[1]; q.b = c[2]; q.a = a; q.rot = q.spin = q.grav = q.drag = 0; q.gain = 1.4; q.p = -1; q.ax = q.az = 0; q.ay = 1; q.bounce = q.pop = false; this.sprites.spawn(q);
   }

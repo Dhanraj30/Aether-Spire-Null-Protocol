@@ -107,7 +107,7 @@ export class Player {
       else if (!folded && axes.y > 0.3) p.tumble = { kind: 'roll', t: 0, dur: 0.6 };
       core.bus.emit('land', { id: p.id, x: p.x, z: p.z }); core.act(p, 'idle', 1); }
     else if (now === 'lost') core.bus.emit('carried', { on: true });
-    else { const h = f.home; f.stop(p); p.x = h.x; p.z = h.z; p.yaw = h.yaw; core.settle(p, 'all', true); core.partner.beside(); core.forgetRoutes(); core.act(p, 'idle', 1); core.bus.emit('carried', { on: false }); }
+    else { const h = f.home; f.stop(p); p.x = h.x; p.z = h.z; p.yaw = h.yaw; core.settle(p, 'all', true); core.partner.beside(); core.party.gather(); core.forgetRoutes(); core.act(p, 'idle', 1); core.bus.emit('carried', { on: false }); }
   }
   private free(): boolean {
     return !this.skill && !this.flight.on && !this.hop.on && this.warpT <= 0 && this.recover <= 0 && this.stagger <= 0 && this.parryPose <= 0 && this.dodge.t >= PLAYER.dodgeDur;
@@ -135,7 +135,7 @@ export class Player {
     if (s.burst < 1) { core.bus.emit('toast', { text: `${NAMES.burst} is still charging.`, tone: 'info' }); return; }
     if (this.skill || this.hop.on || this.stagger > 0 || this.parryPose > 0 || this.dodge.t < PLAYER.dodgeDur) { this.buffer = { i, age: 0 }; return; }
     s.burst = 0; this.recover = 0;
-    core.bus.emit('burst', {}); core.partner.together();
+    core.bus.emit('burst', {}); core.partner.together(); core.party.together();
     this.startSkill('burst', 0);
     this.invuln = PLAYER.burstInvuln;
   }
@@ -165,7 +165,7 @@ export class Player {
     if (s.bossActive) core.enemies.resetBoss();
     const { x, z, yaw } = LAYOUT.spawn;
     s.player.x = x; s.player.z = z; s.player.yaw = yaw;
-    core.partner.beside(); core.forgetRoutes();
+    core.partner.beside(); core.party.gather(); core.forgetRoutes();
     core.bus.emit('warp', { ok: true });
   }
   private collect(): void {

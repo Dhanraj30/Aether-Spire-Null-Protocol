@@ -10,6 +10,7 @@ import { Enemies } from './enemies';
 import { dist, turnTo, useFloor, yawTo } from './geometry';
 import type { Nav } from './nav';
 import { Partner } from './partner';
+import { Party } from './party';
 import { Player } from './player';
 import { PLAYER, TIME, LEVELS } from './tuning';
 
@@ -20,10 +21,10 @@ export class Sim {
   private px = new Float64Array(0);
   private pz = new Float64Array(0);
 
-  constructor(bus: Bus, floor: FloorId, mods: Modifiers, opts: { seed?: number; potions?: number; warps?: number; gate?: boolean; lead?: Who; names?: Record<Who, string>; /** The partner waits here until join(). */ post?: V2 & { yaw: number } } = {}) {
+  constructor(bus: Bus, floor: FloorId, mods: Modifiers, opts: { seed?: number; potions?: number; warps?: number; gate?: boolean; lead?: Who; names?: Record<Who, string>; /** The partner waits here until join(). */ post?: V2 & { yaw: number }; /** Guild members on the road, by id. */ party?: readonly string[] } = {}) {
     const core = (this.core = new Core(bus, floor, mods, opts.seed ?? (Math.random() * 2 ** 32) >>> 0, opts.potions ?? PLAYER.potions, opts.warps ?? PLAYER.warps, opts.gate ?? true, opts.lead, opts.names, opts.post));
     core.callouts = new Callouts(core); core.adapt = new Adapt(core);
-    core.enemies = new Enemies(core); core.player = new Player(core); core.partner = new Partner(core, opts.post);
+    core.enemies = new Enemies(core); core.player = new Player(core); core.partner = new Partner(core, opts.post); core.party = new Party(core); if (opts.party?.length) core.party.set(opts.party, true);
     core.respawn = () => this.respawn();
     this.state = core.state;
     this.px = new Float64Array(core.state.entities.length);
@@ -43,12 +44,15 @@ export class Sim {
     if (this.state.sealed || this.state.bossActive || this.state.playerDown) return false;
     p.x = x; p.z = z; p.yaw = yaw; this.state.lockId = null;
     if (!this.state.alone) { q.x = x - Math.cos(yaw) * 1.4 - Math.sin(yaw) * 0.6; q.z = z + Math.sin(yaw) * 1.4 - Math.cos(yaw) * 0.6; q.yaw = yaw; }
-    this.core.player.grounded(); this.core.partner.grounded(); this.core.forgetRoutes(); return true;
+    this.core.player.grounded(); this.core.partner.grounded(); this.core.party.gather(); return true;
   }
 
   /** The one who waits on the road starts to fight what is near, or stops. */
   hold(on: boolean): void { this.core.partner.hold(on); }
-  wake(x: number, z: number, r: number): void { this.core.enemies.revive(x, z, r); }
+  wake(x: number, z: number, r: number, guardian = false): void { this.core.enemies.revive(x, z, r, guardian); }
+  /** Who of the guild walks along; the others go back to the lodge. */
+  setParty(ids: readonly string[]): void { this.core.party.set(ids); }
+  get party(): readonly Entity[] { return this.core.party.list.map((m) => m.e); }
   join(): void { this.core.partner.join(); }
 
   /** Can change at any time; enemies keep the share of health they have left. */
@@ -105,9 +109,9 @@ export class Sim {
     core.callouts.tick(dt); core.adapt.tick(dt);
     core.player.tick(dt, axes, camYaw);
     core.enemies.tick(dt);
-    core.partner.tick(dt);
+    core.partner.tick(dt); core.party.tick(dt);
     core.tickShots(dt);
-    this.arm(s.player, 0, dt); this.arm(s.partner, 1, dt);
+    this.arm(s.player, 0, dt); this.arm(s.partner, 1, dt); core.party.list.forEach((m, i) => this.arm(m.e, i + 2, dt));
   }
   /** Townspeople on their way somewhere. They stop for the player and for a talk. */
   private stroll(dt: number): void {
@@ -126,9 +130,9 @@ export class Sim {
       core.loop(e, 'move');
     }
   }
-  private readonly out = [0, 0];
+  private readonly out = [0, 0, 0, 0, 0];
   private readonly threat: Threat = { who: undefined!, locked: false, boss: false, finisher: false, foe: Infinity };
-  private arm(e: Entity, i: 0 | 1, dt: number): void {
+  private arm(e: Entity, i: number, dt: number): void {
     const { core, state: s, threat: t } = this;
     t.who = e; t.locked = s.lockId !== null; t.boss = s.bossActive; t.finisher = !!s.finisher || s.finish; t.foe = Infinity;
     for (const f of core.foes) if (f.alive && core.enemies.engaged(f)) t.foe = Math.min(t.foe, Math.hypot(f.x - e.x, f.z - e.z) - f.radius);
@@ -142,7 +146,7 @@ export class Sim {
     p.x = LAYOUT.spawn.x; p.z = LAYOUT.spawn.z; p.yaw = LAYOUT.spawn.yaw; p.hp = p.maxHp;
     s.playerDown = false; s.lockId = null; s.parryStreak = 0; s.potions = Math.max(s.potions, PLAYER.potions); s.burst = 0; s.zone = 'town'; s.stamina = 1; s.cooldowns = {}; s.finish = false; s.finisher = null;
     this.out.fill(0);
-    core.player.resetAfterFall(); core.partner.reset();
+    core.player.resetAfterFall(); core.partner.reset(); core.party.reset();
     core.act(p, 'idle', 1);
     core.bus.emit('respawn', {});
     core.bus.emit('zone', { zone: 'town' });

@@ -4,6 +4,7 @@
  * yaw 0 faces +Z; forward = (sin yaw, cos yaw). Town, road and arena lie at y = 0; the wilds roll (core/height.ts).
  */
 import type { JobState } from '../growth/jobs';
+import type { GuildState } from '../growth/guild';
 import type { LeadLook, Who } from './look';
 export interface V2 { x: number; z: number }
 
@@ -40,7 +41,7 @@ export interface MoveAxes { x: number; y: number; look: number; sprint: boolean 
 
 // ---------- simulation ----------
 export type SkillId = 'basic' | 'heavy' | 'slash' | 'zed' | 'circle' | 'cross' | 'burst';
-export type EntityKind = 'player' | 'partner' | 'mob' | 'boss' | 'npc';
+export type EntityKind = 'player' | 'partner' | 'mob' | 'boss' | 'npc' | 'ally';
 export type Archetype =
   | 'hero' | 'vanguard'
   | 'shardling' | 'bogcrawler' | 'gravewisp'          // mobs for floors 1, 22, 75
@@ -142,7 +143,7 @@ export interface GrowthState {
   /** What the two are called and how they look; the character screen sets the played one's. */
   names: Record<Who, string>; look: Record<Who, LeadLook>;
   items: { id: string; name: string; desc: string; count: number }[];
-  quests: QuestView[]; jobs: JobState;
+  quests: QuestView[]; jobs: JobState; guild: GuildState;
   cleared: FloorId[]; unlocked: FloorId[];
 }
 /** What growth feeds back to combat. */
@@ -180,6 +181,8 @@ export interface GameEvents {
   /** A flier with nowhere to land: on while the picture should be dark, off once they stand where they took off. */
   carried: { on: boolean };
   switch: { success: boolean; window: boolean };
+  /** A guild member shoots, heals, sings or calls the enemy; from x, z to tx, tz. */
+  ally: { what: 'arrow' | 'star' | 'bolt' | 'heal' | 'song' | 'taunt'; id: number; x: number; z: number; tx: number; tz: number };
   combo: { name: string };                                          // a named chain of skills was completed
   finishReady: { id: number };
   finisher: { id: number; archetype: Archetype; dur: number };      // the finishing move begins; the blow lands at 80 %
@@ -227,7 +230,12 @@ export interface Find extends V2 {
 export interface NpcSpawn extends V2 { archetype: Archetype; name: string; yaw: number; look?: Partial<TownLook>;
   /** Walks between these points, with a rest at each; `pace` in m/s. */ walk?: V2[]; pace?: number }
 /** How a townsperson looks. Anything left out is chosen from the name, so the same person always looks the same. */
+/** What a guild member fights with. */
+export type GearId = 'bulwark' | 'mender' | 'arcanist' | 'longbow' | 'twins' | 'banner';
+/** How a body is built; see BUILDS in actors/build.ts. */
+export type BuildId = 'plain' | 'slim' | 'broad' | 'stout' | 'giant' | 'small' | 'reed' | 'lean' | 'wiry' | 'strong';
 export interface TownLook {
+  gear?: GearId; build?: BuildId;
   fem: boolean;
   hair: 'short' | 'swept' | 'curly' | 'balding' | 'bob' | 'bun' | 'braid' | 'long' | 'ponytail';
   beard: 'none' | 'short' | 'full';

@@ -1,5 +1,6 @@
 import type { Material, Mesh, Scene } from '@babylonjs/core';
 import { FLOORS } from '../core/data';
+import { yardD } from '../core/lodge';
 import { n3 } from './citadel';
 import { house } from './floor1-build';
 import { clamp, Halos, hex, Kit, mix, mul, smooth, Stamp, type P3, type RGB } from './floor1-geo';
@@ -28,7 +29,7 @@ export function downsPlot(x: number, z: number, height: H, chance: number): Plot
 export function buildWilds(scene: Scene, mats: Record<string, Material>, hullMat: Material, mk: (n: string, s: number) => Dresser, height: H, halo: Halos, tint: (x: number, z: number) => RGB): Wilds {
   const D = mk('downs', 21), W = mk('village', 22), Q = mk('hollow', 23), R = D.R;
   const at = (d: Dresser, x: number, z: number, yaw: number, f: () => void, dy = 0) => d.k.at(x, height(x, z) + dy, z, yaw, f);
-  const clear = (x: number, z: number, r: number) => pathD(x, z) > r && trackD(x, z) > r && woodA(x, z) > 13 && F.finds.every((f) => Math.hypot(f.x - x, f.z - z) > r + 1) && F.npcs.every((n) => Math.hypot(n.x - x, n.z - z) > r + 0.8) && Math.hypot(x - V.x, z - V.z) > V.r - 1 && Math.hypot(CAVE.x - x, CAVE.z - z) > 6 && F.camps.every((c) => Math.hypot(c.x - x, c.z - z) > c.r - 0.5);
+  const clear = (x: number, z: number, r: number) => yardD(1, x, z) > r && pathD(x, z) > r && trackD(x, z) > r && woodA(x, z) > 13 && F.finds.every((f) => Math.hypot(f.x - x, f.z - z) > r + 1) && F.npcs.every((n) => Math.hypot(n.x - x, n.z - z) > r + 0.8) && Math.hypot(x - V.x, z - V.z) > V.r - 1 && Math.hypot(CAVE.x - x, CAVE.z - z) > 6 && F.camps.every((c) => Math.hypot(c.x - x, c.z - z) > c.r - 0.5);
 
   // ---------- paths ----------
   for (const p of PATHS) {
@@ -52,7 +53,7 @@ export function buildWilds(scene: Scene, mats: Record<string, Material>, hullMat
   const rail = new Stamp(new Kit('f1-rail')); { const k = rail.kit; for (const x of [-1.25, 1.25]) k.box('wood', x, -0.2, 0, 0.13, 1.3, 0.13, { color: C.woodL }); for (const y of [0.42, 0.82]) k.box('wood', 0, y, 0.05, 2.7, 0.11, 0.06, { color: C.woodL, rz: 0.02 }); }
 
   /** Plants, but never inside the old wood nor on the track to it. */
-  const plant = (s: Stamp, x: number, y: number, z: number, ...o: [yaw: number, sx?: number, sy?: number, sz?: number, tint?: RGB]) => { if (!farmland(x, z) && !inVale(x, z) && woodA(x, z) > 13.6 + n3(x * 0.4, 3, z * 0.4) * 2 && trackD(x, z) > 1.7) s.add(x, y, z, ...o); };
+  const plant = (s: Stamp, x: number, y: number, z: number, ...o: [yaw: number, sx?: number, sy?: number, sz?: number, tint?: RGB]) => { if (!farmland(x, z) && !inVale(x, z) && woodA(x, z) > 13.6 + n3(x * 0.4, 3, z * 0.4) * 2 && trackD(x, z) > 1.7 && yardD(1, x, z) > (s === pine || kinds.includes(s) ? 6.5 : 2.6)) s.add(x, y, z, ...o); };
   /** Natural edges: every stretch of the boundary gets something a person would not walk through. */
   F.wilds.slice(0, 7).forEach((c, n) => {
     const step = 2.45 / c.r;

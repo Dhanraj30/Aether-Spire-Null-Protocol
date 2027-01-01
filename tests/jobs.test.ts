@@ -44,7 +44,7 @@ describe('work from the board', () => {
   it('sends people to places that exist, with enough to do there', () => {
     for (const j of JOBS) {
       const F = FLOORS[j.floor as FloorId]; if (j.kind === 'carry') expect(F.npcs.some((n) => n.name === j.who)).toBe(true);
-      if (j.kind === 'hunt') expect([...F.mobs, ...F.wildMobs].filter((m) => Math.hypot(m.x - j.at.x, m.z - j.at.z) < j.r + 4).length, j.id).toBeGreaterThanOrEqual(j.need);
+      if (j.kind === 'hunt' && !j.guild) expect([...F.mobs, ...F.wildMobs].filter((m) => Math.hypot(m.x - j.at.x, m.z - j.at.z) < j.r + 4).length, j.id).toBeGreaterThanOrEqual(j.need);
     }
   });
   it('keeps the hall apart from everything else', () => { expect(placeAt(1, HALL.start.x, HALL.start.z, 'town').id).toBe('hall'); for (const n of FLOORS[1].npcs) if (n.x > 150) expect(inHall(n.x, n.z)).toBe(true); expect(inHall(HALL.door.x, HALL.door.z)).toBe(false); });

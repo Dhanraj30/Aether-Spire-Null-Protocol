@@ -16,10 +16,14 @@ Camp and bond: a cold ring of stones on each floor (a flame on the map) leads to
 
 Gliding and the Drift Isles: Space in the air opens a glider, columns of wind carry it up, and five floating islands north of floor 1 hold things to find. The partner flies beside you; a lost flier is carried back. Flying has its own moves: a somersault into the wing, a barrel roll (B), a dive, a landing on one knee or over the shoulder. Islands and winds are rows in `src/core/sky.ts`, so other floors can have their own.
 
+Your own guild: a guildhouse near the village on every floor, with a yard, a fire and a mission board. Six fighters wait there, each with their own build, clothes, weapon and way of fighting; up to three join you and your partner, and a full party strikes together with the burst (All as One). The board gives hunts for rare beasts, dungeon raids and repeat guardian fights, and guardians grow tougher against a party. Fighters are rows in `src/core/recruits.ts`, guildhouses in `src/core/lodge.ts`.
+
 ## Next
 
-1. **World event.** The golem on the Downs, with a clock and helpers.
-2. **Day and night.** Light, people's habits and creatures follow the hour.
+1. **Playing with real people.** The same party, with friends in the places of the fighters. Then trading, friend lists and duels.
+2. **Controls.** Right click to block and parry, and keys you can change.
+3. **World event.** The golem on the Downs, with a clock and helpers.
+4. **Day and night.** Light, people's habits and creatures follow the hour.
 
 ## New floors
 

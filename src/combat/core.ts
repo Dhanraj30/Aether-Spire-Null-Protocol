@@ -9,6 +9,7 @@ import { BOSSES, DAMAGE, ELDER, MOBS, NAV, PARTNER, PICKUPS, PLAYER, LEVELS } fr
 import type { Player } from './player';
 import type { Partner } from './partner';
 import type { Enemies } from './enemies';
+import type { Party } from './party';
 import type { Callouts } from './callouts';
 import type { Adapt } from './adapt';
 import type { Nav } from './nav';
@@ -38,7 +39,7 @@ export class Core {
   colliders: Circle[] = [];
   nav: Nav | null = null;
   private routes = new Map<number, { at: number; direct: boolean; corner: V2; goal: V2; px: number; pz: number }>();
-  player!: Player; partner!: Partner; enemies!: Enemies; callouts!: Callouts; adapt!: Adapt;
+  player!: Player; partner!: Partner; enemies!: Enemies; callouts!: Callouts; party!: Party; adapt!: Adapt;
   readonly walkers: { e: Entity; at: number; rest: number; path: V2[]; pace: number }[] = [];
   /** Set by Sim, which owns the reset order. */
   respawn: () => void = () => {};
@@ -57,7 +58,7 @@ export class Core {
     player.armed = partner.armed = false;
     const entities = [player, partner];
     for (const n of f.npcs) {
-      const e = this.make('npc', n.archetype, n.name, n.x, n.z, n.yaw, 100, 0.45); if (n.look) e.look = n.look; if (n.walk) this.walkers.push({ e, at: 1, rest: 1 + this.walkers.length * 1.7, path: [{ x: n.x, z: n.z }, ...n.walk], pace: n.pace ?? 1.15 });
+      const e = this.make('npc', n.archetype, n.name, n.x, n.z, n.yaw, 100, 0.45); if (n.look) { e.look = n.look; if (n.look.gear) { e.armed = false; e.dual = n.look.gear === 'twins'; } } if (n.walk) this.walkers.push({ e, at: 1, rest: 1 + this.walkers.length * 1.7, path: [{ x: n.x, z: n.z }, ...n.walk], pace: n.pace ?? 1.15 });
       this.npcs.push(e); entities.push(e);
     }
     const md = MOBS[f.mob]!;
@@ -171,11 +172,11 @@ export class Core {
 
   damageFoe(foe: Entity, by: Entity, base: number, heavy: boolean, skill?: SkillId): void {
     if (!foe.alive) return;
-    let amount = base * (1 + (this.rand() * 2 - 1) * DAMAGE.variance) * this.enemies.damageTaken(foe, skill);
+    let amount = base * (1 + (this.rand() * 2 - 1) * DAMAGE.variance) * this.enemies.damageTaken(foe, skill) * this.party.bonus;
     amount = Math.max(1, Math.round(amount));
     // Only the player can land the finishing blow on a guardian.
     // A guardian, and the fight in which the two meet, are finished by the player.
-    if (by.kind === 'partner' && (foe.kind === 'boss' || this.state.alone)) amount = Math.min(amount, foe.hp - 1);
+    if ((by.kind === 'partner' || by.kind === 'ally') && (foe.kind === 'boss' || this.state.alone)) amount = Math.min(amount, foe.hp - 1);
     // A guardian is never cut down in passing: the blow that would do it brings it to its knees.
     if (foe.kind === 'boss' && by.kind === 'player' && amount >= foe.hp && !this.state.finisher) {
       amount = foe.hp - 1; foe.hp = 1;

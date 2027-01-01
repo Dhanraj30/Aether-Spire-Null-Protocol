@@ -1,5 +1,6 @@
 import { AssetContainer, BoundingInfo, Color3, LoadAssetContainerAsync, Mesh, MaterialPluginBase, Scene, StandardMaterial, TransformNode, Vector3, VertexBuffer, VertexData, type BaseTexture, type Geometry, type Material, type MaterialDefines, type PBRMaterial, type UniformBuffer } from '@babylonjs/core';
-import type { Archetype, TownLook } from '../core/types';
+import type { Archetype, BuildId, GearId, TownLook } from '../core/types';
+import { BUILDS, JOINTS, bend } from './build';
 import type { Stage } from '../render/stage';
 import { ink, toon, toonLook } from '../render/toon';
 import type { Body } from './model';
@@ -12,7 +13,7 @@ import type { Mood } from './faces';
 type Sex = 'man' | 'woman';
 type Kind = 'face' | 'skin' | 'hair' | 'cloth' | 'metal';
 interface Piece { kind: Kind; group: string; pos: Float32Array; nor: Float32Array; uv: Float32Array; ids: Uint8Array; wts: Uint8Array; idx: Uint32Array }
-interface Kit { box: AssetContainer; pieces: Piece[]; maps: Partial<Record<Kind | 'face_old', BaseTexture>>; shapes: Map<string, Geometry> }
+interface Kit { box: AssetContainer; pieces: Piece[]; maps: Partial<Record<Kind | 'face_old', BaseTexture>>; shapes: Map<string, Geometry>; limb: Uint8Array; sex: Sex }
 const kits = new Map<Sex, Kit>();
 /** What every person is measured against; also what the pictures are painted with. */
 const PAINTED = { skin: '#fbdcc4', cloth: 0.886, hair: 0.80 };
@@ -56,6 +57,8 @@ export function townLook(kind: Archetype, name: string, look: Partial<TownLook> 
   if (kind === 'smith') Object.assign(base, { fem: false, outfit: 'smith', hat: 'none', hair: 'balding', beard: 'full', hairColor: '#a35a38', skin: '#e8b48c', main: '#8a5a3a', shirt: '#e4d8c0', legs: '#5c5250', size: 1.06, age: 0.7 });
   if (kind === 'guard') Object.assign(base, { fem: false, outfit: 'guard', hat: 'kettle', hair: 'short', main: '#3f6cab', trim: '#e9dfc2', legs: '#4b4f5c' });
   if (look.outfit) base.hat = kind === 'guard' ? base.hat : 'none'; // a look written by hand says so when there is a hat
+  // Not everybody is built alike. Children are left as they are.
+  const size = look.size ?? base.size, b = hash(name + 'build') % 10; base.build = size < 0.9 ? 'plain' : kind === 'smith' || kind === 'guard' ? 'broad' : b < 3 ? 'plain' : b < 6 ? 'slim' : b < 8 ? 'broad' : 'stout';
   return { ...base, ...look, ...(look.age !== undefined && look.age > 0.6 && !look.hairColor && { hairColor: base.hairColor }) };
 }
 
@@ -66,12 +69,12 @@ export async function loadTown(stage: Stage, fetchModel: (file: string) => Promi
     try {
       await import('@babylonjs/loaders/glTF/2.0');
       const url = URL.createObjectURL(new Blob([data]));
-      try { kits.set(sex, unpack(await LoadAssetContainerAsync(url, stage.scene, { pluginExtension: '.glb', pluginOptions: { gltf: { useSRGBBuffers: false } } }))); } finally { URL.revokeObjectURL(url); }
+      try { kits.set(sex, unpack(sex, await LoadAssetContainerAsync(url, stage.scene, { pluginExtension: '.glb', pluginOptions: { gltf: { useSRGBBuffers: false } } }))); } finally { URL.revokeObjectURL(url); }
     } catch (e) { report.push(`${file}: could not be read (${(e as Error).message}), built-in townspeople kept`); }
   }));
 }
 /** Take the shapes out of the container and keep the skeleton, one tiny mesh that carries it, and the pictures. */
-function unpack(box: AssetContainer): Kit {
+function unpack(sex: Sex, box: AssetContainer): Kit {
   const pieces: Piece[] = [], maps: Kit['maps'] = {};
   for (const m of [...box.meshes] as Mesh[]) {
     const part = /(faceold|face|skin|hair|cloth|metal)__(\w+?)(?:_primitive\d+)?$/.exec(m.name); if (!part) continue; const [, kind, group] = part;
@@ -83,17 +86,19 @@ function unpack(box: AssetContainer): Kit {
     box.meshes.splice(box.meshes.indexOf(m), 1); const g = m.geometry; if (g) { const i = box.geometries.indexOf(g); if (i >= 0) box.geometries.splice(i, 1); } m.dispose(false, false);
   }
   if (!pieces.length || !maps.face) throw new Error('no parts inside');
-  return { box, pieces, maps, shapes: new Map() };
+  const limb = Uint8Array.from(box.skeletons[0]?.bones ?? [], (b) => (/(Shoulder)$/.test(b.name) ? 0 : /(Arm|Hand)/.test(b.name) ? 1 : /(UpLeg|Leg|Foot|Toe)/.test(b.name) ? 2 : 0));
+  return { box, pieces, maps, shapes: new Map(), limb, sex };
 }
 
 /** One shape for everything of a kind that is worn together. Kept, so two people in the same clothes share it. */
-function shape(scene: Scene, kit: Kit, kind: Kind, groups: string[], cut?: (p: Float32Array, i: number) => boolean, tag = ''): Geometry | null {
+function shape(scene: Scene, kit: Kit, kind: Kind, groups: string[], cut?: (p: Float32Array, i: number) => boolean, tag = '', build: BuildId = 'plain'): Geometry | null {
   const list = kit.pieces.filter((p) => p.kind === kind && groups.includes(p.group)); if (!list.length) return null;
-  const key = kind + ':' + list.map((p) => p.group).join('+') + tag, old = kit.shapes.get(key); if (old) return old;
+  const key = kind + ':' + list.map((p) => p.group).join('+') + tag + '/' + build, old = kit.shapes.get(key); if (old) return old;
   const n = list.reduce((a, p) => a + p.pos.length / 3, 0), pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2), ids = new Uint8Array(n * 4), wts = new Uint8Array(n * 4), idx: number[] = [];
   let o = 0;
   for (const p of list) {
-    pos.set(p.pos, o * 3); nor.set(p.nor, o * 3); uv.set(p.uv, o * 2); ids.set(p.ids, o * 4); wts.set(p.wts, o * 4);
+    pos.set(p.pos, o * 3); const B = BUILDS[build]; if (B && kind !== 'face' && kind !== 'hair') { const q = [0, 0, 0], loose = /skirt|robe|coat|apron/.test(p.group); for (let i = 0; i < p.pos.length / 3; i++) { let a = 0, l = 0, all = 0; for (let j = 0; j < 4; j++) { const w = p.wts[i * 4 + j], k = kit.limb[p.ids[i * 4 + j]]; all += w; if (k === 1) a += w; else if (k === 2) l += w; } all ||= 1; bend(B, JOINTS[kit.sex], p.pos[i * 3], p.pos[i * 3 + 1], p.pos[i * 3 + 2], a / all, l / all, loose, q); pos.set(q, (o + i) * 3); } }
+    nor.set(p.nor, o * 3); uv.set(p.uv, o * 2); ids.set(p.ids, o * 4); wts.set(p.wts, o * 4);
     const trim = cut && p.group.startsWith('hair');
     for (let i = 0; i < p.idx.length; i += 3) { const a = p.idx[i], b = p.idx[i + 1], c = p.idx[i + 2]; if (trim && cut!(p.pos, a) && cut!(p.pos, b) && cut!(p.pos, c)) continue; idx.push(a + o, b + o, c + o); }
     o += p.pos.length / 3;
@@ -137,11 +142,11 @@ const rgb = (h: string, k = 1) => { const c = Color3.FromHexString(h); return [c
 const over = (h: string, base: string) => { const a = Color3.FromHexString(h), b = Color3.FromHexString(base); return new Color3(a.r / b.r, a.g / b.g, a.b / b.b); };
 
 // ------------------------------------------------------------------ one person
-export interface TownBody { frame: { fem: boolean; size: number }; file: string; nodes: TransformNode[]; make(): Body }
+export interface TownBody { frame: { fem: boolean; size: number; gear?: GearId }; trim: string; main: string; file: string; nodes: TransformNode[]; make(): Body }
 /** Null when the file is missing: the built-in body is used instead. */
 export function townBody(stage: Stage, kind: Archetype, who: { name: string; look?: Partial<TownLook> }): TownBody | null {
   const l = townLook(kind, who.name, who.look), sex: Sex = l.fem ? 'woman' : 'man', kit = kits.get(sex); if (!kit) return null;
-  return { frame: { fem: l.fem, size: l.size * (l.fem ? 0.948 : 1) }, file: `town-${sex}.glb`, nodes: kit.box.transformNodes, make: () => dress(stage, kit, sex, l) };
+  return { frame: { fem: l.fem, size: l.size * (l.fem ? 0.948 : 1), gear: l.gear }, trim: l.trim, main: l.main, file: `town-${sex}.glb`, nodes: kit.box.transformNodes, make: () => dress(stage, kit, sex, l) };
 }
 function dress(stage: Stage, kit: Kit, sex: Sex, l: TownLook): Body {
   const { scene, shadows } = stage, inst = kit.box.instantiateModelsToScene((n) => n, false, { doNotInstantiate: true }), root = new TransformNode('town-root', scene), holder = new TransformNode('town-holder', scene); holder.parent = root;
@@ -151,6 +156,7 @@ function dress(stage: Stage, kit: Kit, sex: Sex, l: TownLook): Body {
   carrier.isVisible = false; carrier.setEnabled(false);
   // Children: the same body, smaller, with a larger head.
   if (l.size < 0.9) nodes.find((n) => /Head$/.test(n.name))?.scaling.setAll(1 + Math.min(0.3, (0.94 - l.size) * 1.25));
+  const build = l.build ?? 'plain', B = BUILDS[build]; if (B && B.head !== 1) nodes.find((n) => /Head$/.test(n.name))?.scaling.setAll(B.head);
   const hat = sex === 'woman' && l.hat === 'kettle' ? 'none' : l.hat, line = UNDER[hat]?.[l.fem ? 1 : 0];
   const cut = hat === 'hood' ? (p: Float32Array, i: number) => p[i * 3 + 2] < 0.052 || p[i * 3 + 1] < 1.5 : line ? (p: Float32Array, i: number) => p[i * 3 + 1] > line + (p[i * 3 + 2] > 0.05 ? 0.012 : 0) : undefined;
   const stubble = l.outfit === 'armour' && l.beard === 'short'; // drawn on the skin instead
@@ -158,7 +164,7 @@ function dress(stage: Stage, kit: Kit, sex: Sex, l: TownLook): Body {
   if (l.outfit === 'vest' && hash(l.main + l.trim) % 2 && hat !== 'hood') worn.push('scarf');
   const skin = over(l.skin, PAINTED.skin), hair = rgb(l.hairColor, PAINTED.hair), old = l.age > 0.6, meshes: Mesh[] = [], mats: StandardMaterial[] = [];
   const add = (kind: Kind, mat: StandardMaterial, width: number, tag = '') => {
-    const g = shape(scene, kit, kind, worn, kind === 'hair' ? cut : undefined, tag); if (!g) { mat.dispose(); return; }
+    const g = shape(scene, kit, kind, worn, kind === 'hair' ? cut : undefined, tag, build); if (!g) { mat.dispose(); return; }
     const m = new Mesh('town-' + kind, scene); g.applyToMesh(m); m.skeleton = carrier.skeleton; m.numBoneInfluencers = 4; m.parent = carrier.parent; m.position.copyFrom(carrier.position); m.rotationQuaternion = carrier.rotationQuaternion?.clone() ?? null; m.scaling.copyFrom(carrier.scaling);
     // The loader mirrors these files; a mesh made by hand has to be told.
     m.sideOrientation = carrier.sideOrientation; mat.sideOrientation = (carrier.material as Material | null)?.sideOrientation ?? mat.sideOrientation;

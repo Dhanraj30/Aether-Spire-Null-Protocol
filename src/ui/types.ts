@@ -15,7 +15,7 @@ export interface Ui {
   update(s: SimState, g: GrowthState, dt: number): void;
   toggleMenu(force?: boolean, tab?: 'map'): void; readonly menuOpen: boolean;
   openForge(): void;                  // the smith's bench; counts as an open dialogue
-  openBoard(): void;                  // the notice board of the Climbers' Hall; also counts as an open dialogue
+  openBoard(guild?: boolean): void;                  // the notice board of the Climbers' Hall; also counts as an open dialogue
   say(d: Dialogue): void; closeDialogue(): void; readonly dialogueOpen: boolean; readonly dialogueTyping: boolean;
   prompt(text: string | null): void;  // "E  Talk to Brannoc"
   voiceStatus(state: 'off' | 'listening' | 'unsupported' | 'denied', heard?: string): void;

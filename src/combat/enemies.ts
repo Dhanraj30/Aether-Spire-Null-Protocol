@@ -254,6 +254,7 @@ export class Enemies {
     this.core.player.incoming(e, dmg, heavy, tg);
     if (this.mind(e).live !== L) return;
     if (partner.alive && inTelegraph(tg, partner.x, partner.z)) this.core.partner.incoming(e, dmg);
+    for (const a of this.core.party.alive) if (inTelegraph(tg, a.x, a.z)) this.core.party.incoming(e, dmg, a);
   }
 
   private sweep(e: Entity, L: LiveAttack, s: LiveStrike, since: number): void {
@@ -262,13 +263,13 @@ export class Enemies {
     const at = (e.x - tg.x) * sn + (e.z - tg.z) * cs, want = Math.min(front, tg.length - e.radius) - at;
     if (want > 0) core.move(e, sn * want, cs * want, this.area(e));
     const { player, partner } = core.state;
-    for (const p of [player, partner]) {
+    for (const p of [player, partner, ...core.party.alive]) {
       if (s.swept.includes(p.id)) continue;
       const along = (p.x - tg.x) * sn + (p.z - tg.z) * cs;
       if (along > front) continue;
       s.swept.push(p.id);
       if (p === player) core.player.incoming(e, s.d.dmg * L.dmg, !!s.d.heavy, tg);
-      else if (p.alive && inTelegraph(tg, p.x, p.z)) core.partner.incoming(e, s.d.dmg * L.dmg);
+      else if (p.alive && inTelegraph(tg, p.x, p.z)) { if (p === partner) core.partner.incoming(e, s.d.dmg * L.dmg); else core.party.incoming(e, s.d.dmg * L.dmg, p); }
       if (this.mind(e).live !== L) return;
     }
     if (k >= 1) this.end(s);
@@ -286,7 +287,7 @@ export class Enemies {
       const m = this.mind(f);
       m.open = Math.max(0, m.open - dt);
       if (f.kind === 'boss') this.tickBoss(f, m, dt);
-      else if (this.tickMob(f, m, dt, attacking < this.core.level.attackers)) attacking++;
+      else if (this.tickMob(f, m, dt, attacking < this.core.level.attackers + (this.core.party.list.length > 1 ? 1 : 0))) attacking++;
     }
   }
 
@@ -310,7 +311,7 @@ export class Enemies {
       else { core.loop(e, 'idle'); if (e.hp < e.maxHp) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.3 * dt); }
       return false;
     }
-    const target = s.partner.alive && core.partner.hasAggro ? s.partner : lure && dl < dp ? lure : p, td = dist(e, target);
+    const target = s.partner.alive && core.partner.hasAggro ? s.partner : core.party.taunter ?? (lure && dl < dp ? lure : p), td = dist(e, target);
     m.gap -= dt;
     // With routes available, walk round an obstacle first instead of leaping into it.
     if (m.gap <= 0 && mayAttack && !(core.nav && core.blocked(e, target.x, target.z))) {
@@ -346,10 +347,10 @@ export class Enemies {
     if (m.live) { this.run(e, m, dt); return; }
     if (core.state.finisher) return;
     if (m.stun > 0) { m.stun -= dt; if (m.stun <= 0) core.state.finish = false; return; }
-    const ph = this.phase(e), aggro = core.partner.hasAggro;
-    if (aggro) m.target = s.partner;
-    else if (!m.target || (m.target === s.partner && !s.partner.alive)) m.target = p;
-    const target = m.target, d = dist(e, target) - target.radius;
+    const ph = this.phase(e), call = core.party.taunter, aggro = core.partner.hasAggro || !!call;
+    if (aggro) m.target = core.partner.hasAggro ? s.partner : call;
+    else if (!m.target || (m.target !== p && (!m.target.alive || m.target.kind === 'ally'))) m.target = p;
+    const target = m.target ?? p, d = dist(e, target) - target.radius;
     m.gap -= dt;
     if (m.gap <= 0) {
       const pick = this.choose(Object.keys(ph.weights), ph.weights, m, d);
@@ -390,7 +391,7 @@ export class Enemies {
     s.bossActive = true; m.gap = 1.4; m.target = s.player; this.leave = 0;
     if (!core.player.lockOff) s.lockId = e.id;
     core.bus.emit('bossStart', { id: e.id, name: e.name });
-    if (s.floor === 75) { s.sealed = true; core.partner.joinInside(); core.bus.emit('sealed', { on: true }); core.callouts.say('sealed'); }
+    if (s.floor === 75) { s.sealed = true; core.partner.joinInside(); core.party.joinInside(); core.bus.emit('sealed', { on: true }); core.callouts.say('sealed'); }
     else core.callouts.say('start');
   }
 
@@ -405,7 +406,8 @@ export class Enemies {
     if (s.sealed) { s.sealed = false; core.bus.emit('sealed', { on: false }); }
   }
   /** Fallen monsters around a place stand up again: somebody was sent to clear it. */
-  revive(x: number, z: number, r: number): void {
+  revive(x: number, z: number, r: number, guardian = false): void {
+    const s = this.core.state, b = this.core.boss; if (guardian && !b.alive) { b.alive = true; b.hp = b.maxHp; s.floorCleared = false; this.resetBoss(); }
     for (const f of this.core.foes) if (f.kind === 'mob' && !f.alive) {
       const m = this.mind(f); if (Math.hypot(m.homeX - x, m.homeZ - z) > r) continue;
       this.cancel(f); f.alive = true; f.hp = f.maxHp; f.x = m.homeX; f.z = m.homeZ; m.aggro = false; m.stun = 0; this.core.act(f, 'idle', 1);
