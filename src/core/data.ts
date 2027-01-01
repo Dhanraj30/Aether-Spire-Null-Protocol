@@ -46,7 +46,15 @@ export const DUNGEON = {
   ways: [{ x0: 197.6, x1: 202.4, z0: -93, z1: -78 }, { x0: 212, x1: 228, z0: -67.6, z1: -64.4 }, { x0: 197.6, x1: 202.4, z0: -54, z1: -40 }],
   mobs: [{ x: 194, z: -70 }, { x: 206, z: -62 }, { x: 201, z: -58 }, { x: 194, z: -27 }, { x: 206, z: -27 }] as V2[],
   elder: { x: 200, z: -24 },
+  /** The round door behind the sigil, and the three stones that open it. */
+  seal: { x: 200, z: -16.6 }, stones: [{ x: 192.2, z: -25.5 }, { x: 207.8, z: -25.5 }, { x: 207, z: -35.6 }] as V2[],
 };
+/** The chamber behind the seal, where the floor's great sword waits. Built and lit on its own, like the hall. */
+export const SHRINE = { x: 200, z: 5, r: 10.6, start: { x: 200, z: -3.6, yaw: 0 }, exit: { x: 200, z: -5 }, /** Nobody walks up the steps. */ steps: 2.7 };
+/** Night camp: a scene of its own, reached from a cold ring of stones on each floor. Seats are measured from the fire. */
+export const CAMP = { x: 900, z: 900, seats: [{ x: -1.62, z: 0.5, yaw: 1.95 }, { x: 1.62, z: 0.5, yaw: -1.95 }] } as const;
+export const CAMPS: Record<FloorId, { x: number; z: number }> = { 1: { x: -144, z: -31.4 }, 22: { x: -67, z: -96.5 }, 75: { x: -70, z: -90.5 } };
+export const inShrine = (x: number, z: number): boolean => x > 150 && z > -9 && z < 20;
 /**
  * The Climbers' Hall: one room, built far from the floor like the dungeon and entered through a door in the market.
  * x runs across the room, z from the door to the notice board.
@@ -58,7 +66,7 @@ export const HALL = {
   board: { x: 199.4, z: 44.3 },
   door: { x: 12.8, z: -93.2, yaw: -0.698 },
 };
-export const inHall = (x: number, z: number): boolean => x > 150 && z > 10;
+export const inHall = (x: number, z: number): boolean => x > 150 && z > 26;
 export interface FloorDef {
   id: FloorId; name: string; town: string; arena: string;
   boss: Archetype; bossName: string; bossHp: number; mob: Archetype; mobName: string;
@@ -71,7 +79,7 @@ export interface FloorDef {
   camps: Circle[];
   wildMobs: V2[];
   rare: Archetype; rareName: string; rareAt: V2;
-  finds: Find[];
+  finds: Find[]; /** Name of the sword chamber. */ shrine: string;
   village: Circle & { name: string };
   /** The way down: stand here to enter. yaw faces out of the cave mouth. */
   cave: V2 & { yaw: number; name: string };
@@ -81,7 +89,7 @@ const mobs: V2[] = [{ x: -5, z: -50 }, { x: 5, z: -46 }, { x: 0, z: -38 }, { x: 
 export const FLOORS: Record<FloorId, FloorDef> = {
   1: {
     id: 1, name: 'Emerald Citadel', town: 'Celestial Market', arena: 'Stone Arena',
-    boss: 'ignis', bossName: 'Ignis Warlord', bossHp: 1500, mob: 'shardling', mobName: 'Shardling', mobs,
+    shrine: 'First Light', boss: 'ignis', bossName: 'Ignis Warlord', bossHp: 1500, mob: 'shardling', mobName: 'Shardling', mobs,
     npcs: [
       { archetype: 'smith', name: NAMES.smith, ...LAYOUT.smith },
       { archetype: 'merchant', name: 'Maren', x: 14, z: -80, yaw: -Math.PI / 2 },
@@ -122,6 +130,8 @@ export const FLOORS: Record<FloorId, FloorDef> = {
         lines: ['A sword stands in the roots, grown over with crystal. The Cragstag had been guarding it.', 'It comes free at the first pull, as if it had been waiting for you to ask.'] },
       { id: 'f1-sigil', name: 'Sigil of the First Gate', kind: 'sigil', x: 200, z: -19.5, yaw: Math.PI, reward: { xp: 90 },
         lines: ['A disc of warm brass, heavier than it looks, set into the rock like a coin in bread.', 'Far above, something heavy turns over in a lock. The guardian\'s gate is open.'] },
+      { id: 'f1-legend', name: 'Dawnward', kind: 'legend', x: SHRINE.x, z: SHRINE.z, reward: { xp: 420, weapon: 'dawnward' },
+        lines: ['It was never locked away. It was kept, by people who meant to come back for it.', 'The light goes out of the room and into your hand.'] },
       { id: 'f1-secret', name: 'The Quiet Room', kind: 'chest', x: 236, z: -66, yaw: -Math.PI / 2, reward: { xp: 90, item: 'songleaf', count: 1 },
         lines: ['Somebody lived here for a winter. There is a bed, a shelf, and a page of music.', 'The tune on it is short, and you already seem to know how it ends.'] },
       { id: 'f1-arch', name: 'The Sleeper\'s Arch', kind: 'chest', x: -62.2, z: -150.3, yaw: 0.53, reward: { xp: 100, item: 'honey', count: 2 },
@@ -143,7 +153,7 @@ export const FLOORS: Record<FloorId, FloorDef> = {
   },
   22: {
     id: 22, name: 'Whispering Pine Lake', town: 'Pinewatch Camp', arena: 'Turquoise Landing',
-    boss: 'leviathan', bossName: 'Vael, the Drowned Leviathan', bossHp: 2100, mob: 'bogcrawler', mobName: 'Bogcrawler', mobs,
+    shrine: 'The Still Below', boss: 'leviathan', bossName: 'Vael, the Drowned Leviathan', bossHp: 2100, mob: 'bogcrawler', mobName: 'Bogcrawler', mobs,
     npcs: [
       { archetype: 'merchant', name: 'Tobin', x: 12, z: -78, yaw: -Math.PI / 2 },
       { archetype: 'townsfolk', name: 'Wynn', x: -8, z: -72, yaw: 2.2 },
@@ -172,6 +182,8 @@ export const FLOORS: Record<FloorId, FloorDef> = {
         lines: ['Silk covers everything here, and under the silk there is a blade as light as a leaf.', 'It gives off a little warmth, like a lamp somebody has only just put out.'] },
       { id: 'f22-sigil', name: 'Sigil of the Lake Gate', kind: 'sigil', x: 200, z: -19.5, yaw: Math.PI, reward: { xp: 150 },
         lines: ['Green glass, always wet. The rings in it move when you look away.', 'Far above, something heavy turns over in a lock. The guardian\'s gate is open.'] },
+      { id: 'f22-legend', name: 'Stillwater', kind: 'legend', x: SHRINE.x, z: SHRINE.z, reward: { xp: 640, weapon: 'stillwater' },
+        lines: ['The water in the room stands perfectly still. So does the blade.', 'When you lift it, somewhere far above, the whole lake breathes out.'] },
       { id: 'f22-secret', name: 'The Dry Bell', kind: 'chest', x: 236, z: -66, yaw: -Math.PI / 2, reward: { xp: 150, item: 'songleaf', count: 1 },
         lines: ['An air pocket under the lake, with a bell hung in it and a page of music nailed beside it.', 'It is the same hand as before. The second verse.'] },
       { id: 'f22-moondoor', name: 'The Moon Door', kind: 'vista', x: -7.4, z: -140.6, yaw: -0.55, reward: { xp: 120 },
@@ -185,7 +197,7 @@ export const FLOORS: Record<FloorId, FloorDef> = {
   },
   75: {
     id: 75, name: 'Blue-Flame Obsidian Sanctum', town: 'Last Vigil', arena: 'The Null Nave',
-    boss: 'sentinel', bossName: 'Abyssal Greatsword Sentinel', bossHp: 2800, mob: 'gravewisp', mobName: 'Gravewisp', mobs,
+    shrine: 'The Unlit Star', boss: 'sentinel', bossName: 'Abyssal Greatsword Sentinel', bossHp: 2800, mob: 'gravewisp', mobName: 'Gravewisp', mobs,
     npcs: [
       { archetype: 'guard', name: 'Last Watcher', x: 8, z: -74, yaw: -2.2 },
       { archetype: 'townsfolk', name: 'Odalys', x: -17, z: -39, yaw: 2.2 },
@@ -210,6 +222,8 @@ export const FLOORS: Record<FloorId, FloorDef> = {
         lines: ['The words on the stone have been scratched out, all but two: "I stayed."', 'The sword in front of it is unmarked. It has never been drawn in anger.'] },
       { id: 'f75-sigil', name: 'Sigil of the Null Gate', kind: 'sigil', x: 200, z: -19.5, yaw: Math.PI, reward: { xp: 240 },
         lines: ['It is so cold it burns. The mark on it is only an empty circle.', 'Far above, something heavy turns over in a lock. The guardian\'s gate is open.'] },
+      { id: 'f75-legend', name: 'Unlit Star', kind: 'legend', x: SHRINE.x, z: SHRINE.z, reward: { xp: 980, weapon: 'nightfall' },
+        lines: ['There is no hilt mark, no maker, no date. Only a small star, cut by somebody with cold hands.', 'It lights when you touch it, as if it had only been waiting to be asked.'] },
       { id: 'f75-secret', name: 'The Singer\'s Cell', kind: 'chest', x: 236, z: -66, yaw: -Math.PI / 2, reward: { xp: 240, item: 'songleaf', count: 1 },
         lines: ['A narrow bed, a candle, and the last page. The ink runs out before the tune does.', 'You hum the ending. It was never hard to guess. It just needed someone to come this far.'] },
       { id: 'f75-light1', name: 'A lost light', kind: 'light', x: -14, z: -36, reward: { xp: 25 }, lines: ['A light no bigger than a berry. It hides behind your hand, then follows you.'] },
@@ -234,6 +248,7 @@ export interface Place { id: string; name: string; note: string }
 export function placeAt(floor: FloorId, x: number, z: number, zone: 'town' | 'field' | 'arena'): Place {
   const f = FLOORS[floor], note = `Floor ${f.id}`;
   if (inHall(x, z)) return { id: 'hall', name: 'Climbers\' Hall', note: `${note}, safe ground` };
+  if (inShrine(x, z)) return { id: 'shrine', name: f.shrine, note: `${note}, behind the seal` };
   if (x > DUNGEON.x) return { id: 'cave', name: f.cave.name, note: `${note}, underground` };
   if (zone === 'town') return { id: 'town', name: f.town, note: `${note}, safe ground` };
   if (zone === 'arena') return { id: 'arena', name: f.arena, note: `${note}, guardian ahead` };

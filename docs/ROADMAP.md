@@ -10,13 +10,15 @@ The opening: you build a character, start alone, find your partner holding the r
 
 The Climbers' Hall in the Celestial Market: a hall to enter, Ysolt's ledger, and a notice board with twelve jobs (hunts, lookouts, parcels) that send you to places on every open floor. Finished work raises how your name is written, from Fresh Ink to Gold Ink. New jobs are rows in `src/growth/jobs.ts`.
 
+Sword and seal rooms: at the end of each dungeon a sealed door with three stones, woken in the order the seal shows; behind it a chamber and a legendary sword (Dawnward, Stillwater, Unlit Star).
+
+Camp and bond: a cold ring of stones on each floor (a flame on the map) leads to a night camp to talk, cook and rest. Talks open with the bond; from bond 40 the partner strikes together with the burst (Two as One). Talks and meals are rows in `src/growth/camp.ts`.
+
 ## Next
 
-1. **Sword and seal rooms.** The last room of a dungeon and the finding of a legendary sword.
-2. **Camp and bond.** Rest at a fire: talk, cook, grow closer. Bond steps unlock a joint attack.
-3. **Gliding.** Leap from lookouts, reach small islands around floor 1.
-4. **World event.** The golem on the Downs, with a clock and helpers.
-5. **Day and night.** Light, people's habits and creatures follow the hour.
+1. **Gliding.** Leap from lookouts, reach small islands around floor 1.
+2. **World event.** The golem on the Downs, with a clock and helpers.
+3. **Day and night.** Light, people's habits and creatures follow the hour.
 
 ## New floors
 

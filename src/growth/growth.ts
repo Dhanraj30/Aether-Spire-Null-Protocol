@@ -8,6 +8,7 @@ import { FLOOR_REWARD, forgeCost, ITEMS, MAX_FORGE, powerOf, WEAPONS, type ItemI
 import { NODES, opened, PATH_OF, PATHS, spent } from './paths';
 import { talk } from './dialogue';
 import { JOB, Jobs, tidyJobs } from './jobs';
+import { Camp } from './camp';
 
 const SKILL_IDS: SkillId[] = ['basic', 'heavy', 'slash', 'zed', 'circle', 'cross', 'burst'];
 const TRAITS: Trait[] = ['vanguard', 'tactician', 'lonewolf', 'altruist', 'reckless'];
@@ -52,9 +53,11 @@ export class Growth {
   private credited = true;
   private hpLow = false;
 
+  readonly camp = new Camp(this);
   constructor(readonly bus: Bus, saved?: string) {
     this.state = this.load(saved);
     this.jobs = new Jobs(this);
+    if (saved) try { this.camp.load(JSON.parse(saved)?.meal); } catch { /* unreadable save: no meal */ }
     this.refreshQuests();
     this.listen();
   }
@@ -70,11 +73,11 @@ export class Growth {
       for (const id in n.damage) damage[id as SkillId] *= 1 + n.damage[id as SkillId]!;
       Object.assign(perks, n.perks); parry += n.parry ?? 0; hp += n.hp ?? 0;
     }
-    return {
+    return this.camp.season({
       perks, damage, maxHp: BASE_MODS.maxHp + 10 * (g.level - 1) + hp,
       parryWindow: Math.min(0.48, BASE_MODS.parryWindow + 0.012 * (g.skills.circle.level - 1)) + parry,
       switchWindow: BASE_MODS.switchWindow + g.bond * 0.006, twinFang: g.twinFang,
-    };
+    });
   }
   equip(id: string): void { if (this.state.weapons.some((w) => w.id === id)) this.state.equipped = id; }
 
@@ -365,7 +368,7 @@ export class Growth {
     return JSON.stringify({
       v: 1, level: g.level, xp: g.xp, skills: g.skills, traits: g.traits, karma: g.karmaValue, bond: g.bond, twinFang: g.twinFang,
       weapons: g.weapons.map((w) => w.id), forged: Object.fromEntries(g.weapons.filter((w) => w.level).map((w) => [w.id, w.level])), equipped: g.equipped, nodes: g.nodes, lead: g.lead, names: g.names, look: g.look, items: g.items.map((i) => [i.id, i.count]),
-      cleared: g.cleared, unlocked: g.unlocked, jobs: g.jobs, stage: this.stage, cleanWin: this.cleanWin, flags: [...this.flags],
+      cleared: g.cleared, unlocked: g.unlocked, jobs: g.jobs, stage: this.stage, cleanWin: this.cleanWin, flags: [...this.flags], meal: this.camp.save(),
     });
   }
   /** Every field is checked on its own, so a damaged save loses only its damaged parts. */

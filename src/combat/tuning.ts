@@ -35,6 +35,8 @@ export const COMBOS: { name: string; seq: SkillId[]; bonus: number }[] = [
   { name: 'Gatebreaker', seq: ['basic', 'basic', 'heavy'], bonus: 1.5 },
   { name: 'Rising Tide', seq: ['basic', 'slash', 'zed'], bonus: 1.3 },
 ];
+/** Two as One: the partner's part in the burst, from a bond of 40 on. */
+export const JOINT = { dash: 0.22, dur: 0.95, hits: [0.25, 0.5, 0.78], dmg: 5 };
 export const FINISH = { stun: 7, reach: 14, dur: 2.7, blow: 0.8, dmg: 60, close: 0.22 };
 /** How the two leads differ in the player's hands. */
 export const LEADS: Partial<Record<Archetype, { damage: Partial<Record<SkillId, number>>; parry: number; stamina: number; reach: number }>> = {

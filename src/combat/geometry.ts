@@ -1,4 +1,4 @@
-import { DUNGEON, FLOORS, HALL, inHall, LAYOUT } from '../core/data';
+import { DUNGEON, FLOORS, HALL, SHRINE, inHall, LAYOUT } from '../core/data';
 import type { Circle, FloorId, Telegraph, V2, ZoneId } from '../core/types';
 import { GATE_HALF } from './tuning';
 
@@ -36,11 +36,11 @@ const MOB_FIELD: Region = { x0: -field.halfW, x1: field.halfW, z0: town.z + town
 export type AreaId = 'all' | 'arena' | 'mobs';
 export const AREAS: Record<AreaId, readonly Region[]> = { all: [], arena: [ARENA], mobs: [] };
 /** Each floor has its own open country. The simulation calls this when it starts on a floor. */
-const DEEP: Region[] = [DUNGEON.hall, DUNGEON.gallery, DUNGEON.secret, DUNGEON.vault, ...DUNGEON.ways], ROOM: Region = { x0: HALL.x0, x1: HALL.x1, z0: HALL.z0, z1: HALL.z1 };
+const DEEP: Region[] = [DUNGEON.hall, DUNGEON.gallery, DUNGEON.secret, DUNGEON.vault, ...DUNGEON.ways], CHAMBER: Region = { x: SHRINE.x, z: SHRINE.z, r: SHRINE.r }, ROOM: Region = { x0: HALL.x0, x1: HALL.x1, z0: HALL.z0, z1: HALL.z1 };
 /** With the gate shut, the arena cannot be reached on foot. */
 export function useFloor(floor: FloorId, gate = true): void {
   const w = FLOORS[floor].wilds;
-  AREAS.all = [TOWN, FIELD, ...(gate ? [GATE] : []), ARENA, ...w, ...DEEP, ROOM];
+  AREAS.all = [TOWN, FIELD, ...(gate ? [GATE] : []), ARENA, ...w, ...DEEP, CHAMBER, ROOM];
   AREAS.mobs = [MOB_FIELD, ...w, ...DEEP];
 }
 export const underground = (x: number): boolean => x > DUNGEON.x;
@@ -49,7 +49,7 @@ useFloor(1);
 export function bounds(deep: boolean): { x0: number; x1: number; z0: number; z1: number } {
   const b = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
   for (const r of AREAS.all) {
-    if ((r === ROOM || DEEP.includes(r)) !== deep) continue;
+    if ((r === ROOM || r === CHAMBER || DEEP.includes(r)) !== deep) continue;
     const [x0, x1, z0, z1] = 'r' in r ? [r.x - r.r, r.x + r.r, r.z - r.r, r.z + r.r] : [r.x0, r.x1, r.z0, r.z1];
     b.x0 = Math.min(b.x0, x0); b.x1 = Math.max(b.x1, x1); b.z0 = Math.min(b.z0, z0); b.z1 = Math.max(b.z1, z1);
   }

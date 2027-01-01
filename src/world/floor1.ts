@@ -10,6 +10,7 @@ import { clamp, cross, fallMaterial, Halos, hex, hullMaterial, Kit, mix, mul, rn
 import { landGrid, pathD, trackD, wildD, wildGround, WOOD_LINE, woodA } from './floor1-land';
 import { buildWilds, downsPlot } from './floor1-wilds';
 import { buildMeadow, type Meadow, type Plot } from './meadow';
+import { CAMPS } from '../core/data';
 import { barkTex, treeLeaf } from './tree-tex';
 import { armourStand, shield, stall, sword, table, well } from './floor1-market';
 import { balustrade, bannerCloth, barrel, bush, C, column, crate, Dresser, fallenColumn, ivy, lampPost, lantern, leaves, pot, rockPile, rubble, sack, tree, wallRun } from './floor1-props';
@@ -241,7 +242,7 @@ export const buildFloor1: BuildFloor = async (stage: Stage): Promise<FloorWorld>
     const a = x - T.x, b = z - T.z, e = Math.hypot(a, b); if (e > 18.4 && e < 20.4 && !(Math.abs(a) < 5 && b < 0)) return { y: 0.02, tall: 0.4, flowers: 1, tint }; // along the foot of the town's walls
     return null;
   };
-  const chance = rng(515), meadow = buildMeadow({ stage, seed: 2024, box: [[-134, -106, -12, -30], [-12, -62, 32, -33.5], [-12, T.z - 21, 21, -62]], at: (x, z) => { const c = chance(); return (x < -12 ? downsPlot(x, z, land.height, c) : null) ?? lawn(x, z, c); } });
+  const chance = rng(515), meadow = buildMeadow({ stage, seed: 2024, camp: CAMPS[1], box: [[-134, -106, -12, -30], [-12, -62, 32, -33.5], [-12, T.z - 21, 21, -62]], at: (x, z) => { const c = chance(); return (x < -12 ? downsPlot(x, z, land.height, c) : null) ?? lawn(x, z, c); } });
 
   // ---------- assemble ----------
   const meshes: Mesh[] = [], hulls: Mesh[] = [];
@@ -260,7 +261,7 @@ export const buildFloor1: BuildFloor = async (stage: Stage): Promise<FloorWorld>
   colliders.push(...wood.colliders.filter((c) => LAND.some((w) => dist(c.x, c.z, w.x, w.z) < w.r + c.r + 0.5)));
   const farms = buildFarms(stage, mats, hullMat, land, gTint, meshes); colliders.push(...farms.colliders);
   // The farms' own meadow is sown once everything else there stands.
-  let fields: Meadow | null = null; const luck = rng(616), sowFields = () => buildMeadow({ stage, seed: 2025, box: [farms.box], at: (x, z) => farms.plot(x, z, luck()), lazy: true });
+  let fields: Meadow | null = null; const luck = rng(616), sowFields = () => buildMeadow({ stage, seed: 2025, camp: CAMPS[1], box: [farms.box], at: (x, z) => farms.plot(x, z, luck()), lazy: true });
   // Amberfell and the abbey; once its models are there, grown trees take the place of the painted ones on the downs and the farms.
   const soft = [...[wilds.soft, farms.soft].flatMap((q) => [...q.oaks.map((s, i) => [s, 'oak' + (i % 2), 0.86] as const), ...q.pines.map((s, i) => [s, i % 2 ? 'pine1' : 'pine0', 0.66] as const), ...q.bushes.map((s) => [s, 'bush1', 0.72] as const)]), ...farms.soft.poplars.map((s) => [s, 'poplar', 0.98] as const), ...farms.soft.apples.map((s) => [s, 'apple', 0.95] as const)];
   const vale = buildVale({ stage, height: land.height, painted: () => soft.flatMap(([s, kind, k]) => s.spots().map((p): Painted => ({ kind, ...p, y: land.height(p.x, p.z), s: p.s * k, sy: p.sy * k }))), swap() { for (const [s] of soft) for (const m of s.meshes) { m.layerMask = 0; shadows.removeShadowCaster(m, false); } } }); colliders.push(...vale.colliders);

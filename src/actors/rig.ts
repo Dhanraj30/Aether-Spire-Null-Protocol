@@ -264,6 +264,12 @@ export class Rig {
   private evaluate(e: Entity, u: number, time: number, dt: number) {
     const t = this.target, a = e.action, armed = this.style.armed;
     this.eyes = !!(e as Entity & { eyes?: boolean }).eyes; this.busy = a.name !== 'idle' && a.name !== 'move'; this.idle(t, time, dt);
+    if ((e as Entity & { seated?: boolean }).seated) {
+      // On a log by the fire: knees bent, a little forward, hands on the knees; breathing and glances stay.
+      const w = this.frame.hw, q = time + this.seed * 7.3, l = this.seed % 2 > 1 ? 1 : 0; t[F.HX] = 0; t[F.HROL] = 0; t[F.HYAW] = 0; t[F.HY] = -0.47 + t[F.HY] * 0.3; t[F.HZ] = -0.06; t[F.HPIT] = 0.06; t[F.SPIT] += 0.2; t[F.SROL] *= 0.4; t[F.GPIT] += 0.04; t[F.KNEE] = 0.12;
+      t[F.FRX] = w + 0.06; t[F.FLX] = -w - 0.06; t[F.FRZ] = 0.4 - 0.1 * l; t[F.FLZ] = 0.3 + 0.1 * l; t[F.FRY] = t[F.FLY] = 0; t[F.FRPIT] = t[F.FLPIT] = 0; t[F.FRYAW] = 0.18; t[F.FLYAW] = -0.18;
+      t[F.RX] = 0.15; t[F.RY] = -0.35 + Math.sin(q * 0.9) * 0.006; t[F.RZ] = 0.3; t[F.LX] = -0.15; t[F.LY] = -0.35 + Math.sin(q * 0.9 + 1) * 0.006; t[F.LZ] = 0.3; t[F.RDX] = -0.35; t[F.RDY] = -0.3; t[F.RDZ] = 1; t[F.LDX] = 0.35; t[F.LDY] = -0.3; t[F.LDZ] = 1; t[F.RCURL] = t[F.LCURL] = 0.45;
+    }
     const m = (this.walking = smooth(0.08, 1.1, this.spd)); this.stir += (m - this.stir) * (this.started ? 1 - Math.exp(-dt * (m > this.stir ? 18 : 9)) : 1); if (this.stir < 0.004 && m === 0) this.stir = 0;
     if (this.stir > 0) {
       this.locomotion(this.alt, dt);

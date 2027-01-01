@@ -133,6 +133,7 @@ export interface Plot { y: number; tall: number; flowers: number; tint: RGB; cor
 type At = { x: number; y: number; z: number; s: number; ry: number; c?: RGB };
 export interface MeadowOpts {
   stage: Stage; seed: number; wind?: Wind; night?: boolean;
+  /** A place kept bare, with lower grass round it: the camp's ring of stones. */ camp?: { x: number; z: number };
   /** Squares that are searched, and what grows at a place in them. */
   box?: [x0: number, z0: number, x1: number, z1: number][]; at?(x: number, z: number): Plot | null;
   /** Clumps and flowers with places of their own; s = 1 is 0.62 m tall. */
@@ -145,6 +146,7 @@ export interface MeadowOpts {
 /** How far off the last modelled blades stand, metres. */
 export const meadowFar = () => (gfx.quality === 'low' ? 36 : gfx.quality === 'ultra' ? 74 : 60);
 
+const lerpTo = (d: number) => 0.4 + 0.6 * smooth(1.9, 3.4, d);
 export function buildMeadow(o: MeadowOpts) {
   const { scene } = o.stage, q = gfx.quality, step = q === 'low' ? 0.72 : q === 'ultra' ? 0.42 : 0.53, far = meadowFar(), eye: Eye = { x: 0, z: 0, t: 0, up: o.lazy ? 0 : 1 }, r = rng(o.seed);
   const common = () => { const m: StandardMaterial = toon(scene as Scene, 'meadowgrass', '#ffffff', { rim: 0, rough: 0.72 }); m.backFaceCulling = false; m.twoSidedLighting = false; new MeadowPlugin(m, far, eye, o.wind ?? DOWNS, () => scene.activeCamera?.globalPosition ?? Vector3.ZeroReadOnly); return m; };
@@ -153,7 +155,7 @@ export function buildMeadow(o: MeadowOpts) {
     const n = p.P.length / 3, lo = new Vector3(1e9, 1e9, 1e9), hi = new Vector3(-1e9, -1e9, -1e9); for (let i = 0; i < n; i++) { lo.minimizeInPlaceFromFloats(p.P[i * 3], p.P[i * 3 + 1], p.P[i * 3 + 2]); hi.maximizeInPlaceFromFloats(p.P[i * 3], p.P[i * 3 + 1], p.P[i * 3 + 2]); }
     const B = (d: number[] | Float32Array, w: number) => new Buffer(e, new Float32Array(d), false, w); kit.models.set(name, { solid: false, pos: B(p.P, 3), nor: B(p.N, 3), uv: B(new Float32Array(n * 2), 2), splat: B(/grass|turf|corn/.test(name) ? p.S : p.S.map((v, i) => (i % 4 ? v : v + 2)), 4), idx: new Uint16Array(p.I), verts: n, lods: p.lods, lo, hi }); spots[name] = [];
   }
-  const put = (k: string, x: number, y: number, z: number, s: number, c: RGB, off = 0) => { const a = off ? r() * TAU : 0; spots[k].push({ x: x + Math.sin(a) * off, y, z: z + Math.cos(a) * off, s, ry: r() * TAU, c }); };
+  const put = (k: string, x: number, y: number, z: number, s: number, c: RGB, off = 0) => { const a = off ? r() * TAU : 0, d = o.camp ? Math.hypot(x - o.camp.x, z - o.camp.z) : 9; if (d < 3.4) { if (d < 1.9) return; s *= lerpTo(d); } spots[k].push({ x: x + Math.sin(a) * off, y, z: z + Math.cos(a) * off, s, ry: r() * TAU, c }); };
   /** Each sort of grass keeps to its own drifts, with common grass between them. shade: how much of a wood it is, which suits the sedge. */
   const sort = (x: number, z: number, dry: number, shade = 0): string => {
     const w = r(), wide = smooth(0.04, 0.34, n3(x * 0.07, 151, z * 0.07)) * 0.75 + shade * 0.25, fine = smooth(0.02, 0.34, n3(x * 0.055, 131, z * 0.055)) * 0.8, red = o.night ? 0 : smooth(0.10, 0.40, n3(x * 0.05, 171, z * 0.05)) * 0.6 * (1 - shade);

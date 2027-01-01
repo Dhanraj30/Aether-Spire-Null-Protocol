@@ -11,6 +11,9 @@ export const WEAPONS: Record<string, Weapon> = {
   lastlight: { id: 'lastlight', name: 'Last Light', desc: 'Somebody stayed with this sword to the end. It has not forgotten.', power: 1.62, color: '#bcd8ff' },
   nightlamp: { id: 'nightlamp', name: 'Nightlamp', desc: 'Nine small lights live in the blade. They quarrel over who gets the tip.', power: 1.66, color: '#ffe9a0' },
   waymark: { id: 'waymark', name: 'Waymark', desc: 'Odalys had it etched with every path you walked for her map.', power: 1.7, color: '#ff9f6a' },
+  dawnward: { id: 'dawnward', name: 'Dawnward', desc: 'Kept behind the first seal. It is always a little warm on the side that faces east.', power: 1.3, color: '#ffcf6a' },
+  stillwater: { id: 'stillwater', name: 'Stillwater', desc: 'Kept behind the lake\'s seal. Hold it level and it shows you the sky.', power: 1.56, color: '#7fe9ff' },
+  nightfall: { id: 'nightfall', name: 'Unlit Star', desc: 'Kept behind the last seal. Dark until it is needed, and then very bright.', power: 1.84, color: '#c39bff' },
 };
 export const FLOOR_REWARD: Record<FloorId, string> = { 1: 'cinderbrand', 22: 'tidewake', 75: 'nulledge' };
 

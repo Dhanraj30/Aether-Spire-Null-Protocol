@@ -3,7 +3,7 @@ import type { Entity, V2 } from '../core/types';
 import type { Core } from './core';
 import { dist, inTelegraph, turnTo, yawTo } from './geometry';
 import { Hop, JUMP } from './jump';
-import { PARTNER, PLAYER } from './tuning';
+import { JOINT, PARTNER, PLAYER } from './tuning';
 
 export class Partner {
   private guard = 0;
@@ -55,6 +55,21 @@ export class Partner {
     core.callouts.say('guard');
   }
 
+  /** Two as One: across to the far side of the enemy, then blow for blow with the player's burst. */
+  together(): void {
+    const { core } = this, me = core.state.partner, foe = this.threat(); if (!core.mods.joint || this.post || !me.alive || !foe || dist(me, foe) > 14) return;
+    const a = yawTo(core.state.player, foe), r = foe.radius + me.radius + 0.7; this.guard = 0; this.pair = { foe, t: -JOINT.dash, n: 0 };
+    this.dash = { t: PARTNER.switchDash - JOINT.dash, dx: 0, dz: 0 }; const k = PARTNER.switchDash / JOINT.dash; this.dash.dx = (foe.x + Math.sin(a) * r - me.x) * k; this.dash.dz = (foe.z + Math.cos(a) * r - me.z) * k;
+    me.yaw = yawTo(me, foe); core.act(me, 'dash', JOINT.dash); core.bus.emit('combo', { name: 'Two as One' });
+  }
+  private pair: { foe: Entity; t: number; n: number } | null = null;
+  private strikeTogether(dt: number): void {
+    const { core } = this, q = this.pair!, me = core.state.partner; if (q.t < 0) { q.t = 0; core.act(me, 'skill', JOINT.dur, 'zed'); }
+    q.t += dt; if (q.foe.alive) me.yaw = yawTo(me, q.foe);
+    while (q.n < JOINT.hits.length && q.t >= JOINT.hits[q.n] * JOINT.dur) { q.n++; if (q.foe.alive && dist(me, q.foe) - q.foe.radius < 4) core.damageFoe(q.foe, me, JOINT.dmg * core.mods.damage.burst, q.n === JOINT.hits.length); }
+    if (q.t >= JOINT.dur) { this.pair = null; core.act(me, 'idle', 1); }
+  }
+
   /** True when Lyra's raised guard absorbs this hit. */
   tryGuard(foe: Entity): boolean {
     const { core } = this, me = core.state.partner;
@@ -74,7 +89,7 @@ export class Partner {
     core.bus.emit('hit', { attacker: foe.id, target: me.id, amount, x: me.x, y: 1.1, z: me.z, heavy: false });
     if (me.hp > 0) { if (me.action.name === 'idle' || me.action.name === 'move') core.act(me, 'hurt', 0.25); return; }
     core.callouts.say('down');
-    me.alive = false; this.downT = PARTNER.reviveTime; this.aggro = this.guard = 0; this.dash = null;
+    me.alive = false; this.downT = PARTNER.reviveTime; this.aggro = this.guard = 0; this.dash = this.pair = null;
     core.act(me, 'downed', PARTNER.reviveTime);
   }
   revive(): void {
@@ -113,9 +128,10 @@ export class Partner {
       const d = this.dash, k = Math.min(dt, PARTNER.switchDash - d.t) / PARTNER.switchDash;
       d.t += dt;
       core.move(me, d.dx * k, d.dz * k, this.area());
-      if (d.t >= PARTNER.switchDash - 1e-6) { this.dash = null; core.act(me, 'parry', PARTNER.guard); }
+      if (d.t >= PARTNER.switchDash - 1e-6) { this.dash = null; if (!this.pair) core.act(me, 'parry', PARTNER.guard); }
       return;
     }
+    if (this.pair) { this.strikeTogether(dt); return; }
     const a = me.action, busy = a.name !== 'idle' && a.name !== 'move' && a.name !== 'jump' && a.t < a.dur;
     if (a.name === 'parry' && this.guard > 0) { if (foe) me.yaw = turnTo(me.yaw, yawTo(me, foe), 10 * dt); return; }
     if (busy) return;
@@ -187,14 +203,14 @@ export class Partner {
   beside(): void {
     const { partner: me, player: p } = this.core.state; if (this.post) return;
     me.x = p.x + 1.6; me.z = p.z - 1; me.yaw = p.yaw;
-    this.dash = null; this.guard = this.aggro = 0;
+    this.dash = this.pair = null; this.guard = this.aggro = 0;
     this.grounded();
     if (me.alive) this.core.act(me, 'idle', 1);
   }
   reset(): void {
     const { partner: me, player: p } = this.core.state;
     me.alive = true; me.hp = me.maxHp; me.x = this.post?.x ?? p.x + 1.6; me.z = this.post?.z ?? p.z - 1; me.yaw = this.post?.yaw ?? p.yaw;
-    this.dash = null; this.guard = this.aggro = 0;
+    this.dash = this.pair = null; this.guard = this.aggro = 0;
     this.grounded();
     this.core.state.switchCooldown = 0; this.core.act(me, 'idle', 1);
   }

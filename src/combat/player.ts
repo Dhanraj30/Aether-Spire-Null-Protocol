@@ -112,7 +112,7 @@ export class Player {
     if (s.burst < 1) { core.bus.emit('toast', { text: `${NAMES.burst} is still charging.`, tone: 'info' }); return; }
     if (this.skill || this.hop.on || this.stagger > 0 || this.parryPose > 0 || this.dodge.t < PLAYER.dodgeDur) { this.buffer = { i, age: 0 }; return; }
     s.burst = 0; this.recover = 0;
-    core.bus.emit('burst', {});
+    core.bus.emit('burst', {}); core.partner.together();
     this.startSkill('burst', 0);
     this.invuln = PLAYER.burstInvuln;
   }

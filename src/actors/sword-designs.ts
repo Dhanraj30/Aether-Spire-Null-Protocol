@@ -1,7 +1,7 @@
 import { rng, shade, tint } from './people-geo';
 import { CELL, diamond, disc, flip, starShape, turn, type Kit, type Keys, type P2 } from './sword-kit';
 
-/** Ten blades, each drawn twice: a broad sword for Kael and a slender duelling sword for Lyra. All designs are our own. */
+/** Thirteen blades, each drawn twice: a broad sword for Kael and a slender duelling sword for Lyra. All designs are our own. */
 export interface Cast {
   /** 0 as found, 1 polished and engraved, 2 a richer hilt, 3 awake. */
   lv: number; slim: boolean;
@@ -235,6 +235,44 @@ export const DESIGNS: Record<string, Design> = {
     },
     emblem(d) { d.fillStyle = '#efe0bc'; d.fillRect(0, 0, 64, 64); for (let i = 0; i < 16; i++) { const a = (i * Math.PI) / 8; line(d, '#7c4a2a', i % 4 ? 1 : 2.5, [[32 + Math.cos(a) * 20, 32 + Math.sin(a) * 20], [32 + Math.cos(a) * 26, 32 + Math.sin(a) * 26]]); } line(d, '#7c4a2a', 1.5, curve((t) => [32 + Math.cos(t * 6.3) * 18, 32 + Math.sin(t * 6.3) * 18])); },
     cover(d) { line(d, '#f0b070', 2.4, curve((t) => [t * W, 32 + Math.sin(t * 24) * 12], 60), 0.8); },
+  },
+  // The first legendary sword: a rising sun behind the blade.
+  dawnward: {
+    steel: '#d9cdb4', edge: '#fffaf0', metal: '#d29a3c', trim: '#ffe2a0', dark: '#5a3218', glow: '#ffbe4a', core: '#fff3cf', grip: ['#7a2f22', '#ffd98a'], sheath: ['#8a3a26', '#ffd98a'], tip: [1.05, 0.97],
+    form(k, c) {
+      k.blade({ z0: 0.1, z1: c.tip, th: 0.012, fuller: 0.2, front: wide(c, [[0, 0.034], [0.05, 0.05], [0.1, 0.038], [0.5, 0.036], [0.78, 0.047], [0.88, 0.036], [1, 0]]) }); hilt(k, 0.014); collars(k, 0.019); bow(k, c, 0.0036);
+      const n = c.lv > 1 ? 7 : 5, R = 0.05 * c.g; k.slab(turn(disc(R * 0.62, 18), 0, 0, 0.112), 0.017, 'gem'); k.ring(0, 0.112, R * 0.72, 0.0058, 'trim', { flat: 1.8 });
+      for (const e of [1, -1]) { for (let i = 0; i < n; i++) { const a = -0.42 + i * (1.35 / (n - 1)), L = (0.105 - Math.abs(i - 1.5) * 0.013) * c.g; k.slab([[R * 0.7 * e * Math.cos(a) - 0.007 * Math.sin(a) * e, 0.112 + R * 0.7 * Math.sin(a) + 0.007 * Math.cos(a)], [(R * 0.7 + L) * e * Math.cos(a), 0.112 + (R * 0.7 + L) * Math.sin(a)], [R * 0.7 * e * Math.cos(a) + 0.007 * Math.sin(a) * e, 0.112 + R * 0.7 * Math.sin(a) - 0.007 * Math.cos(a)]], 0.007, i % 2 ? 'trim' : 'metal'); } }
+      k.lathe([[-0.15, 0.001], [-0.138, 0.012], [-0.118, 0.022], [-0.1, 0.014], [-0.092, 0.008]], 'metal', { n: 7 }); k.slab(turn(starShape(0.02, 0.009), 0, 0, -0.118), 0.023, 'glow'); if (c.lv > 2) k.ring(0, 0.112, R * 1.05, 0.0024, 'glow', { n: 22, sides: 4 });
+    },
+    art(d, e, c) {
+      channel(d, e, '#ffd27a', '#fff6dc', 24, 330, 9); for (let i = 0; i < 12; i++) { const x = 26 + i * 27, l = 26 - i * 1.4; for (const s of [1, -1]) line(d, this.trim, 2, [[x, MID + s * 12], [x + l * 0.7, MID + s * (12 + l)]], 0.9); } both(d, e, this.glow, 2, [[330, MID], [492, MID]]); for (const s of [1, -1]) runes(d, e, this.glow, 60, c.lv > 0 ? 420 : 260, MID + s * 34, 15, 70 + s);
+    },
+  },
+  // The second: a wave held still, with a pearl in its curl.
+  stillwater: {
+    steel: '#a9cbd6', edge: '#f2ffff', metal: '#5d8a9c', trim: '#cfeef2', dark: '#163a4a', glow: '#5fe4ff', core: '#e8fdff', grip: ['#17455a', '#a9e8ee'], sheath: ['#1d566c', '#bff4f4'], tip: [1.05, 0.97],
+    form(k, c) {
+      k.blade({ z0: 0.1, z1: c.tip, th: 0.0108, n: 22, bend: [[0, 0], [0.35, 0.016 * c.w], [0.7, -0.01 * c.w], [1, 0.006 * c.w]], front: wide(c, [[0, 0.036], [0.25, 0.03], [0.5, 0.041], [0.75, 0.031], [0.9, 0.027], [1, 0]]), back: wide(c, [[0, 0.036], [0.25, 0.04], [0.5, 0.03], [0.75, 0.036], [0.9, 0.024], [1, 0]]) }); hilt(k, 0.0136); collars(k, 0.0175); bow(k, c, 0.0032);
+      for (const e of [1, -1]) { for (let j = 0; j < (c.lv > 1 ? 3 : 2); j++) { const q = 1 - j * 0.24, z = 0.108 - j * 0.017; k.sweep(grow(c, [[0.016 * e, z], [0.07 * e * q, z - 0.014], [0.122 * e * q, z + 0.012], [0.126 * e * q, z + 0.046], [0.1 * e * q, z + 0.05], [0.098 * e * q, z + 0.03]]).map(([x, y], i) => [x, y, [0.011, 0.0095, 0.0075, 0.0055, 0.004, 0.0012][i] * (1 - j * 0.2)]), j % 2 ? 'trim' : 'metal', { n: 14, flat: 0.8 }); } k.slab(grow(c, flip(turn(disc(0.0095, 12), 0, 0.111, 0.137), e)), 0.0085, 'glow'); }
+      k.slab(turn(diamond(0.016, 0.026), 0, 0, 0.11), 0.0155, 'gem'); k.lathe([[-0.148, 0.001], [-0.136, 0.014], [-0.12, 0.0185], [-0.104, 0.014], [-0.093, 0.008]], 'gem', { n: 7 }); k.lathe([[-0.108, 0.0175], [-0.1, 0.0175]], 'trim'); if (c.lv > 2) k.ring(0, 0.11, 0.036 * c.g, 0.0022, 'glow', { n: 20, sides: 4 });
+    },
+    art(d, e, c) {
+      for (let j = 0; j < 5; j++) { const p = curve((t) => [t * W, MID + (j - 2) * 15 + Math.sin(t * 13 + j * 0.9) * 8 * (1 - t * 0.5)], 60); if (j % 2) both(d, e, this.glow, 1.5, p); else line(d, '#e8fbff', 1.6, p, 0.6); } const r = rng(31); for (let i = 0; i < 24; i++) { const x = r() * W, y = 18 + r() * (H - 36); dot(d, '#ffffff', x, y, 1.6, 0.8); dot(e, this.glow, x, y, 2.2, 0.8); } if (c.lv > 1) runes(d, e, this.glow, 60, 400, MID - 34, 15, 77);
+    },
+  },
+  // The third: night, split down the middle by one star.
+  nightfall: {
+    steel: '#3b3558', edge: '#efe6ff', metal: '#8d86a8', trim: '#dcc8ff', dark: '#17122a', glow: '#a77bff', core: '#f6efff', grip: ['#1c1730', '#c9b4f4'], sheath: ['#201a38', '#c9b4f4'], tip: [1.05, 0.97],
+    form(k, c) {
+      k.blade({ z0: 0.1, z1: c.tip, th: 0.012, n: 14, front: wide(c, [[0, 0.03], [0.12, 0.03], [0.16, 0.05], [0.3, 0.036], [0.74, 0.034], [0.78, 0.044], [0.86, 0.033], [1, 0]]) }); hilt(k, 0.0138); collars(k, 0.018); bow(k, c, 0.0034);
+      k.slab(turn(starShape(0.05 * c.g, 0.013 * c.g, 4), 0, 0, 0.112), 0.0165, 'glow'); k.slab(turn(starShape(0.036 * c.g, 0.012 * c.g, 4), Math.PI / 4, 0, 0.112), 0.0185, 'trim');
+      for (const e of [1, -1]) { k.slab(grow(c, flip([[0.014, 0.122], [0.06, 0.112], [0.142, 0.158], [0.098, 0.1], [0.12, 0.062], [0.06, 0.09], [0.014, 0.096]], e)), 0.0095, 'metal'); k.slab(grow(c, flip([[0.05, 0.108], [0.12, 0.138], [0.08, 0.101]], e)), 0.0115, 'gem'); if (c.lv > 1) k.slab(grow(c, flip(turn(starShape(0.014, 0.004, 4), 0, 0.146, 0.176), e)), 0.004, 'glow'); }
+      k.lathe([[-0.156, 0.0008], [-0.128, 0.013], [-0.112, 0.018], [-0.1, 0.012], [-0.092, 0.008]], 'metal', { sides: 6 }); k.lathe([[-0.118, 0.0192], [-0.108, 0.0192]], 'glow', { sides: 6 }); if (c.lv > 2) k.ring(0, 0.112, 0.062 * c.g, 0.0022, 'glow', { n: 24, sides: 4 });
+    },
+    art(d, e, c) {
+      const r = rng(44); for (let i = 0; i < 70; i++) { const x = r() * W, y = r() * H, q = 0.7 + r() * 1.6; dot(d, '#efe6ff', x, y, q, 0.9); dot(e, '#c9b0ff', x, y, q, 0.8); } both(d, e, this.glow, 3, [[0, MID], [W, MID]]); for (const x of [60, 170, 300, 410]) { lamp(d, e, this.glow, x, MID, 11); both(d, e, '#e6d8ff', 1.2, [[x, MID - 34], [x, MID + 34]]); both(d, e, '#e6d8ff', 1.2, [[x - 24, MID], [x + 24, MID]]); } if (c.lv > 0) for (const s of [1, -1]) runes(d, e, this.glow, 80, 400, MID + s * 36, 14, 81 + s);
+    },
   },
 };
 

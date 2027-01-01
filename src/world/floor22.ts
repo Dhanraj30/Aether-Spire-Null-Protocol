@@ -15,6 +15,7 @@ import { boxD, COARSE, groundCol, groundY, ISLE, isleD, Land, landD, natD, nCrag
 import { buildWilds } from './floor22-wilds';
 import { GUST, GustPlugin, WIND } from './floor22-wind';
 import { buildMeadow } from './meadow';
+import { CAMPS } from '../core/data';
 import { barkTex, treeLeaf } from './tree-tex';
 import { createSky } from './sky';
 import { dataTex, farTreeTex, foliageTex, groundTex, rockTex, shingleTex, sigilTex, woodTex, type Surf } from './textures2';
@@ -173,7 +174,7 @@ export const buildFloor22: BuildFloor = async (stage: Stage): Promise<FloorWorld
   // ---------- the Hushwood, Fernmere and the Sunken Stair ----------
   const wildReach: Circle[] = [], wilds = buildWilds({ pic, bag, mood, data, land, colliders: wildReach, taken: kept, nearWalk, mats: { wood: mWood, stone: mRock, ground: mGround, roof: mRoof, cloth: mCloth, glow: mGlow, bark: mBark, leaf: mLeaf, grass: mGrass, pine: mPine, flower: mFlower } });
   const nature = buildNature({ bag, mood, data, land, colliders: wildReach, earth: tGround, pine: mPine });
-  const meadow = bag.add(buildMeadow({ stage, seed: 2222, wind: { glsl: GUST, gust: 'gust22(o.xz,t)', dir: [WIND.x, WIND.z], lean: 0.2 }, old: { grass: [...grass, ...wilds.grass, ...nature.grass].map((g) => { const c = (g as { c?: RGB }).c ?? [1, 1, 1]; return { ...g, s: g.s * 1.12, c: [c[0] * 0.66, c[1] * 0.80, c[2] * 0.72] as RGB }; }), /* darker than on the downs: it stands under trees */ bloom: [...bloom.filter((b) => wildD(b.x, b.z) > 0.5 && natD(b.x, b.z) > 13), ...wilds.bloom], more: 2.2, round: 0.5 } }));
+  const meadow = bag.add(buildMeadow({ stage, seed: 2222, camp: CAMPS[22], wind: { glsl: GUST, gust: 'gust22(o.xz,t)', dir: [WIND.x, WIND.z], lean: 0.2 }, old: { grass: [...grass, ...wilds.grass, ...nature.grass].map((g) => { const c = (g as { c?: RGB }).c ?? [1, 1, 1]; return { ...g, s: g.s * 1.12, c: [c[0] * 0.66, c[1] * 0.80, c[2] * 0.72] as RGB }; }), /* darker than on the downs: it stands under trees */ bloom: [...bloom.filter((b) => wildD(b.x, b.z) > 0.5 && natD(b.x, b.z) > 13), ...wilds.bloom], more: 2.2, round: 0.5 } }));
   for (const w of wilds.kits) { k.flames.push(...w.flames); k.halos.push(...w.halos); k.pools.push(...w.pools); }
 
   // ---------- bake and build ----------

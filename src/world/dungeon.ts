@@ -12,12 +12,14 @@ import { bake, LampPlugin, Shallows, SwayPlugin } from './dungeon-fx';
 import { barkTex, cutTex, floorTex, hangTex, wallTex, type Surf } from './dungeon-tex';
 import { basket, bell, block, column, corner, dome, frame, passage, pave, polyR, round, shadeC, side, TAU, use, wallBay, world, type DKit, type Op, type Room } from './dungeon-kit';
 import { bells, ember, medallion, sunken, type Ctx } from './dungeon-themes';
+import { SealDoor } from './seal';
 import { beamDust, panels, SpireLines, type LineLook } from './dungeon-lines';
 
 export interface DungeonWorld {
   colliders: Circle[]; setInside(on: boolean): void; update(dt: number, time: number): void;
   /** Call when the sigil is taken: over three seconds the lines of light stop flowing and sink to a faint glow. calm(false) wakes them. */
   calm(on?: boolean): void;
+  /** The door behind the sigil. */ seal: SealDoor;
   dispose(): void;
 }
 
@@ -104,7 +106,7 @@ export async function buildDungeon(stage: Stage, floor: FloorId): Promise<Dungeo
   const geo = (uv: number) => { const g = new Geo(); g.uv = uv; return g; };
   const D: DKit = { stone: geo(0.25), cut: geo(0.4), cast: geo(0.4), floor: geo(0.25), org: geo(0.5), iron: new Geo(), warm: new Geo(), wood: new Geo(), glass: new Geo(), ember: new Geo(), leaf: new Geo(), shard: new Geo(), flames: [], halos: [], pools: [], lamps: [], colliders, r, arch: T.arch, style: T.style, wall: hex(T.wall), trim: hex(T.trim), ceil: hex(T.ceil), pave: hex(T.pave), dark: hex(T.dark) };
   const X = shell(D, T); medallion(D, X.gal.x, X.gal.z, 7.4, shadeC(floor === 75 ? D.trim : D.pave, floor === 75 ? 0.85 : 1.22), 16); medallion(D, X.vault.x, X.vault.z, 9.2, shadeC(floor === 75 ? D.trim : D.pave, floor === 75 ? 0.85 : 1.22), 16); medallion(D, X.hall.x, X.hall.z, 4.4, shadeC(floor === 75 ? D.trim : D.pave, floor === 75 ? 0.7 : 1.18), 12);
-  (floor === 1 ? ember : floor === 22 ? sunken : bells)(D, X);
+  (floor === 1 ? ember : floor === 22 ? sunken : bells)(D, X); SealDoor.stonework(D);
 
   // ---------- baked shading ----------
   const { hall, gal, sec, vault } = X, rooms = [hall, gal, sec, vault], ways = DUNGEON.ways;
@@ -148,6 +150,7 @@ export async function buildDungeon(stage: Stage, floor: FloorId): Promise<Dungeo
     else { const g = new Geo(), dep = (x: number, z: number) => 0.34 - Math.max(0, edge(x, z)) * 0.115 + (noise(x * 0.33, z * 0.33) - 0.5) * 0.42; const film = (nu: number, nv: number, f: (u: number, v: number) => P) => g.at().sheet(nu, nv, f, [0, 1, 0], { uv: (_u, _v, p) => [dep(p[0], p[2]), 0] });
       for (const q of [hall, gal, vault]) film(q.n * 6, Math.round(q.a / 0.6), (u, v) => { const f = u * TAU, d = polyR(q, f, q.a + (q === hall ? 0.1 : 1.0)) * v; return [q.x + Math.sin(f) * d, 0.03, q.z + Math.cos(f) * d]; }); film(6, 14, (u, v) => [lerp(197.4, 202.6, u), 0.03, lerp(-90.5, -81.4, v)]); film(6, 12, (u, v) => [lerp(197.4, 202.6, u), 0.03, lerp(-50.6, -43.4, v)]); new Shallows(bag, data, mirror, g); }
   }
+  const seal = new SealDoor(bag, floor, data, mCut.m, D);
   const mine = [...new Set([...all, ...scene.meshes.slice(N0)])], fxs = [halos, pools, shafts, mist, ...extra];
   await bag.ready([tWall.map, tFloor.map, tCut.map, tBark.map, tHang]);
 
@@ -166,11 +169,11 @@ export async function buildDungeon(stage: Stage, floor: FloorId): Promise<Dungeo
   const show = (on: boolean) => { for (const m of mine) m.setEnabled(on); };
   show(false);
   return {
-    colliders,
+    colliders, seal,
     setInside(on) { if (on === !!back) return; show(on); if (on) { remember(); indoors(); } else { back!(); back = null; } },
     calm(on = true) { lines.calm(on, !back); },
     update(dt, time) {
-      if (!back) return; indoors(); lines.update(dt); mood.time = time; const cam = scene.activeCamera; if (!cam) return;
+      if (!back) return; indoors(); lines.update(dt); seal.update(dt, time); mood.time = time; const cam = scene.activeCamera; if (!cam) return;
       bindFx(bag, time, cam.globalPosition); flames?.update(); shards?.update(); for (const f of fxs) f.update();
       mLit.emissiveColor.setAll(floor === 1 ? 0.9 + 0.1 * Math.sin(time * 1.3) * Math.sin(time * 0.7 + 1) : 0.95 + 0.05 * Math.sin(time * 0.9));
       swing.forEach((m) => { m.rotation.x = Math.sin(time * 0.62) * 0.045; m.rotation.z = Math.sin(time * 0.47 + 1) * 0.02; });

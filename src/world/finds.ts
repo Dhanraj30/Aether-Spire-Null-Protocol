@@ -67,13 +67,13 @@ export function buildFinds(stage: Stage, floor: FloorId, found: (id: string) => 
   };
   // Swords in stone use crystals, which ask for these names.
   mats.crystal = mats.lit; mats.glass = mats.lit;
-  const all = FLOORS[floor].finds.map((f: Find, i) => {
+  const all = FLOORS[floor].finds.filter((f) => f.kind !== 'legend').map((f: Find, i) => {
     const k = new Kit('find-' + f.id), halo = new Halos(), y = groundAt(f.x, f.z);
     k.at(f.x, y, f.z, f.yaw ?? 0, () => {
       if (f.kind === 'chest') chest(k, s); else if (f.kind === 'shrine') shrine(k, s); else if (f.kind === 'vista') vista(k, s); else if (f.kind === 'relic') relic(k, s, i + 1); else if (f.kind === 'sigil') sigil(k, s);
       else k.ball('lit', 0, 0.7, 0, 0.045, 0.045, 0.045, 10, { color: hex('#fff3c0'), ink: 0 });
     });
-    const h = { chest: 0.55, shrine: 1.25, vista: 1, relic: 1.2, sigil: 1.62, light: 0.7 }[f.kind], small = f.kind === 'light';
+    const h = { chest: 0.55, shrine: 1.25, vista: 1, relic: 1.2, sigil: 1.62, light: 0.7, legend: 0 }[f.kind], small = f.kind === 'light';
     halo.add(f.x, y + h, f.z, small ? 0.55 : 1.5, small ? [0.75, 0.62, 0.3] : mul(s.light, 0.45), small ? 0.8 : 0.3, 0, 0.3);
     halo.build(scene, 'findHalo-' + f.id, 1);
     const meshes: Mesh[] = k.build(scene, mats, null).meshes;

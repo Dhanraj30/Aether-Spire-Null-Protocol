@@ -74,6 +74,12 @@ function textures(scene: Scene, id: string, lv: number): [Texture, Texture] {
 }
 const steel = (scene: Scene, id: string, lv: number): StandardMaterial => { const [map, light] = textures(scene, id, lv), m = toon(scene, 'person-arms', '#ffffff', { map, rough: 0.34, metal: 0.55, rim: 0.35 }); m.emissiveTexture = light; return m; };
 
+/** A blade to look at, point down, standing on its tip at the origin. One metre of sword is `s` metres high. */
+export function swordOnShow(stage: Stage, id: string, s: number): Mesh {
+  const b = new Bundle(), S = swordShape(id, 1, false), m = new Mesh('sword-show', stage.scene); b.add(S.sword, V(0, S.tip * s, 0), V(s, 0, 0), V(0, 0, s), V(0, -s, 0), -1); b.pour(m);
+  m.material = steel(stage.scene, id, 1); m.isPickable = false; ink(m, 0.012); return m;
+}
+
 // ---------------------------------------------------------------- in the hand
 export class Arms {
   readonly mesh: Mesh; readonly mat: StandardMaterial; color = ''; tip = 1;

@@ -144,6 +144,8 @@ export type Difficulty = 'easy' | 'medium' | 'hard';
 export interface Modifiers {
   damage: Record<SkillId, number>;    // multiplier
   maxHp: number; parryWindow: number; switchWindow: number; twinFang: boolean;
+  /** Close enough that the partner strikes together with the burst. */
+  joint?: boolean;
   perks?: Partial<Perks>;
 }
 /** From the weapon paths. Extra shares: 0.15 means 15 % more. */
@@ -207,7 +209,7 @@ export interface GameEvents {
  * sigil: opens the guardian's gate. light: one of Nim's lost lights, never shown on the map.
  */
 export interface Find extends V2 {
-  id: string; name: string; kind: 'chest' | 'shrine' | 'vista' | 'relic' | 'sigil' | 'light';
+  id: string; name: string; kind: 'chest' | 'shrine' | 'vista' | 'relic' | 'sigil' | 'light' | 'legend';
   yaw?: number; lines: string[];
   reward: { xp?: number; item?: string; count?: number; weapon?: string; karma?: number };
 }

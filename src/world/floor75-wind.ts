@@ -3,6 +3,7 @@ import { fx, FX_FOG, FX_HEAD, type FlameSpot, type Mood } from './flame';
 import { Geo, hex, noise, rng, type Bag, type Lamp, type P, type RGB } from './floor22geo';
 import { toonLook } from '../render/toon';
 import { buildMeadow, type Eye, GRASS_LIB, GRASS_UNIFORMS, grassMove, type Meadow, type Wind } from './meadow';
+import { CAMPS } from '../core/data';
 import { tread } from './tread';
 
 /**
@@ -55,7 +56,7 @@ export class NightMeadow {
   private meadow: Meadow; private mat!: ShaderMaterial; private own = GRASS_UNIFORMS.map(() => new Vector4()); /* a material keeps the vector it is given, so each needs its own */
   constructor(bag: Bag, private mood: Mood, blades: Blade[], blooms: Blade[]) {
     const wind: Wind = { glsl: GUST, gust: 'gust75(o.xz,t)', dir: [WIND.x, WIND.z], lean: 0.2 }, of = (l: Blade[], k: number) => l.map((b) => ({ x: b.x, y: b.y, z: b.z, s: b.s * k, ry: b.ry, c: [b.tone, b.cool, b.warm] as RGB }));
-    this.meadow = bag.add(buildMeadow({ stage: bag.stage, seed: 7575, night: true, wind, old: { grass: of(blades, 1.36), bloom: of(blooms, 1.5), more: 0.35 }, mat: (eye, far) => {
+    this.meadow = bag.add(buildMeadow({ stage: bag.stage, seed: 7575, camp: CAMPS[75], night: true, wind, old: { grass: of(blades, 1.36), bloom: of(blooms, 1.5), more: 0.35 }, mat: (eye, far) => {
       this.eye = eye; this.far = far; const blank = GRASS_UNIFORMS.map((u) => `uniform vec4 ${u};`).join(' ');
       return (this.mat = fx(bag, 'grass75', `${FX_HEAD} ${blank} varying vec3 vP; varying vec3 vC; varying vec3 vL; varying float vE; ${GRASS_LIB} ${GUST}
 #include<instancesDeclaration>
