@@ -1,8 +1,9 @@
 import { LAYOUT, NAMES, SKILLS } from '../core/data';
 import type { CommandId, Entity, Intent, MoveAxes, SkillId, Telegraph, V2 } from '../core/types';
 import type { Core } from './core';
+import { Flight } from './glide';
 import { Hop, JUMP } from './jump';
-import { dist, inTelegraph, turnTo, wrap, yawTo, zoneAt } from './geometry';
+import { dist, inTelegraph, turnTo, underground, wrap, yawTo, zoneAt } from './geometry';
 import { CHAIN, COMBOS, COOLDOWN, DAMAGE, FINISH, LEADS, METER, PLAYER, STAMINA, SKILL_HIT, TIME } from './tuning';
 
 interface LiveSkill {
@@ -33,7 +34,9 @@ export class Player {
   private breath = 0;
   private chain: SkillId[] = [];
 
-  constructor(private core: Core) {}
+  private readonly flight: Flight;
+
+  constructor(private core: Core) { this.flight = new Flight(core); }
   private get lead() { return LEADS[this.core.state.player.archetype] ?? LEADS.hero!; }
   private get perks() { return this.core.mods.perks ?? {}; }
   /** Spends stamina, or refuses when nothing is left. */
@@ -44,6 +47,7 @@ export class Player {
   }
   private refresh(v: number): void { const s = this.core.state; s.stamina = Math.min(1, s.stamina + v); }
   get airborne(): boolean { return this.hop.on; }
+  get flying(): Flight | null { return this.flight.on ? this.flight : null; }
   get recovering(): boolean { return this.recover > 0; }
   get parrying(): boolean { return this.parryT > 0; }
 
@@ -65,6 +69,7 @@ export class Player {
   intent(i: Intent, axes: MoveAxes, camYaw: number): void {
     const s = this.core.state;
     if (s.playerDown || s.finisher) return;
+    if (this.flight.on) { if (i.type === 'jump') { this.flight.toggle(s.player); this.core.bus.emit('glide', { id: s.player.id, open: this.flight.open }); } else if (i.type === 'dodge') this.flight.roll(s.player, i.dir); return; }
     switch (i.type) {
       case 'strike':
         this.core.bus.emit('strike', { shape: i.shape, angle: i.angle });
@@ -75,6 +80,7 @@ export class Player {
         break;
       case 'jump':
         if (i.auto && s.player.armed) this.intent({ type: 'dodge', dir: i.dir }, axes, camYaw);
+        else if (this.canGlide()) this.startGlide();
         else if (this.free()) this.startJump(axes, camYaw); else this.buffer = { i: { type: 'jump', dir: i.dir }, age: 0 };
         break;
       case 'heavy': if (this.free()) this.heavy(); else this.buffer = { i, age: 0 }; break;
@@ -86,8 +92,25 @@ export class Player {
       case 'menu': break;
     }
   }
+  private canGlide(): boolean {
+    const s = this.core.state, p = s.player; return this.hop.on && !this.hop.rising && !p.armed && !this.skill && this.stagger <= 0 && !s.sealed && !s.bossActive && !underground(p.x);
+  }
+  private startGlide(): void {
+    const { core } = this, p = core.state.player; this.hop.on = false; this.buffer = null; core.state.lockId = null;
+    this.flight.start(p, Math.hypot(this.drift.x, this.drift.z)); core.act(p, 'idle', 1); core.bus.emit('glide', { id: p.id, open: true });
+  }
+  private tickGlide(dt: number, axes: MoveAxes): void {
+    const { core, flight: f } = this, p = core.state.player, folded = !f.open, now = f.tick(p, dt, axes); this.invuln = 0.3; if (!now) return;
+    if (now === 'land') {
+      // From a height with the wing folded: down on one knee. Diving in: over the shoulder and on.
+      if (folded && f.falling > 7) { p.tumble = { kind: 'plant', t: 0, dur: 0.95 }; this.recover = 0.4; this.recoverAge = 99; core.bus.emit('plant', { x: p.x, z: p.z }); }
+      else if (!folded && axes.y > 0.3) p.tumble = { kind: 'roll', t: 0, dur: 0.6 };
+      core.bus.emit('land', { id: p.id, x: p.x, z: p.z }); core.act(p, 'idle', 1); }
+    else if (now === 'lost') core.bus.emit('carried', { on: true });
+    else { const h = f.home; f.stop(p); p.x = h.x; p.z = h.z; p.yaw = h.yaw; core.settle(p, 'all', true); core.partner.beside(); core.forgetRoutes(); core.act(p, 'idle', 1); core.bus.emit('carried', { on: false }); }
+  }
   private free(): boolean {
-    return !this.skill && !this.hop.on && this.warpT <= 0 && this.recover <= 0 && this.stagger <= 0 && this.parryPose <= 0 && this.dodge.t >= PLAYER.dodgeDur;
+    return !this.skill && !this.flight.on && !this.hop.on && this.warpT <= 0 && this.recover <= 0 && this.stagger <= 0 && this.parryPose <= 0 && this.dodge.t >= PLAYER.dodgeDur;
   }
   private canDodge(): boolean {
     if (this.core.state.stamina < STAMINA.least) return false;
@@ -530,7 +553,8 @@ export class Player {
     if (this.parryPose > 0) {
       this.parryPose -= dt;
       if (this.parryPose <= 0) this.counter();
-    } else if (this.hop.on) this.tickJump(dt, axes, camYaw);
+    } else if (this.flight.on) { this.tickGlide(dt, axes); if (this.flight.on) { this.zone(dt); return; } }
+    else if (this.hop.on) this.tickJump(dt, axes, camYaw);
     else if (this.skill) this.tickSkill(dt);
     else if (this.warpT > 0) this.tickWarp(dt);
     else if (this.dodge.t < PLAYER.dodgeDur) this.tickDodge(dt);
@@ -587,6 +611,6 @@ export class Player {
     if (f) s.lockId = f.id;
   }
   /** Set down somewhere else: no jump goes on there. */
-  grounded(): void { this.hop.stop(this.core.state.player); if (this.core.state.player.action.name === 'jump') this.core.act(this.core.state.player, 'idle', 1); }
-  resetAfterFall(): void { this.clear(); this.hop.stop(this.core.state.player); this.lockOff = false; }
+  grounded(): void { this.flight.stop(this.core.state.player); this.hop.stop(this.core.state.player); if (this.core.state.player.action.name === 'jump') this.core.act(this.core.state.player, 'idle', 1); }
+  resetAfterFall(): void { this.clear(); this.flight.stop(this.core.state.player); this.hop.stop(this.core.state.player); this.lockOff = false; }
 }

@@ -1,3 +1,4 @@
+import { SKIES } from '../core/sky';
 import './ui.css';
 import type { Bus } from '../core/bus';
 import type { CommandId, FloorId, GameEvents, GrowthState, SimState, SkillId, Trait } from '../core/types';
@@ -67,10 +68,12 @@ export function createUi(host: HTMLElement, bus: Bus, cb: UiCallbacks, goal: () 
     c.clearRect(0, 0, 256, 256); c.save(); c.beginPath(); c.arc(128, 128, R, 0, 7); c.fillStyle = 'rgba(6,30,43,.8)'; c.fill(); c.clip();
     c.lineWidth = 3; c.strokeStyle = 'rgba(127,234,244,.8)'; c.fillStyle = 'rgba(127,234,244,.15)';
     // Open country first, as one shape: outlines, then fills over the inner lines.
-    const F = FLOORS[s.floor], deep = px > DUNGEON.x, hall = inHall(px, pz), land = hall ? [] : deep ? inShrine(px, pz) ? [SHRINE] : [DUNGEON.hall, DUNGEON.gallery, DUNGEON.vault] : F.wilds; c.save(); c.strokeStyle = 'rgba(159,241,200,.75)'; for (const a of land) { c.beginPath(); c.arc(X(a.x), Y(a.z), a.r * k, 0, 7); c.stroke(); } c.fillStyle = deep ? '#1d3448' : '#17443f'; for (const a of land) { c.beginPath(); c.arc(X(a.x), Y(a.z), a.r * k - 1.5, 0, 7); c.fill(); }
+    const F = FLOORS[s.floor], deep = px > DUNGEON.x, hall = inHall(px, pz), land = hall ? [] : deep ? inShrine(px, pz) ? [SHRINE] : [DUNGEON.hall, DUNGEON.gallery, DUNGEON.vault] : [...F.wilds, ...(SKIES[F.id]?.isles ?? [])]; c.save(); c.strokeStyle = 'rgba(159,241,200,.75)'; for (const a of land) { c.beginPath(); c.arc(X(a.x), Y(a.z), a.r * k, 0, 7); c.stroke(); } c.fillStyle = deep ? '#1d3448' : '#17443f'; for (const a of land) { c.beginPath(); c.arc(X(a.x), Y(a.z), a.r * k - 1.5, 0, 7); c.fill(); }
     if (hall) { c.fillStyle = '#4a3524'; c.fillRect(X(HALL.x0), Y(HALL.z1), (HALL.x1 - HALL.x0) * k, (HALL.z1 - HALL.z0) * k); c.strokeRect(X(HALL.x0), Y(HALL.z1), (HALL.x1 - HALL.x0) * k, (HALL.z1 - HALL.z0) * k); c.fillStyle = '#ffce7a'; c.fillRect(X(195.4), Y(49.6), 9.2 * k, 5); } else if (deep) for (const w of [DUNGEON.ways[0], DUNGEON.ways[2]]) c.fillRect(X(w.x0), Y(w.z1), (w.x1 - w.x0) * k, (w.z1 - w.z0) * k); else { c.fillStyle = 'rgba(255,206,122,.22)'; c.beginPath(); c.arc(X(F.village.x), Y(F.village.z), F.village.r * k * 0.8, 0, 7); c.fill(); }
     c.restore();
     for (const f of F.finds) { if (f.kind === 'light' || f.id.endsWith('secret')) continue; const x = X(f.x), y = Y(f.z); if (Math.hypot(x - 128, y - 128) > R - 10) continue; c.fillStyle = '#ffce7a'; c.beginPath(); c.moveTo(x, y - 7); c.lineTo(x + 5, y); c.lineTo(x, y + 7); c.lineTo(x - 5, y); c.fill(); }
+    // Rising wind: an arrow upwards.
+    if (!deep && !hall) for (const w of SKIES[F.id]?.winds ?? []) { const x = X(w.x), y = Y(w.z); if (Math.hypot(x - 128, y - 128) > R - 10) continue; c.strokeStyle = '#eafcff'; c.lineWidth = 3; for (const o of [0, 6]) { c.beginPath(); c.moveTo(x - 7, y + 3 + o); c.lineTo(x, y - 4 + o); c.lineTo(x + 7, y + 3 + o); c.stroke(); } }
     // The Climbers' Hall: a small house, shown only while it is on the map.
     if (!deep && !hall && s.floor === 1) { const x = X(HALL.door.x), y = Y(HALL.door.z); if (Math.hypot(x - 128, y - 128) < R - 10) { c.fillStyle = '#ffce7a'; c.strokeStyle = '#3a2408'; c.lineWidth = 2; c.beginPath(); c.moveTo(x - 9, y + 8); c.lineTo(x - 9, y - 1); c.lineTo(x, y - 10); c.lineTo(x + 9, y - 1); c.lineTo(x + 9, y + 8); c.closePath(); c.fill(); c.stroke(); } }
     // The ring of stones where a camp can be made: a small flame.

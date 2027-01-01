@@ -14,11 +14,12 @@ Sword and seal rooms: at the end of each dungeon a sealed door with three stones
 
 Camp and bond: a cold ring of stones on each floor (a flame on the map) leads to a night camp to talk, cook and rest. Talks open with the bond; from bond 40 the partner strikes together with the burst (Two as One). Talks and meals are rows in `src/growth/camp.ts`.
 
+Gliding and the Drift Isles: Space in the air opens a glider, columns of wind carry it up, and five floating islands north of floor 1 hold things to find. The partner flies beside you; a lost flier is carried back. Flying has its own moves: a somersault into the wing, a barrel roll (B), a dive, a landing on one knee or over the shoulder. Islands and winds are rows in `src/core/sky.ts`, so other floors can have their own.
+
 ## Next
 
-1. **Gliding.** Leap from lookouts, reach small islands around floor 1.
-2. **World event.** The golem on the Downs, with a clock and helpers.
-3. **Day and night.** Light, people's habits and creatures follow the hour.
+1. **World event.** The golem on the Downs, with a clock and helpers.
+2. **Day and night.** Light, people's habits and creatures follow the hour.
 
 ## New floors
 

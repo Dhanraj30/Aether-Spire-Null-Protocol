@@ -2,7 +2,9 @@ import { type AbstractMesh, ArcRotateCamera, type Mesh, SceneInstrumentation, Ve
 import { Bus } from './core/bus';
 import { GameCamera } from './core/camera';
 import { CAMP, CAMPS, DUNGEON, FLOORS, HALL, inHall, inShrine, SHRINE, LAYOUT, NAMES } from './core/data';
-import { setGround, groundAt } from './core/height';
+import { baseOf, setGround, groundAt } from './core/height';
+import { windAt } from './core/sky';
+import { createGlider, type Glider } from './actors/glider';
 import { finishCamera } from './core/finishcam';
 import { TalkCamera } from './core/talkcam';
 import { underground } from './combat/geometry';
@@ -141,7 +143,7 @@ const cine = new Cine(gcam, host);
 const speak = (n: Entity, d: Dialogue) => { const p = sim!.state.player; n.yaw = Math.atan2(p.x - n.x, p.z - n.z); talk.begin(n, sim!.state, world!.colliders); ui.say(d); };
 const input = new Input(canvas, { onIntent: push, onWalk: (on) => bus.emit('toast', { text: on ? 'Walking' : 'Jogging', tone: 'info' }) });
 input.setEnabled(false);
-const pad = new Pad({ onIntent: push, onSkill: (s) => input.skill(s), near: () => !!sim && !busy && !sim.state.player.armed && !sim.state.finish && !!(npcNear() ?? findNear() ?? wayNear() ?? (gateNear() || null)), inUi: () => !playing || cine.on || ui.dialogueOpen || ui.menuOpen });
+const pad = new Pad({ onIntent: push, onSkill: (s) => input.skill(s), near: () => !!sim && !busy && !sim.state.player.fly && !sim.state.player.armed && !sim.state.finish && !!(npcNear() ?? findNear() ?? wayNear() ?? (gateNear() || null)), inUi: () => !playing || cine.on || ui.dialogueOpen || ui.menuOpen });
 bus.on('playerHit', () => pad.rumble(0.7, 160)); bus.on('parry', (e) => { if (e.by === 'player') pad.rumble(0.35, 90); });
 
 function save() { store(growth.serialize()); }
@@ -153,11 +155,13 @@ function npcNear(): Entity | null {
 }
 const LOOK = { chest: 'Open', shrine: 'Visit', vista: 'Look out from', relic: 'Look at', sigil: 'Take the', light: 'Catch', legend: 'Draw' } as const;
 function hint(): string | null {
+  const me = sim!.state.player; if (me.fly) return flights > 4 ? null : me.glide ? 'A D   Steer, W dive, S slow, B barrel roll, Space fold' : 'Space   Open the glider';
   if (sim!.state.finish) return 'F   Finishing move';
   const n = npcNear(); if (n) return `E   Talk to ${n.name}`;
   const f = findNear(); if (f) return `E   ${LOOK[f.kind]} ${f.kind === 'light' ? 'the small light' : f.name}`;
   const st = stoneNear(); if (st !== null) return `E   Touch the stone of ${SIGNS[st]}`; if (sealNear()) return seal!.open ? 'E   Step through the seal' : 'E   Look at the seal';
   if (boardNear()) return 'E   Read the notice board';
+  if (!me.armed && windAt(floor, me.x, me.z)) return 'Space, then Space again   Ride the wind';
   if (campNear()) return 'E   Light the fire and make camp';
   const way = wayNear(); if (way === 'hall') return 'E   Enter the Climbers\' Hall'; if (way === 'street') return 'E   Back to the market'; if (way === 'vault') return 'E   Back to the vault'; if (way) return way === 'in' ? `E   Enter ${FLOORS[floor].cave.name}` : 'E   Climb back out';
   if (gateNear()) return 'E   Use the gate';
@@ -280,7 +284,7 @@ function drawSword(f: Find): void {
   ], () => { shrine?.taken(); then(); mood(); });
 }
 function interact() {
-  if (ui.dialogueOpen) return;
+  if (ui.dialogueOpen || sim?.state.player.fly) return;
   const n = npcNear();
   if (!n) {
     const f = findNear(), way = wayNear();
@@ -325,11 +329,20 @@ function syncActors(dt: number, time: number) {
   }
 }
 
+/** Made the first time somebody opens one. Blue for the blade, red for the rapier. */
+const gliders = new Map<string, Glider>(); let flights = 0;
+function syncGliders(dt: number, time: number) {
+  for (const e of [sim!.state.player, sim!.state.partner]) { let g = gliders.get(e.archetype); if (!g) { if (!e.fly) continue; gliders.set(e.archetype, (g = createGlider(stage, e.archetype === 'vanguard' ? '#b8434a' : '#3f6fae'))); } g.sync(e, actors.get(e.id), dt, time); }
+}
+bus.on('glide', (e) => { if (e.open && e.id === sim?.state.player.id) flights++; });
+// Nowhere to land: the picture darkens while the wind brings them back.
+bus.on('carried', (e) => { veil.style.opacity = e.on ? '1' : '0'; if (!e.on && sim) { gcam.snap(sim.state.player); chase.reset(); view.reset(); bus.emit('toast', { text: 'The wind carries you back.', tone: 'info' }); } });
+
 async function travel(f: FloorId) {
   if (busy) return; busy = true;
   input.setEnabled(false); await loading.open(f, 'Opening the gate');
   save();
-  actors.forEach((a) => a.dispose()); actors.clear(); skyPic?.dispose(); skyPic = null;
+  gliders.forEach((g) => g.dispose()); gliders.clear(); actors.forEach((a) => a.dispose()); actors.clear(); skyPic?.dispose(); skyPic = null;
   camp?.dispose(); camp = null; fireRing?.dispose(); fireRing = null; atCamp = null;
   if (inChamber) shrine?.setInside(false); inChamber = false; shrine?.dispose(); shrine = null; seal = null; if (indoors) hall?.setInside(false); indoors = false; hall?.dispose(); hall = null; if (inside) dungeon?.setInside(false); inside = false; dungeon?.dispose(); dungeon = null; finds?.dispose(); finds = null; world?.dispose(); world = null; setGround();
   floor = growth.floor = f; intents = [];
@@ -438,7 +451,7 @@ engine.runRenderLoop(() => {
     const stopped = fx.hitStop > 0;
     if (atCamp) intents = []; else if (!stopped) { sim.facing = view.inside; (sim.state.player as { eyes?: boolean }).eyes = view.inside; sim.step(real, held ? STILL : axes, held ? [] : intents, gcam.yaw); intents = []; }
     const s = sim.state, dt = stopped ? 0 : real * s.timeScale;
-    talk.step(s, held, ui.dialogueTyping, real); syncActors(dt, time);
+    talk.step(s, held, ui.dialogueTyping, real); syncActors(dt, time); syncGliders(dt, time);
     if (s.player.action.name === 'move' && (stride += s.player.speed * dt) > 1.7) {
       stride = 0; bus.emit('step', { surface: s.zone === 'field' ? world.surface : 'stone' });
     }
@@ -459,7 +472,7 @@ engine.runRenderLoop(() => {
     audio.setTension(s.bossActive && boss ? 1 - boss.hp / boss.maxHp : 0);
     audio.update(s, real, gcam.yaw);
     // The sun's shadow volume travels with the player.
-    stage.sun.position.set(s.player.x + 40, 50 + groundAt(s.player.x, s.player.z), s.player.z + 40);
+    stage.sun.position.set(s.player.x + 40, 50 + baseOf(s.player), s.player.z + 40);
   }
   if (scene.activeCamera) scene.render();
 });

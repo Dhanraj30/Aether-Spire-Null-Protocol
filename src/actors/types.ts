@@ -7,6 +7,8 @@ export interface ActorView {
   height: number;
   /** dt is already time-scaled, so slow motion slows the pose too. */
   sync(e: Entity, dt: number, time: number): void;
+  /** World-space point between the two palms, for what both hands hold. People only. */
+  grip?(out: Vector3): Vector3;
   /** World-space blade segments, for trails. Empty when unarmed. Reuse the returned vectors. */
   blades(): { base: Vector3; tip: Vector3; color: string }[];
   /** White/crimson hit flash. */

@@ -270,17 +270,45 @@ export class Rig {
       t[F.FRX] = w + 0.06; t[F.FLX] = -w - 0.06; t[F.FRZ] = 0.4 - 0.1 * l; t[F.FLZ] = 0.3 + 0.1 * l; t[F.FRY] = t[F.FLY] = 0; t[F.FRPIT] = t[F.FLPIT] = 0; t[F.FRYAW] = 0.18; t[F.FLYAW] = -0.18;
       t[F.RX] = 0.15; t[F.RY] = -0.35 + Math.sin(q * 0.9) * 0.006; t[F.RZ] = 0.3; t[F.LX] = -0.15; t[F.LY] = -0.35 + Math.sin(q * 0.9 + 1) * 0.006; t[F.LZ] = 0.3; t[F.RDX] = -0.35; t[F.RDY] = -0.3; t[F.RDZ] = 1; t[F.LDX] = 0.35; t[F.LDY] = -0.3; t[F.LDZ] = 1; t[F.RCURL] = t[F.LCURL] = 0.45;
     }
-    const m = (this.walking = smooth(0.08, 1.1, this.spd)); this.stir += (m - this.stir) * (this.started ? 1 - Math.exp(-dt * (m > this.stir ? 18 : 9)) : 1); if (this.stir < 0.004 && m === 0) this.stir = 0;
+    if (e.fly) {
+      // Hanging from the bar: arms up, trunk pitched forward, legs trailing and swinging with the turn. Folded: a free fall, arms out.
+      const q = time + this.seed * 7.3, w = this.frame.hw, s = Math.sin(q * 1.7) * 0.02, b = e.bank ?? 0, g = e.glide;
+      t[F.HX] = -b * 0.1; t[F.HY] = -0.02 + s * 0.4; t[F.HZ] = -0.12; t[F.HYAW] = 0; t[F.SYAW] = 0; t[F.HROL] = -b * 0.34; t[F.SROL] = -b * 0.12; t[F.GROL] = b * 0.14; t[F.HPIT] = g ? 0.56 : 0.2; t[F.SPIT] = g ? 0.08 : 0.24; t[F.GPIT] = g ? -0.46 : 0.05; t[F.KNEE] = 0.05; t[F.AIR] = 1;
+      t[F.FRX] = w + 0.03 - b * 0.22; t[F.FLX] = -w - 0.03 - b * 0.22; t[F.FRY] = (g ? 0.3 : 0.2) + s; t[F.FLY] = (g ? 0.4 : 0.06) - s; t[F.FRZ] = (g ? -0.68 : 0.12) + s; t[F.FLZ] = (g ? -0.56 : -0.2) - s; t[F.FRPIT] = g ? 0.95 : 0.35; t[F.FLPIT] = g ? 0.85 : 0.5; t[F.FRYAW] = 0.06; t[F.FLYAW] = -0.06;
+      // The arms are set in the frame of the trunk, which leans: turn what is meant as straight up back by that much.
+      const lean = t[F.HPIT] + t[F.SPIT], c = Math.cos(lean), n = Math.sin(lean);
+      for (const [o, k] of [[F.RX, 1], [F.LX, -1]]) { t[o] = (g ? 0.05 : 0.44) * k; t[o + 1] = g ? 0.5 * c + 0.12 * n : 0.12 + s * 2; t[o + 2] = g ? 0.12 * c - 0.5 * n : 0.02; }
+      for (const [o, k] of [[F.RDX, 1], [F.LDX, -1]]) { t[o] = (g ? -0.1 : 0.9) * k; t[o + 1] = g ? 0.95 * c + 0.2 * n : 0.2; t[o + 2] = g ? 0.2 * c - 0.95 * n : 0.3; } t[F.RCURL] = t[F.LCURL] = g ? 1 : 0.2;
+    }
+    if (e.fly) {
+      // Diving: straight as an arrow. Braking: legs swing forward. Turning over into the wing: a tight ball that springs open.
+      const d = e.dive ?? 0, k = Math.max(0, d), b = Math.max(0, -d), w = this.frame.hw, q = e.tumble, c = q?.kind === 'open' ? Math.sin(Math.PI * clamp(q.t / q.dur, 0, 1)) : 0;
+      if (e.glide) {
+        t[F.HPIT] += 0.42 * k - 0.5 * b; t[F.GPIT] -= 0.2 * k - 0.3 * b; t[F.FRZ] += -0.1 * k + 0.72 * b; t[F.FLZ] += -0.16 * k + 0.5 * b; t[F.FRY] += 0.22 * k - 0.04 * b; t[F.FLY] += 0.16 * k - 0.14 * b; t[F.FRX] -= 0.05 * k; t[F.FLX] += 0.05 * k;
+        if (q && q.kind !== 'open') { t[F.FRX] = w * 0.5; t[F.FLX] = -w * 0.5; }
+      }
+      if (c > 0) { const mix = (f: number, v: number) => { t[f] = lerp(t[f], v, c); }; mix(F.FRX, w + 0.02); mix(F.FLX, -w - 0.02); mix(F.FRY, 0.62); mix(F.FLY, 0.56); mix(F.FRZ, 0.16); mix(F.FLZ, 0.12); mix(F.SPIT, 0.7); mix(F.GPIT, 0.4); mix(F.RY, -0.3); mix(F.LY, -0.3); mix(F.RZ, 0.34); mix(F.LZ, 0.34); mix(F.RX, 0.02); mix(F.LX, -0.02); }
+    }
+    const m = (this.walking = e.fly ? 0 : smooth(0.08, 1.1, this.spd)); this.stir += (m - this.stir) * (this.started ? 1 - Math.exp(-dt * (m > this.stir ? 18 : 9)) : 1); if (this.stir < 0.004 && m === 0) this.stir = 0;
     if (this.stir > 0) {
       this.locomotion(this.alt, dt);
       // Weapons stay up while stepping round an enemy.
       const g = armed ? smooth(0, 1, this.heat) * Math.max(Math.abs(this.side), 1 - smooth(1.5, 4, this.spd)) * 0.85 : 0;
       for (let i = 0; i < FIELDS; i++) t[i] = i >= F.RX && i <= F.LCURL ? lerp(t[i], this.alt[i], this.stir * (1 - g)) : lerp(t[i], this.alt[i], m);
     }
-    if (armed || m > 0) {
+    if ((armed || m > 0) && !e.fly) {
       const l = this.lean, b = this.bank * m;
       t[F.HPIT] += l * 0.35; t[F.SPIT] += l * 0.65; t[F.HZ] += l * 0.14; t[F.HY] -= Math.abs(l) * 0.13;
       t[F.HROL] -= b * 0.45; t[F.SROL] -= b * 0.55; t[F.HX] += b * 0.2; t[F.GROL] += b * 0.3;
+    }
+    if (e.tumble && !e.fly) {
+      const q = e.tumble, u = clamp(q.t / q.dur, 0, 1), w = this.frame.hw, roll = q.kind === 'roll', k = roll ? Math.sin(Math.PI * clamp(u * 1.05, 0, 1)) ** 0.6 : smooth(0, 0.07, u) * (1 - smooth(0.45, 1, u)) * (1 - 0.8 * m), mix = (f: number, v: number) => { t[f] = lerp(t[f], v, k); };
+      if (roll) { mix(F.HY, -0.42); mix(F.HPIT, 0.3); mix(F.SPIT, 0.95); mix(F.GPIT, 0.5); mix(F.FRX, w); mix(F.FLX, -w); mix(F.FRY, 0.16); mix(F.FLY, 0.12); mix(F.FRZ, 0.2); mix(F.FLZ, 0.12); mix(F.RX, 0.02); mix(F.LX, -0.02); mix(F.RY, -0.28); mix(F.LY, -0.28); mix(F.RZ, 0.34); mix(F.LZ, 0.34); t[F.AIR] = u < 0.92 ? 1 : 0; }
+      else { // One knee, one fist on the ground, the other arm thrown back; the head comes up first.
+        mix(F.HY, -0.5); mix(F.HZ, -0.04); mix(F.HPIT, 0.32); mix(F.SPIT, 0.5); mix(F.GPIT, 0.3 - 0.9 * smooth(0.2, 0.5, u)); mix(F.HYAW, -0.2); mix(F.KNEE, 0.2);
+        mix(F.FLX, -w - 0.1); mix(F.FLZ, 0.34); mix(F.FRX, w + 0.1); mix(F.FRZ, -0.42); mix(F.FRPIT, 0.95); mix(F.FRY, 0.05);
+        mix(F.RX, 0.06); mix(F.RY, -0.5); mix(F.RZ, 0.16); mix(F.RCURL, 1); mix(F.LX, -0.42); mix(F.LY, 0.1); mix(F.LZ, -0.34); mix(F.LDX, -0.7); mix(F.LDY, 0.4); mix(F.LDZ, -0.6); mix(F.LCURL, 0.1);
+      }
     }
     if (a.name === 'jump' && (a.seq !== this.clipSeq || this.clipName !== 'jump')) this.foot = this.rearRight() ? 1 : 0; // the front foot of the take-off comes down first
     const way = a.name === 'dodge' && a.variant === 'back' && this.fwd > 0 ? 'fore' : a.name === 'jump' ? JUMPS[(a.variant === 'run' ? 2 : 0) + this.foot][this.out > 0.5 ? 1 : 0] : a.variant;
@@ -677,6 +705,8 @@ export class Rig {
     for (let i = 0; i < bones.length; i++) Matrix.ComposeToRef((i === B.wpnL || i === B.scabL) && !this.dual ? ZERO : ONE, this.Q[i], this.P[i], bones[i].getLocalMatrix());
     bones[0].markAsDirty();
   }
+  /** Model-space point between the palms. */
+  palms(out: Vector3) { this.carry(B.handL, this.J[B.wpnL], out); const x = out.x, y = out.y, z = out.z; this.carry(B.handR, this.J[B.wpnR], out); return out.set((out.x + x) / 2, (out.y + y) / 2, (out.z + z) / 2); }
   /** Model-space position of a point given in the bind pose, carried by bone b. */
   carry(b: number, bind: Vector3, out: Vector3) {
     bind.subtractToRef(this.J[b], out); out.applyRotationQuaternionInPlace(this.Q[b]); return out.addInPlace(this.P[b]);

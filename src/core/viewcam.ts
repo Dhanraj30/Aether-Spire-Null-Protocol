@@ -8,7 +8,7 @@ import type { GameCamera } from './camera';
 import { diorama, reach } from './diorama';
 import { splitArms } from '../actors/split';
 import { holdFocus } from './focus';
-import { groundAt } from './height';
+import { baseOf, groundAt } from './height';
 import type { Circle, SimState } from './types';
 
 export type ViewMode = 'third' | 'first' | 'diorama';
@@ -47,6 +47,7 @@ export class ViewCamera {
   reset(): void { this.fresh = this.midFresh = true; this.pitch = 0; this.bury(false); }
 
   /** Give the game camera its own angle of view back, so it never eases from ours. */
+  private flew = false;
   before(): void { if (this.fov > 0) { this.g.cam.fov = this.fov; this.fov = -1; } this.g.over = null; }
 
   /** tilt: look up (+) or down (-), in radians since the last frame. busy: a conversation or finishing move has the camera. */
@@ -57,7 +58,7 @@ export class ViewCamera {
     if (a) this.wear(a);
     const k1 = smooth(this.one), k2 = smooth(this.two); this.hide(k1 > 0.55 && k2 < 0.3 ? (p.armed || this.guard > 0.3 ? 2 : 1) : 0);
     if (!k1 && !k2) { this.fresh = this.midFresh = true; return; }
-    this.fov = cam.fov; const roll = cam.rotation.z, yaw = this.g.yaw, sx = Math.sin(yaw), sz = Math.cos(yaw), gy = groundAt(p.x, p.z);
+    this.fov = cam.fov; const roll = cam.rotation.z, yaw = this.g.yaw, sx = Math.sin(yaw), sz = Math.cos(yaw), gy = baseOf(p), air = p.fly ? 0 : p.air ?? 0; if (!!p.fly !== this.flew) { this.flew = !!p.fly; if (this.flew) this.rel.y -= p.air ?? 0; }
     cam.getDirectionToRef(Vector3.LeftHandedForwardReadOnly, this.dir); let fov = cam.fov;
 
     if (k1) {
@@ -65,7 +66,7 @@ export class ViewCamera {
       if (foe) this.pitch = ease(this.pitch, clamp(Math.atan2(groundAt(foe.x, foe.z) + (foe.kind === 'boss' ? 2 : 1.1) - this.eye.y, Math.hypot(foe.x - p.x, foe.z - p.z)), -0.5, 0.6), 5, dt);
       else if (this.mode === 'first') this.pitch = clamp(this.pitch + tilt, DOWN, UP);
       // The eyes ride on the head of the drawn body, softened: every step is felt, no blow shakes the picture.
-      const tall = a?.height ?? 1.75; this.to.set(0, (p.air ?? 0) + tall * 0.925, 0);
+      const tall = a?.height ?? 1.75; this.to.set(0, air + tall * 0.925, 0);
       if (this.head && a) {
         for (const n of this.chain) n.computeWorldMatrix(true); const h = this.head.getAbsolutePosition(), k = still ? 0.35 : 0.8;
         this.to.x += (h.x - p.x) * k; this.to.z += (h.z - p.z) * k; this.to.y += (h.y + 0.085 - gy - this.to.y) * k;
@@ -86,7 +87,7 @@ export class ViewCamera {
         this.want = shut ? OVER : 0;
       }
       this.steep = ease(this.steep, Math.min(STEEPEST, L.pitch * Math.PI / 180 + this.want), 1.6, dt);
-      this.to.set(p.x + sx * 0.8, gy + 0.9 + (p.air ?? 0) * 0.3, p.z + sz * 0.8); const foe = s.lockId === null ? null : s.entities.find((e) => e.id === s.lockId && e.alive);
+      this.to.set(p.x + sx * 0.8, gy + 0.9 + air * 0.3, p.z + sz * 0.8); const foe = s.lockId === null ? null : s.entities.find((e) => e.id === s.lockId && e.alive);
       if (foe) { const dx = foe.x - p.x, dz = foe.z - p.z, k = Math.min(0.35, 3 / (Math.hypot(dx, dz) || 1)); this.to.x += dx * k; this.to.z += dz * k; } if (this.midFresh) { this.mid.copyFrom(this.to); this.midFresh = false; }
       Vector3.LerpToRef(this.mid, this.to, 1 - Math.exp(-6 * dt), this.mid);
       const c = Math.cos(this.steep) * this.far; this.at.set(this.mid.x - sx * c, this.mid.y + Math.sin(this.steep) * this.far, this.mid.z - sz * c);
@@ -100,8 +101,8 @@ export class ViewCamera {
 
   /** Once the camera has its final place: open what stands between a far lens and the player. */
   after(s: SimState): void {
-    const cam = this.g.cam, d = Math.hypot(cam.position.x - s.player.x, cam.position.y - groundAt(s.player.x, s.player.z), cam.position.z - s.player.z);
-    setHole(cam.getScene(), this.two > 0 || this.mode === 'diorama'); stepHole(); holdFocus(this.two > 0.4, s.player.x, groundAt(s.player.x, s.player.z) + 1.9, s.player.z); toonHole.x = s.player.x; toonHole.y = groundAt(s.player.x, s.player.z) + 1; toonHole.z = s.player.z; toonHole.r = HOLE * smooth(this.two);
+    const cam = this.g.cam, d = Math.hypot(cam.position.x - s.player.x, cam.position.y - baseOf(s.player), cam.position.z - s.player.z);
+    setHole(cam.getScene(), this.two > 0 || this.mode === 'diorama'); stepHole(); holdFocus(this.two > 0.4, s.player.x, baseOf(s.player) + 1.9, s.player.z); toonHole.x = s.player.x; toonHole.y = baseOf(s.player) + 1; toonHole.z = s.player.z; toonHole.r = HOLE * smooth(this.two);
     // The engine works out which way is up only when the roll changes; a hair of roll each frame keeps it from holding on to an old one.
     cam.rotation.z += this.nudge = -this.nudge;
     this.bury(this.two > 0.02 && underground(s.player.x));

@@ -72,6 +72,12 @@ export interface Entity {
   dual: boolean;            // player holds two blades
   armed?: boolean;          // sword drawn; false = in its scabbard, undefined = always in hand
   air?: number;             // metres above the ground during a jump
+  fly?: boolean;            // in the air with the glider, open or folded
+  glide?: boolean;          // the glider is open
+  bank?: number;            // leaning into a turn while gliding, -1 left to 1 right
+  dive?: number;            // gliding: 1 nose down, -1 braking
+  /** One turn of the whole body: a somersault into the wing, a barrel roll, a three-point landing, a roll out of a fast one. */
+  tumble?: { kind: 'open' | 'left' | 'right' | 'plant' | 'roll'; t: number; dur: number };
   size?: number;            // drawn this much larger than its kind (elders); default 1
   look?: Partial<TownLook>; // townspeople only
   action: ActionState;
@@ -168,6 +174,11 @@ export interface GameEvents {
   dodge: { perfect: boolean };
   jump: { id: number; x: number; z: number };                      // feet leave the ground
   land: { id: number; x: number; z: number };
+  glide: { id: number; open: boolean };
+  /** A hard landing on one knee. */
+  plant: { x: number; z: number };
+  /** A flier with nowhere to land: on while the picture should be dark, off once they stand where they took off. */
+  carried: { on: boolean };
   switch: { success: boolean; window: boolean };
   combo: { name: string };                                          // a named chain of skills was completed
   finishReady: { id: number };

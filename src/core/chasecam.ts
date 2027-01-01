@@ -3,7 +3,7 @@ import { gfx } from '../render/gfx';
 import { underground } from '../combat/geometry';
 import type { GameCamera } from './camera';
 import { LAYOUT } from './data';
-import { groundAt } from './height';
+import { baseOf, groundAt } from './height';
 import type { Circle, SimState } from './types';
 
 const WALK = 5.2, SPRINT = 7.5;
@@ -23,7 +23,7 @@ export class ChaseCamera {
     // The game camera eases its angle of view from last frame's value, so take out what is left of ours first.
     if (this.fov) { cam.fov -= this.fov * Math.exp(-10 * dt); this.fov = 0; }
     if (!gfx.on('chasecam') || s.finisher || dt <= 0) { if (!gfx.on('chasecam') || s.finisher) this.reset(); return; }
-    const gy = groundAt(p.x, p.z); if (this.fresh) { this.yaw = g.yaw; this.y = gy; this.fresh = false; }
+    const gy = baseOf(p); if (this.fresh) { this.yaw = g.yaw; this.y = gy; this.fresh = false; }
     const turn = Math.atan2(Math.sin(g.yaw - this.yaw), Math.cos(g.yaw - this.yaw)) / dt, climb = (gy - this.y) / dt; this.yaw = g.yaw; this.y = gy;
     this.fast = ease(this.fast, Math.max(0, Math.min(1, (p.speed - WALK) / (SPRINT - WALK))), 2.6, dt);
     this.roll = ease(this.roll, cap(turn * 0.010 + p.strafe * 0.0016, 0.028) * (0.35 + 0.65 * this.fast), 5, dt);

@@ -1,7 +1,7 @@
-import { groundAt } from '../core/height';
+import { groundAt, turned } from '../core/height';
 import { SHEATH } from './sheaths';
 import { Arms } from './swords';
-import { BoundingInfo, Color3, Mesh, Scene, StandardMaterial, Texture, TransformNode, Vector3 } from '@babylonjs/core';
+import { BoundingInfo, Color3, Matrix, Mesh, Scene, StandardMaterial, Texture, TransformNode, Vector3 } from '@babylonjs/core';
 import type { Entity } from '../core/types';
 import type { Stage } from '../render/stage';
 import { glow, ink, painted, toon } from '../render/toon';
@@ -16,6 +16,7 @@ import { bumpPaint, rng, tint, type Geo } from './people-geo';
 import type { HairStyle } from './hair';
 
 export type PersonKind = 'hero' | 'vanguard' | 'smith' | 'merchant' | 'townsfolk' | 'guard' | 'climber';
+const TM = new Matrix(), tmpV = new Vector3();
 const SKINS = ['#f6d3b6', '#efc3a0', '#e0a981', '#c58a62', '#a06a48', '#7c4f38'];
 const HAIRS = ['#6b4630', '#8f5b34', '#c08a4a', '#4a3a3c', '#a34f32', '#d8b678', '#7d7078'];
 const CLOTHS = [['#8a5a3c', '#e3d5b8'], ['#5f7a4a', '#e6d9bd'], ['#7d4a5c', '#dccbb4'], ['#45687a', '#e2d6c2'], ['#a5743a', '#d9c6a4'], ['#6a5a86', '#e2d3c0'], ['#9a4b3a', '#e7d8ba']];
@@ -93,12 +94,16 @@ export function createPerson(stage: Stage, kind: PersonKind, seed = 0, inside?: 
     sync(e, dt, time) {
       if (arms?.tick(e.dual)) out.forEach((o, i) => { o.color = arms.color; parts.blades[i].tip.z = arms.reach(i) - 0.01; });
       rig.update(e, dt, time);
-      root.position.set(e.x, groundAt(e.x, e.z) + rig.lift * l.frame.scale, e.z); root.rotation.y = e.yaw + rig.spin; const W = root.computeWorldMatrix(true); express(e, dt, time);
+      root.position.set(e.x, groundAt(e.x, e.z) + rig.lift * l.frame.scale, e.z); root.rotation.y = e.yaw + rig.spin;
+      // Turned over about the middle of the body, not the feet.
+      const o = turned(e); root.rotation.x = o.x; root.rotation.z = o.z; if (o.x || o.z) { const h = o.y * l.frame.scale; Matrix.RotationYawPitchRollToRef(root.rotation.y, o.x, o.z, TM); Vector3.TransformCoordinatesFromFloatsToRef(0, h, 0, TM, tmpV); root.position.subtractInPlace(tmpV); root.position.y += h; }
+      const W = root.computeWorldMatrix(true); express(e, dt, time);
       const fill = (e as Entity & { fill?: number }).fill ?? 0;
       if (fill !== lit) { lit = fill; for (const m of all) if (m !== mats.glow && m !== mats.metal) m.diffuseColor.set(1 + fill, 1 + fill * 0.95, 1 + fill * 0.88); }
       if (flashT > 0) { flashT = Math.max(0, flashT - dt); flashC.scaleToRef((flashT / flashD) * 0.7, tmp); for (const m of all) if (m !== mats.glow) m.emissiveColor.copyFrom(tmp); }
       for (let i = 0; i < parts.blades.length; i++) { const b = parts.blades[i], o = out[i]; Vector3.TransformCoordinatesToRef(rig.carry(b.bone, b.base, o.base), W, o.base); Vector3.TransformCoordinatesToRef(rig.carry(b.bone, b.tip, o.tip), W, o.tip); }
     },
+    grip: (o) => Vector3.TransformCoordinatesToRef(rig.palms(o), root.getWorldMatrix(), o),
     // Nothing to leave a trail with until the blade is out of its scabbard.
     blades: () => (rig.drawn < 0.7 ? none : rig.dual ? out : single),
     flash(color, dur) { flashC.copyFrom(Color3.FromHexString(color)); flashT = flashD = Math.max(0.01, dur); },

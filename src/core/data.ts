@@ -1,3 +1,4 @@
+import { isleAt, SKIES } from './sky';
 import { LOOKS, MORE } from './folk';
 import type { Archetype, Circle, Find, FloorId, NpcSpawn, SkillId, V2 } from './types';
 /** Every player-facing name lives here, so renaming never touches game code. */
@@ -139,6 +140,16 @@ export const FLOORS: Record<FloorId, FloorDef> = {
       { id: 'f1-light1', name: 'A lost light', kind: 'light', x: -29, z: -34.5, reward: { xp: 25 }, lines: ['A light no bigger than a berry. It hides behind your hand, then follows you.'] },
       { id: 'f1-light2', name: 'A lost light', kind: 'light', x: -122, z: -38, reward: { xp: 25 }, lines: ['A light no bigger than a berry. It hides behind your hand, then follows you.'] },
       { id: 'f1-light3', name: 'A lost light', kind: 'light', x: 228, z: -61.5, reward: { xp: 25 }, lines: ['A light no bigger than a berry. It hides behind your hand, then follows you.'] },
+      { id: 'f1-drift-pillars', name: 'The Colonnade Adrift', kind: 'vista', x: -53.6, z: -14.6, yaw: 0.2, reward: { xp: 90 },
+        lines: ['From here the whole kingdom is an edge: a green line, a white tower, and then nothing at all.', '{p} looks down once, and not again. "Nobody has stood here since it was part of the ground."'] },
+      { id: 'f1-drift-orchard', name: 'The Orchard That Left', kind: 'chest', x: -79.4, z: 2.6, yaw: 2.6, reward: { xp: 110, item: 'honey', count: 2 },
+        lines: ['Four trees in a row, still in blossom. Somebody planted them along a fence that is not here any more.', 'In the box: two combs of honey, and a note with a price on it from before the town had walls.'] },
+      { id: 'f1-drift-bells', name: 'Shrine of the Wind Bells', kind: 'shrine', x: -118.6, z: -4.4, yaw: 0.5, reward: { xp: 110, karma: 6 },
+        lines: ['Three bells, and no rope on any of them. They were never meant for hands.', 'The wind comes up over the edge, and the smallest one answers.'] },
+      { id: 'f1-drift-spring', name: 'The Spring With No Hill', kind: 'vista', x: -147.2, z: 4.2, yaw: 0.9, reward: { xp: 90 },
+        lines: ['Water rises out of the grass, crosses four steps of meadow and falls off the world.', '{p} puts a hand in it. "Cold. So where does it come from?" Neither of you has an answer.'] },
+      { id: 'f1-drift-nest', name: 'The High Nest', kind: 'chest', x: -102.6, z: 42.2, yaw: 2.4, reward: { xp: 190, item: 'songleaf', count: 2 },
+        lines: ['Whole branches, woven the way a thrush weaves grass. Two eggs the size of buckets, and still warm.', 'Between them lies a climber\'s box, kept as carefully as the eggs. You take what is inside, and leave quickly.'] },
       { id: 'f1-crow', name: 'Old Tatterby\'s Pocket', kind: 'chest', x: -152, z: -60.4, yaw: 0.9, reward: { xp: 70, item: 'honey', count: 2 },
         lines: ['The scarecrow has worn the same coat for thirty harvests. Somebody still mends it.', 'At its feet, under the straw, is a box. "Whoever walks through my wheat this carefully may have lunch."'] },
       { id: 'f1-ring', name: 'The Counting Stones', kind: 'shrine', x: -209.5, z: -107, yaw: 0.7, reward: { xp: 110, karma: 6 },
@@ -249,6 +260,7 @@ export function placeAt(floor: FloorId, x: number, z: number, zone: 'town' | 'fi
   const f = FLOORS[floor], note = `Floor ${f.id}`;
   if (inHall(x, z)) return { id: 'hall', name: 'Climbers\' Hall', note: `${note}, safe ground` };
   if (inShrine(x, z)) return { id: 'shrine', name: f.shrine, note: `${note}, behind the seal` };
+  if (isleAt(floor, x, z)) return { id: 'drift', name: SKIES[floor]!.name, note: `${note}, adrift above the clouds` };
   if (x > DUNGEON.x) return { id: 'cave', name: f.cave.name, note: `${note}, underground` };
   if (zone === 'town') return { id: 'town', name: f.town, note: `${note}, safe ground` };
   if (zone === 'arena') return { id: 'arena', name: f.arena, note: `${note}, guardian ahead` };

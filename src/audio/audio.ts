@@ -67,7 +67,7 @@ export class GameAudio {
   /** Call every rendered frame. */
   update(s: SimState, _dt: number, yaw = s.player.yaw): void {
     this.s = s; const g = this.g; if (!g) return;
-    this.amb?.update({ x: s.player.x, z: s.player.z, yaw, boss: s.bossActive, rain: this.rain });
+    this.amb?.update({ x: s.player.x, z: s.player.z, yaw, boss: s.bossActive, rain: this.rain, fly: !!s.player.fly });
     const slow = s.timeScale < 0.9;
     if (slow !== this.slow) { this.slow = slow; g.slowmo(slow); this.play(slow ? 'assistOn' : 'assistOff'); }
     const a = s.player.action;

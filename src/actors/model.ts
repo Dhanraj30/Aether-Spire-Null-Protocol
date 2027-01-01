@@ -242,6 +242,12 @@ function wearModel(stage: Stage, kind: PersonKind, id: number, m: Loaded, town?:
       own.sync(e, dt, time); sway(dt, time); bd.fill((e as Entity & { fill?: number }).fill ?? 0); bd.tick(dt); mime?.(e.action.name, dt, time);
       if ((bd.face || bd.mood) && face.next(e.action.name, dt, time)) { if (bd.mood) bd.mood(face.mood, face.col, faceRow(face.mood)); else setFace(bd.face!, face.mood, face.col, 1); }
     },
+    // This body's own fists, a palm's length past the wrists.
+    grip(o) {
+      const n = Math.min(2, hands.length); o.setAll(0); if (!n) return own.grip!(o);
+      for (let i = 0; i < n; i++) { joints[hands[i]].now.getTranslationToRef(w); const b = i ? B.handL : B.handR; v.copyFrom(rig.J[i ? B.wpnL : B.wpnR]).subtractInPlace(rig.J[b]).applyRotationQuaternionInPlace(rig.Q[b]); o.addInPlace(w).addInPlace(v); o.y += settle; }
+      return Vector3.TransformCoordinatesToRef(o.scaleInPlace(1 / n), own.root.getWorldMatrix(), o);
+    },
     blades: own.blades, flash(c, d) { own.flash(c, d); bd.flash(c, d); },
     dispose() { rig.post = null; bd.dispose(); own.dispose(); },
   };

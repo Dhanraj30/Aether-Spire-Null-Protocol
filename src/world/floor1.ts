@@ -20,6 +20,8 @@ import { buildVale, type Painted } from './floor1-vale';
 import { valeD, VALE_SOUNDS } from './floor1-vale-plan';
 import { skyLight } from '../render/skylight';
 import { createSky } from './sky';
+import { isleAt, isleTop } from '../core/sky';
+import { buildWinds, drawIsles, ISLE_BOXES, islePlot } from './drift';
 import { bumpOf, texArena, texBlob, texCobble, texFlag, texFrieze, texGrass, texLeaf, texPlanks, texPlaster, texRock, texRoof, texStone, texTimber, texWater } from './textures';
 import type { BuildFloor, FloorWorld } from './types';
 
@@ -163,7 +165,7 @@ export const buildFloor1: BuildFloor = async (stage: Stage): Promise<FloorWorld>
   for (const [deg, r, h] of [[81, 33, 8], [105, 32, 9], [129, 32.5, 8.5], [152, 33, 9.5], [172, 35, 8], [187, 34, 9], [207, 33.5, 9], [230, 32.5, 8], [253, 33, 9.5], [287, 33, 8.5], [312, 32, 8]]) { const [x, z] = town(deg, r); tree(D, x, ground(x, z), z, h, mix(C.leaf, hex('#d3bf78'), R() * 0.7), 0.8); }
   for (const deg of [82, 104, 128, 152, 171, 189, 208, 231, 254]) { const [x, z] = town(deg, 28.6); bush(D, x, 0, z, 1.3 + R() * 0.5, R() < 0.5 ? hex('#ffd9e0') : undefined); }
   { const [x, z] = town(108, 39); roundTower(X, x, ground(x, z) - 1, z, 3.2, 19, { roof: hex('#b1bdd2') }); const [p, q] = town(262, 40); roundTower(X, p, ground(p, q) - 1, q, 3.4, 21, { roof: hex('#d8694c') }); const [r, s] = town(232, 43); roundTower(X, r, ground(r, s) - 1, s, 2.6, 15); }
-  for (let i = 0; i < 6; i++) X.k.at(-29 - i * 7.6, -3, -24 + i * 1.2, -0.16, () => { X.k.box('stone', -3.3, -24, 0, 1.1, 24, 2.4, { color: C.stoneD }); X.k.arch('stone', 0, 0, 0, 7.7, 12.4, 2.4, 5.6, 10.6, { color: mul(C.stone, 0.96), seg: 12, voussoirs: true }); X.k.arch('stone', -1.92, 12.4, 0, 3.85, 5, 2, 2.5, 4.1, { color: C.stone, seg: 8 }); X.k.arch('stone', 1.92, 12.4, 0, 3.85, 5, 2, 2.5, 4.1, { color: C.stone, seg: 8 }); X.k.box('stone', 0, 17.4, 0, 7.7, 0.5, 2.9, { color: C.stone }); });
+  for (let i = 0; i < 2; i++) X.k.at(-29 - i * 7.6, -3, -24 + i * 1.2, -0.16, () => { X.k.box('stone', -3.3, -24, 0, 1.1, 24, 2.4, { color: C.stoneD }); X.k.arch('stone', 0, 0, 0, 7.7, 12.4, 2.4, 5.6, 10.6, { color: mul(C.stone, 0.96), seg: 12, voussoirs: true }); X.k.arch('stone', -1.92, 12.4, 0, 3.85, 5, 2, 2.5, 4.1, { color: C.stone, seg: 8 }); X.k.arch('stone', 1.92, 12.4, 0, 3.85, 5, 2, 2.5, 4.1, { color: C.stone, seg: 8 }); X.k.box('stone', 0, 17.4, 0, 7.7, 0.5, 2.9, { color: C.stone }); });
 
   // ---------- field: meadow road, then the bridge ----------
   const f = F.k, road = (z: number) => Math.sin(z * 0.13) * 0.9 * smooth(-34, -40, z);
@@ -226,7 +228,7 @@ export const buildFloor1: BuildFloor = async (stage: Stage): Promise<FloorWorld>
 
   // ---------- middle distance ----------
   arcadeTower(X, -47, -7, 72, 10.5, 4, 8); for (let i = 0; i < 7; i++) { X.k.at(-33 + i * 7.4, -16, 77 + i * 1.6, -0.21, () => X.k.arch('stone', 0, 0, 0, 7.5, 16, 2.6, 5.4, 13.4, { color: C.stone, seg: 11 })); }
-  for (const [x, y, z, r, s] of [[33, -5, -22, 8.5, 3], [-35, 1, -20, 9.5, 5], [44, 9, 22, 11, 8], [-52, 17, 26, 9, 11], [31, 17, 66, 9, 14], [70, 4, -40, 14, 17], [-22, 27, 112, 8, 20], [64, 26, 74, 12, 23], [-84, 6, 6, 14, 26]] as const) floatIsle(X.k, x, y, z, r, r * 2, s, { trees: 9, ruin: s % 2 === 1, tree: (a0, b0, c0, h0) => { X.k.ball('paint', a0, b0 + h0 * 0.8, c0, h0 * 0.8, h0 * 0.75, h0 * 0.8, 8, { ink: 0, color: mul(C.leafD, 0.6) }); leaves(X.k, X.R, a0, b0 + h0 * 0.85, c0, h0 * 1.15, 22, C.leaf, 'leaf', 0.72, 0.1); }, falls: [Math.atan2(-x, -30 - z) + 0.35] });
+  for (const [x, y, z, r, s] of [[33, -5, -22, 8.5, 3], [44, 9, 22, 11, 8], [31, 17, 66, 9, 14], [70, 4, -40, 14, 17], [-22, 27, 112, 8, 20], [64, 26, 74, 12, 23]] as const) floatIsle(X.k, x, y, z, r, r * 2, s, { trees: 9, ruin: s % 2 === 1, tree: (a0, b0, c0, h0) => { X.k.ball('paint', a0, b0 + h0 * 0.8, c0, h0 * 0.8, h0 * 0.75, h0 * 0.8, 8, { ink: 0, color: mul(C.leafD, 0.6) }); leaves(X.k, X.R, a0, b0 + h0 * 0.85, c0, h0 * 1.15, 22, C.leaf, 'leaf', 0.72, 0.1); }, falls: [Math.atan2(-x, -30 - z) + 0.35] });
 
   // ---------- sun shafts and drifting light ----------
   const L = stage.sun.direction.scale(-1), l3: P3 = [L.x, L.y, L.z], side = cross(l3, [0, 0, 1]), sl = Math.hypot(...side), sd: P3 = [side[0] / sl, side[1] / sl, side[2] / sl], vk = new Kit('f1-shaft');
@@ -242,11 +244,11 @@ export const buildFloor1: BuildFloor = async (stage: Stage): Promise<FloorWorld>
     const a = x - T.x, b = z - T.z, e = Math.hypot(a, b); if (e > 18.4 && e < 20.4 && !(Math.abs(a) < 5 && b < 0)) return { y: 0.02, tall: 0.4, flowers: 1, tint }; // along the foot of the town's walls
     return null;
   };
-  const chance = rng(515), meadow = buildMeadow({ stage, seed: 2024, camp: CAMPS[1], box: [[-134, -106, -12, -30], [-12, -62, 32, -33.5], [-12, T.z - 21, 21, -62]], at: (x, z) => { const c = chance(); return (x < -12 ? downsPlot(x, z, land.height, c) : null) ?? lawn(x, z, c); } });
+  const chance = rng(515), meadow = buildMeadow({ stage, seed: 2024, camp: CAMPS[1], box: [[-134, -106, -12, -30], [-12, -62, 32, -33.5], [-12, T.z - 21, 21, -62], ...ISLE_BOXES], at: (x, z) => { const c = chance(); return (x < -12 ? downsPlot(x, z, land.height, c) : null) ?? (z > -32 ? islePlot(x, z, c) : null) ?? lawn(x, z, c); } });
 
   // ---------- assemble ----------
   const meshes: Mesh[] = [], hulls: Mesh[] = [];
-  for (const d of [D, F, A]) { const b = d.k.build(scene, mats, hullMat); meshes.push(...b.meshes); if (b.hull) hulls.push(b.hull); hulls.push(...b.meshes.filter((m) => m.name.endsWith('-leaf'))); }
+  const I = mk('drift', 31); drawIsles(I); for (const d of [D, F, A, I]) { const b = d.k.build(scene, mats, hullMat); meshes.push(...b.meshes); if (b.hull) hulls.push(b.hull); hulls.push(...b.meshes.filter((m) => m.name.endsWith('-leaf'))); }
   meshes.push(...X.k.build(scene, mats, null).meshes, ...vk.build(scene, mats, null).meshes);
   const wheel = mill.build(scene, mats, null).meshes[0]; wheel.position.set(MILL.x, ground(MILL.x, MILL.z) + 2.05, MILL.z); wheel.unfreezeWorldMatrix(); meshes.push(wheel);
   for (const m of meshes) if (/-(blob|veil|fall|lit)$/.test(m.name)) m.receiveShadows = false;
@@ -291,13 +293,14 @@ export const buildFloor1: BuildFloor = async (stage: Stage): Promise<FloorWorld>
   };
   const approach = (v: number, to: number, s: number) => (v < to ? Math.min(to, v + s) : Math.max(to, v - s));
   /** strike: a blade swung here, towards yaw; returns how many old jars break. */
+  const land0 = (x: number, z: number): number => (x > -11 ? 0 : x > -14 ? land.height(x, z) * smooth(-11, -14, x) : land.height(x, z)), winds = buildWinds(stage, (x, z) => { const q = isleAt(1, x, z); return q ? isleTop(q, x, z) : land0(x, z); });
   const world: FloorWorld & { strike(x: number, z: number, yaw: number): number; meadow: Meadow; readonly fields: Meadow | null } = {
     strike: vale.strike, meadow, get fields() { return fields; },
     colliders, portal: { ...PORTAL }, surface: 'stone', settled: () => { const c = scene.activeCamera?.globalPosition; return vale.ready || vale.failed ? wood.ready || wood.failed || (!!c && valeD(c.x, c.z) < 30) : false; }, sounds: [...FARM_SOUNDS, ...VALE_SOUNDS],
-    height: (x, z) => (x > -11 ? 0 : x > -14 ? land.height(x, z) * smooth(-11, -14, x) : land.height(x, z)),
+    height: (x, z) => { const q = z > -30 ? isleAt(1, x, z) : null; return q ? isleTop(q, x, z) : land0(x, z); },
     update(dt, time) {
       const cam = scene.activeCamera; if (cam) { const at = focusOf(cam); wood.update(dt, time, at); vale.update(dt, time, at); rest(dt, at); if (at.x > 60) { meadow.hide(); fields?.hide(); } else { const f = cam.getForwardRay(1).direction, yaw = Math.atan2(f.x, f.z), k = deep ? 0.6 : 1; meadow.update(dt, time, at, yaw, k); if (farms.ready) (fields ??= sowFields()).update(dt, time, at, yaw, k); } } if (skyLight.amount > 0) { daylight(); wood.light(); vale.light(); } /* underground the dungeon owns the light */ windClock.t = time; wheel.rotation.x = time * 0.35; wilds.update(time); if (cam) farms.update(dt, time, focusOf(cam));
-      if (cam) { const g = cam.globalPosition; pillarMat.setVector3('uCam', g); sky.update(dt, time, g); veil.setVector3('uCam', g); fall.setVector3('uCam', g); } citadel.update(dt, time);
+      if (cam) { const g = cam.globalPosition; pillarMat.setVector3('uCam', g); sky.update(dt, time, g); veil.setVector3('uCam', g); fall.setVector3('uCam', g); winds.update(time, g); } citadel.update(dt, time);
       for (const m of [veil, barrierMat, pillarMat]) m.setFloat('uT', time); fall.setFloat('uT', time); halo.update(time); arenaHalo.update(time); motes.update(time);
       if (sealed !== sealTo) { sealed = approach(sealed, sealTo, dt * 2.2); barrier.setEnabled(sealed > 0); barrierMat.setFloat('uOn', sealed); }
       if (clear !== clearTo) { clear = approach(clear, clearTo, dt * 0.7); pillar.setEnabled(clear > 0); pillarMat.setFloat('uOn', clear); arenaHalo.mesh.setEnabled(clear > 0); arenaHalo.mat.setFloat('uI', clear * 0.75); }
@@ -305,7 +308,7 @@ export const buildFloor1: BuildFloor = async (stage: Stage): Promise<FloorWorld>
     },
     setSealed(on) { sealTo = on ? 1 : 0; }, setCleared(on) { clearTo = on ? 1 : 0; },
     dispose() {
-      wood.dispose(); vale.dispose(); meadow.dispose(); fields?.dispose(); farms.dispose(); daylight(); if (deep) scene.setRenderingOrder(0); hulls.forEach((h) => shadows.removeShadowCaster(h, false)); [...meshes, ...hulls, barrier, pillar].forEach((m) => m.dispose()); [halo, arenaHalo, motes].forEach((h) => h.dispose());
+      winds.dispose(); wood.dispose(); vale.dispose(); meadow.dispose(); fields?.dispose(); farms.dispose(); daylight(); if (deep) scene.setRenderingOrder(0); hulls.forEach((h) => shadows.removeShadowCaster(h, false)); [...meshes, ...hulls, barrier, pillar].forEach((m) => m.dispose()); [halo, arenaHalo, motes].forEach((h) => h.dispose());
       Object.values(mats).forEach((m) => m.dispose()); [barrierMat, pillarMat, hullMat].forEach((m) => m.dispose()); [...Object.values(tx), ...Object.values(bump)].forEach((t) => t.dispose()); citadel.dispose(); sky.dispose();
     },
   };

@@ -1,6 +1,6 @@
 import { FreeCamera, Scene, Vector3 } from '@babylonjs/core';
 import { LAYOUT } from './data';
-import { groundAt } from './height';
+import { baseOf, groundAt } from './height';
 import { toonHole } from '../render/toon';
 import { isWalkable, underground } from '../combat/geometry';
 import type { Circle, Entity, SimState } from './types';
@@ -36,6 +36,8 @@ export class GameCamera {
     const p = s.player;
     const target = s.lockId === null ? null : s.entities.find((e) => e.id === s.lockId && e.alive) ?? null;
     this.yaw = wrap(this.yaw + look);
+    // Gliding is steered by the keys: the view swings round behind the wing.
+    if (p.fly) this.yaw = wrap(this.yaw + wrap(p.yaw - this.yaw) * (1 - Math.exp(-2.6 * dt)));
     if (target) {
       const to = Math.atan2(target.x - p.x, target.z - p.z);
       this.yaw += wrap(to - this.yaw) * (1 - Math.exp(-5 * dt));
@@ -54,14 +56,14 @@ export class GameCamera {
 
   private place(p: Entity, target: Entity | null, dt: number, colliders: Circle[]) {
     const big = target ? target.kind === 'boss' : false;
-    this.dist = damp(this.dist, big ? 6.4 : target ? 5.4 : this.busy ? FIGHT.dist : this.roam.dist, 2.2, dt || 1);
-    this.height = damp(this.height, big ? 2.7 : target || this.busy ? FIGHT.height : this.roam.height, 2.2, dt || 1);
+    this.dist = damp(this.dist, p.fly ? 7 : big ? 6.4 : target ? 5.4 : this.busy ? FIGHT.dist : this.roam.dist, 2.2, dt || 1);
+    this.height = damp(this.height, p.fly ? 2.9 : big ? 2.7 : target || this.busy ? FIGHT.height : this.roam.height, 2.2, dt || 1);
     const sx = Math.sin(this.yaw), sz = Math.cos(this.yaw);
     // Shoulder offset keeps the player off-centre so the guardian stays readable.
     const side = big ? 1.1 : 0.45;
     const px = p.x + sz * side, pz = p.z - sx * side;
     let d = this.dist;
-    for (const c of colliders) {
+    if (!p.fly || p.air! < 4) for (const c of colliders) {
       // Nearest entry of the ray (player -> camera) into the collider.
       const ox = p.x - c.x, oz = p.z - c.z, b = -(ox * sx + oz * sz), r = c.r + 0.35, q = ox * ox + oz * oz - r * r;
       const disc = b * b - q;
@@ -76,9 +78,9 @@ export class GameCamera {
     if (underground(p.x)) { let q = 0.6; while (q < d && isWalkable(px - sx * q, pz - sz * q, 0.25)) q += 0.25; d = Math.max(1.5, Math.min(d, q)); }
     // Held close by a tree or a wall: stay level instead of rising, or the player would slide out at the bottom of the picture.
     const lift = 0;
-    this.floor = dt ? damp(this.floor, groundAt(p.x, p.z), 9, dt) : groundAt(p.x, p.z);
+    this.floor = dt ? damp(this.floor, baseOf(p), 9, dt) : baseOf(p);
     // A jump is followed part of the way, so the leap is seen instead of the ground dropping.
-    this.rise = damp(this.rise, (p.air ?? 0) * 0.45, 10, dt || 1);
+    this.rise = damp(this.rise, (p.fly ? 0 : p.air ?? 0) * 0.45, 10, dt || 1);
     const gy = this.floor + this.rise;
     let y = gy + this.height + lift;
     // Stay above the hill behind the player, and above any crest between the two.
@@ -88,6 +90,6 @@ export class GameCamera {
     if (target) {
       const m = big ? 0.38 : 0.45, h = big ? 1.75 : 1.15;
       this.aim.set(px + (target.x - px) * m, h + gy + (groundAt(target.x, target.z) - gy) * m, pz + (target.z - pz) * m);
-    } else this.aim.set(px + sx * 3, gy + 1.35 + (groundAt(px + sx * 3, pz + sz * 3) - gy) * 0.6, pz + sz * 3);
+    } else this.aim.set(px + sx * 3, gy + 1.35 + (p.fly ? -0.35 : Math.max(-1.6, groundAt(px + sx * 3, pz + sz * 3) - gy) * 0.6), pz + sz * 3);
   }
 }

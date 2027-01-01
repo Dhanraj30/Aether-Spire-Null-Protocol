@@ -49,6 +49,7 @@ export class Fx {
     on('skillStart', (e) => { this.angle = e.angle; this.kick = Math.max(this.kick, 0.03); const p = this.state?.player; if (p) this.dust(p.x, p.z, 4, 0.4); });
     on('assist', (e) => { this.assist = e.on; if (e.on) this.flash(CYAN, 0.18); });
     on('dodge', (e) => { this.ghostN = 3; this.ghostT = 0; this.ghostId = this.state?.player.id ?? -1; const p = this.state?.player; if (p) { this.dust(p.x, p.z, 6, 0.4); if (e.perfect) { this.ground.add(G.shock, p.x, p.z, 0.4, 3, 0.45, ...CYAN); this.flash(CYAN, 0.16); } } });
+    on('plant', (e) => { this.dust(e.x, e.z, 22, 0.7); this.ground.add(G.shock, e.x, e.z, 0.3, 2.6, 0.4, 1, 0.95, 0.8); this.shake(0.16); });
     on('jump', (e) => this.dust(e.x, e.z, 4, 0.25)); on('land', (e) => this.dust(e.x, e.z, 8, 0.4));
     on('switch', (e) => { const p = this.state?.partner; if (!p || !e.success) return; this.ghostN = 4; this.ghostT = 0; this.ghostId = p.id; this.kick = 0.07; });
     on('heal', () => { this.heal = 0.9; const p = this.state?.player; if (p) { this.ground.add(G.rune, p.x, p.z, 0.4, 1.5, 1.2, ...GREEN, 0.9); this.beam(p.x, p.z, 0.6, 2.9, 0.9, GREEN, 0.4); this.moves.heal(p, this.high); } });

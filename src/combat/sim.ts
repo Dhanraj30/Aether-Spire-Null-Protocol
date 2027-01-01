@@ -96,7 +96,7 @@ export class Sim {
   private advance(dt: number, axes: MoveAxes, camYaw: number): void {
     const { core, state: s } = this;
     s.time += dt;
-    for (const e of s.entities) e.action.t += dt;
+    for (const e of s.entities) { e.action.t += dt; if (e.tumble && (e.tumble.t += dt) >= e.tumble.dur) e.tumble = undefined; }
     for (const n of core.npcs) {
       const a = n.action;
       if ((a.name === 'talk' || a.name === 'hurt') && a.t >= a.dur) core.act(n, n.archetype === 'smith' ? 'work' : 'idle', 1);
@@ -132,7 +132,7 @@ export class Sim {
     const { core, state: s, threat: t } = this;
     t.who = e; t.locked = s.lockId !== null; t.boss = s.bossActive; t.finisher = !!s.finisher || s.finish; t.foe = Infinity;
     for (const f of core.foes) if (f.alive && core.enemies.engaged(f)) t.foe = Math.min(t.foe, Math.hypot(f.x - e.x, f.z - e.z) - f.radius);
-    this.out[i] = readiness(this.out[i], t, dt); e.armed = this.out[i] > 0;
+    this.out[i] = e.fly ? 0 : readiness(this.out[i], t, dt); e.armed = this.out[i] > 0;
   }
 
   private respawn(): void {

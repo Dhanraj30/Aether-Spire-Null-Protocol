@@ -6,6 +6,8 @@ const TIPS = [
   `Drag to draw a cut. A diagonal line is ${SKILLS.slash.name}, a Z is ${SKILLS.zed.name}.`,
   `Draw a circle as a blow lands. ${SKILLS.circle.name} turns it back.`,
   'Space jumps. In a fight it dodges.',
+  'Space again in the air opens the glider. Columns of wind carry it up.',
+  'Press B on the glider for a barrel roll. Your partner will answer it.',
   'Press G to change the view: from behind, through your own eyes, or from above.',
   'Press Z to walk instead of jog. Some roads are worth it.',
   'Press L to keep your eyes on one enemy.',

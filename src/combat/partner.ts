@@ -1,9 +1,14 @@
 import { LAYOUT } from '../core/data';
+import { groundAt } from '../core/height';
+import { isleAt } from '../core/sky';
 import type { Entity, V2 } from '../core/types';
 import type { Core } from './core';
-import { dist, inTelegraph, turnTo, yawTo } from './geometry';
+import { clampToArea, dist, inTelegraph, pushOut, turnTo, yawTo } from './geometry';
+import { FLIP, ROLL } from './glide';
 import { Hop, JUMP } from './jump';
 import { JOINT, PARTNER, PLAYER } from './tuning';
+
+const AT: V2 = { x: 0, z: 0 };
 
 export class Partner {
   private guard = 0;
@@ -14,6 +19,9 @@ export class Partner {
   private evade = { id: -1, go: false };
   private side = 1;
   private readonly hop = new Hop();
+  /** Height while gliding beside the leader; null = on foot. */
+  private sky: number | null = null;
+  private vx = 0; private vz = 0; private apart = 0; private seen: Entity['tumble'];
   /** Time until the partner jumps after the leader; below zero = no jump to follow. */
   private follow = -1;
 
@@ -27,7 +35,7 @@ export class Partner {
   hold(on: boolean): void { this.brawl = on; }
   /** From now on beside the player. */
   join(): void { this.post = null; this.brawl = false; this.core.state.alone = false; this.core.forgetRoutes(); }
-  grounded(): void { this.follow = -1; this.hop.stop(this.core.state.partner); if (this.core.state.partner.action.name === 'jump') this.core.act(this.core.state.partner, 'idle', 1); }
+  grounded(): void { this.follow = -1; this.fold(); this.hop.stop(this.core.state.partner); if (this.core.state.partner.action.name === 'jump') this.core.act(this.core.state.partner, 'idle', 1); }
   get hasAggro(): boolean { return this.aggro > 0 && this.core.state.partner.alive; }
 
   private threat(): Entity | null {
@@ -113,6 +121,35 @@ export class Partner {
     if (this.follow < 0 && me.action.name === 'move') { this.hop.start(); core.act(me, 'jump', JUMP.crouch + JUMP.time, 'run'); }
   }
 
+  private fold(): void { const me = this.core.state.partner; this.sky = null; if (me.fly) { me.fly = me.glide = false; me.air = me.bank = me.dive = 0; me.tumble = undefined; } }
+  /** Takes off after the leader, keeps to one side and a little behind, and comes down next to them. */
+  private glide(dt: number): boolean {
+    const { core } = this, me = core.state.partner, p = core.state.player, f = core.player.flying;
+    if (this.sky === null) {
+      if (!f || !f.open || !me.alive || this.post || this.dash || this.pair || dist(me, p) > 30 || p.air! < 0.9) return false;
+      this.hop.stop(me); this.sky = groundAt(me.x, me.z) + (me.air ?? 0); this.vx = this.vz = 0; me.fly = me.glide = true; me.bank = 0; /* First off the ground, then over. */ me.tumble = { kind: 'open', t: -0.24, dur: FLIP }; core.act(me, 'idle', 1); core.bus.emit('glide', { id: me.id, open: true });
+    }
+    // Answers a barrel roll with one the other way, a moment later.
+    const q = p.tumble; if (f && q && q !== this.seen && q.t > 0.16 && (q.kind === 'left' || q.kind === 'right')) { this.seen = q; me.tumble = { kind: q.kind === 'left' ? 'right' : 'left', t: 0, dur: ROLL }; } me.dive = f ? p.dive ?? 0 : -0.8;
+    const sn = Math.sin(p.yaw), cs = Math.cos(p.yaw), out = f ? 5.4 : 1.6, back = f ? -2.6 : 0.6; AT.x = p.x - cs * out - sn * back; AT.z = p.z + sn * out - cs * back;
+    if (!f) { clampToArea(AT, 'all', me.radius); for (const c of core.colliders) pushOut(AT, me.radius, c); }
+    const dx = AT.x - me.x, dz = AT.z - me.z, d = Math.hypot(dx, dz), v = Math.min(f ? 17 : 9, d * 2.6) / (d || 1), k = 1 - Math.exp(-5 * dt);
+    this.vx += (dx * v - this.vx) * k; this.vz += (dz * v - this.vz) * k; me.x += this.vx * dt; me.z += this.vz * dt;
+    const yaw = f || d < 1.5 ? p.yaw : Math.atan2(dx, dz), was = me.yaw; me.yaw = turnTo(me.yaw, yaw, 3 * dt); me.bank! += ((f ? p.bank ?? 0 : Math.max(-1, Math.min(1, (me.yaw - was) / dt))) - me.bank!) * k * 0.7;
+    const g = groundAt(me.x, me.z), want = f ? f.height + 0.6 : d > 1 ? Math.max(groundAt(AT.x, AT.z) + 1, this.sky - 2 * dt) : groundAt(AT.x, AT.z) - 0.2, step = (f ? 7 : 4.6) * dt;
+    this.sky += Math.max(-step, Math.min(step, want - this.sky)); me.air = this.sky - g;
+    if (!f && d < 0.6 && me.air <= 0) { me.x = AT.x; me.z = AT.z; this.fold(); core.act(me, 'idle', 1); core.bus.emit('land', { id: me.id, x: me.x, z: me.z }); }
+    // Leaves and the edge of an isle may lie between: never through the ground.
+    else if (!f && me.air < 0.02) { this.sky = g + 0.02; me.air = 0.02; }
+    return true;
+  }
+  /** Left behind on another isle, or across the void: there is no way to walk there. */
+  private strand(dt: number): void {
+    const { core } = this, me = core.state.partner, p = core.state.player, floor = core.state.floor;
+    if (this.post || p.fly || !me.alive || !p.alive || (isleAt(floor, p.x, p.z) === isleAt(floor, me.x, me.z) && dist(me, p) < 60)) { this.apart = 0; return; }
+    if ((this.apart += dt) > 2) { this.apart = 0; this.beside(); }
+  }
+
   tick(dt: number): void {
     const { core } = this, s = core.state, me = s.partner, p = s.player;
     s.switchCooldown = Math.max(0, s.switchCooldown - dt);
@@ -120,6 +157,8 @@ export class Partner {
     const after = core.player.sinceSkill < core.mods.switchWindow && core.player.recovering;
     s.switchWindow = !this.post && !!foe && me.alive && s.switchCooldown <= 0 &&
       (after || (foe.kind === 'boss' && core.enemies.winding(foe)));
+    if (me.alive && this.glide(dt)) return;
+    this.strand(dt);
     this.leap(dt, !foe && !this.post);
     if (!me.alive) { this.downT -= dt; if (this.downT <= 0) this.revive(); return; }
     this.aggro -= dt; this.guard -= dt; this.hitWait -= dt;
@@ -202,7 +241,7 @@ export class Partner {
   /** Brought along by a warp crystal, wounds and all. */
   beside(): void {
     const { partner: me, player: p } = this.core.state; if (this.post) return;
-    me.x = p.x + 1.6; me.z = p.z - 1; me.yaw = p.yaw;
+    me.x = p.x + 1.6; me.z = p.z - 1; me.yaw = p.yaw; clampToArea(me, 'all', me.radius);
     this.dash = this.pair = null; this.guard = this.aggro = 0;
     this.grounded();
     if (me.alive) this.core.act(me, 'idle', 1);

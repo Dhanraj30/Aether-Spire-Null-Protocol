@@ -1,4 +1,5 @@
 import { DUNGEON, FLOORS, HALL, SHRINE, inHall, LAYOUT } from '../core/data';
+import { SKIES } from '../core/sky';
 import type { Circle, FloorId, Telegraph, V2, ZoneId } from '../core/types';
 import { GATE_HALF } from './tuning';
 
@@ -40,7 +41,7 @@ const DEEP: Region[] = [DUNGEON.hall, DUNGEON.gallery, DUNGEON.secret, DUNGEON.v
 /** With the gate shut, the arena cannot be reached on foot. */
 export function useFloor(floor: FloorId, gate = true): void {
   const w = FLOORS[floor].wilds;
-  AREAS.all = [TOWN, FIELD, ...(gate ? [GATE] : []), ARENA, ...w, ...DEEP, CHAMBER, ROOM];
+  AREAS.all = [TOWN, FIELD, ...(gate ? [GATE] : []), ARENA, ...w, ...(SKIES[floor]?.isles ?? []), ...DEEP, CHAMBER, ROOM];
   AREAS.mobs = [MOB_FIELD, ...w, ...DEEP];
 }
 export const underground = (x: number): boolean => x > DUNGEON.x;
@@ -82,7 +83,7 @@ export function isWalkable(x: number, z: number, margin = 0): boolean {
   return Math.abs(p.x - x) < 1e-6 && Math.abs(p.z - z) < 1e-6;
 }
 export function zoneAt(x: number, z: number): ZoneId {
-  if (z >= LAYOUT.gateZ && !underground(x)) return 'arena';
+  if (z >= LAYOUT.gateZ && Math.abs(x) < 24 && !underground(x)) return 'arena';
   return inHall(x, z) || Math.hypot(x - town.x, z - town.z) <= town.r ? 'town' : 'field';
 }
 export function pushOut(p: V2, r: number, c: Circle): void {
