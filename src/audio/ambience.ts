@@ -49,8 +49,8 @@ export class Ambience {
     const wood = !!s && ((this.floor === 1 && s.z < -97 && s.x < -50 && s.x > -95) || (this.floor === 22 && s.x < -14 && s.z < -80));
     if (under) { this.bed('wind', 0); this.bed('birds', 0); this.bed('rain', 0); this.bed('draught', 0.8, 900); return; }
     this.bed('rain', wet * 0.95, 7000); this.bed('draught', this.floor === 75 ? 0.75 : 0, 1600);
-    if (s?.fly) this.bed('wind', 1.15, 5200); else this.bed('wind', this.floor === 1 ? (wood ? 0.42 : 0.5) : this.floor === 22 ? (wood ? 0.7 : 0.55) : 0.2, this.floor === 75 ? 1400 : wood ? 6000 : 3600);
-    this.bed('birds', this.floor === 75 ? 0 : (this.floor === 1 ? (wood ? 0.8 : 0.42) : wood ? 0.6 : 0.3) * calm * dry, wood ? 9000 : 6500);
+    if (s?.fly) this.bed('wind', 1.15, 5200); else this.bed('wind', this.floor === 1 ? (wood ? 0.42 : 0.5) : this.floor === 22 ? (wood ? 0.7 : 0.55) : this.floor === 41 ? 0.8 : 0.2, this.floor === 75 ? 1400 : this.floor === 41 ? 2600 : wood ? 6000 : 3600);
+    this.bed('birds', this.floor >= 41 ? 0 : (this.floor === 1 ? (wood ? 0.8 : 0.42) : wood ? 0.6 : 0.3) * calm * dry, wood ? 9000 : 6500);
   }
   /** Call every frame; it works a few times a second. */
   update(scene: Scene): void {

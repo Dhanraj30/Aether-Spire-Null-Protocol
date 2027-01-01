@@ -21,11 +21,11 @@ import type { ActorView } from './types';
  */
 const FILES: Partial<Record<Archetype, string[]>> = {
   hero: ['hero.glb', 'hero.vrm'], vanguard: ['vanguard.glb', 'partner.glb', 'partner.vrm'], climber: ['climber.glb'],
-  ignis: ['boss_ignis.glb'], leviathan: ['boss_leviathan.glb'], sentinel: ['boss_sentinel.glb'],
-  shardling: ['mob_shardling.glb'], bogcrawler: ['mob_bogcrawler.glb'], gravewisp: ['mob_gravewisp.glb'],
-  cragstag: ['mob_cragstag.glb'], lanternmoth: ['mob_lanternmoth.glb'], oathhusk: ['mob_oathhusk.glb'],
+  ignis: ['boss_ignis.glb'], leviathan: ['boss_leviathan.glb'], colossus: ['boss_colossus.glb'], sentinel: ['boss_sentinel.glb'],
+  shardling: ['mob_shardling.glb'], bogcrawler: ['mob_bogcrawler.glb'], rimewolf: ['mob_rimewolf.glb'], gravewisp: ['mob_gravewisp.glb'],
+  cragstag: ['mob_cragstag.glb'], lanternmoth: ['mob_lanternmoth.glb'], hoarbear: ['mob_hoarbear.glb'], oathhusk: ['mob_oathhusk.glb'],
 };
-const HEIGHT: Partial<Record<Archetype, number>> = { hero: 1.75, vanguard: 1.69, climber: 2.0, ignis: 4.2, leviathan: 3.6, sentinel: 4.6, shardling: 1.1, bogcrawler: 1.2, gravewisp: 1.8, cragstag: 3.5, lanternmoth: 2.2, oathhusk: 2.5 };
+const HEIGHT: Partial<Record<Archetype, number>> = { hero: 1.75, vanguard: 1.69, climber: 2.0, ignis: 4.2, leviathan: 3.6, colossus: 4.9, rimewolf: 1.5, hoarbear: 2.4, sentinel: 4.6, shardling: 1.1, bogcrawler: 1.2, gravewisp: 1.8, cragstag: 3.5, lanternmoth: 2.2, oathhusk: 2.5 };
 const TOWN = new Set<Archetype>(['smith', 'merchant', 'townsfolk', 'guard']);
 const PEOPLE = new Set<Archetype>(['hero', 'vanguard', 'smith', 'merchant', 'townsfolk', 'guard', 'climber']);
 interface Tune { height?: number; yaw?: number; weapon?: boolean; ink?: boolean }

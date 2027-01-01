@@ -30,7 +30,7 @@ export const PATHS: Record<PathId, { name: string; about: string; nodes: PathNod
   ] },
 };
 export const PATH_OF: Record<string, PathId> = {
-  wayfarer: 'edge', cinderbrand: 'edge', nulledge: 'edge', waymark: 'edge',
+  wayfarer: 'edge', cinderbrand: 'edge', nulledge: 'edge', rimeheart: 'oath', driftfang: 'wind', waymark: 'edge',
   hartsong: 'wind', tidewake: 'wind', duskwing: 'wind',
   unsigned: 'oath', lastlight: 'oath', nightlamp: 'oath',
 };

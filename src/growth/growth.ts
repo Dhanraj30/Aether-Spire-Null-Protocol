@@ -19,7 +19,7 @@ export const QUEST_ID = 'unsigned-blade';
 export const SHARDS_NEEDED = 3;
 export const WARM_KARMA = 30;
 const MARKED = new Set(['chest', 'shrine', 'vista', 'relic']);
-export const PLACES = 12, LIGHTS = 9, VERSES = 3;
+export const PLACES = 16, LIGHTS = 9, VERSES = 3;
 /** unknown -> gathering (asked about the forge) -> trial (shards handed over) -> done (blade signed). */
 export type QuestStage = 'unknown' | 'gathering' | 'trial' | 'done';
 
@@ -314,7 +314,7 @@ export class Growth {
       this.floor = floor;
       this.gainXp(FLOOR_XP[floor].mob * worth); this.addKarma(1.5);
       if (!this.coveredFight) this.trait('lonewolf', 1.2);
-      this.give(floor === 1 ? 'ember' : floor === 22 ? 'scale' : 'wick');
+      this.give(floor === 1 ? 'ember' : floor === 22 ? 'scale' : floor === 41 ? 'rime' : 'wick');
       if (floor === 1 && this.stage === 'unknown' && this.count('ember') === 1) {
         this.bus.emit('toast', { text: 'Ember Shard. It is still hot. Someone in town might miss this heat.', tone: 'info' });
       }
@@ -399,7 +399,7 @@ export class Growth {
       if (count > 0) items.push({ ...ITEMS[id as ItemId], count });
     }
     const cleared = FLOOR_ORDER.filter((f) => list(d.cleared).includes(f));
-    const unlocked = FLOOR_ORDER.filter((f, i) => i === 0 || cleared.includes(FLOOR_ORDER[i - 1]));
+    const unlocked = FLOOR_ORDER.filter((f, i) => i === 0 || cleared.includes(FLOOR_ORDER[i - 1]) || /* floor 75 was open before the harbour lay in between */ (f === 75 && cleared.includes(22) && list(d.unlocked).includes(75)));
     const level = Math.floor(num(d.level, 1, MAX_LEVEL, 1)); const nodes: string[] = [];
     // Learned in order, so a node whose tier is closed or that costs too much is dropped.
     for (const n of list(d.nodes)) if (typeof n === 'string' && Object.hasOwn(NODES, n) && !nodes.includes(n) && opened(n, nodes) && spent([...nodes, n]) <= level - 1) nodes.push(n);

@@ -89,7 +89,7 @@ export const SFX = {
     g.noise(v, t, { f: 700, to: 3800, q: 1.2, a: 0.09, d: 0.16, g: 0.75 }); g.bell(v, t + 0.05, 587.33, 0.7, 0.24); g.bell(v, t + 0.15, 880, 0.9, 0.24); g.metal(v, t + 0.15, 900, 0.3, 0.1, 5);
   },
   roar(g: Graph, t: number, o: { floor?: number } = {}) {
-    const c = g.ctx, v = g.voice('big', t, 2.6, { wet: 0.55, gain: 0.95 }), base = o.floor === 22 ? 92 : o.floor === 75 ? 55 : 72;
+    const c = g.ctx, v = g.voice('big', t, 2.6, { wet: 0.55, gain: 0.95 }), base = o.floor === 22 ? 92 : o.floor === 41 ? 64 : o.floor === 75 ? 55 : 72;
     const car = c.createOscillator(), mod = c.createOscillator(), mg = c.createGain(), f1 = c.createBiquadFilter(), e = c.createGain(); car.type = 'sawtooth'; mod.type = 'triangle';
     car.frequency.setValueAtTime(base * 0.8, t); car.frequency.linearRampToValueAtTime(base * 1.7, t + 0.35); car.frequency.exponentialRampToValueAtTime(base * 0.6, t + 1.9);
     mod.frequency.value = 27; mg.gain.value = base * 0.55; mod.connect(mg).connect(car.frequency); f1.type = 'bandpass'; f1.Q.value = 1.1;

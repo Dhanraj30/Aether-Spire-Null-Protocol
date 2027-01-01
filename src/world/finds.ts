@@ -11,6 +11,7 @@ const TAU = Math.PI * 2, NEAR = 60;
 const STYLE: Record<FloorId, { light: RGB; stone: RGB; wood: RGB; metal: RGB }> = {
   1: { light: hex('#ffc766'), stone: hex('#e9d8bd'), wood: hex('#9a6a48'), metal: hex('#dcae62') },
   22: { light: hex('#6fe9d0'), stone: hex('#a9b8ae'), wood: hex('#7b5a44'), metal: hex('#8fc4b6') },
+  41: { light: hex('#a8e6ff'), stone: hex('#b4c6d4'), wood: hex('#8a5a44'), metal: hex('#b8d2e2') },
   75: { light: hex('#8fb4ff'), stone: hex('#6d739a'), wood: hex('#55435c'), metal: hex('#aab4d8') },
 };
 

@@ -31,11 +31,13 @@ const ROWS: Row[] = [
   { id: 'wood', floor: 1, title: 'Count the old wood', from: 'Odalys', kind: 'see', at: { x: -73.4, z: -136 }, r: 8, what: 'Walk into the old wood', text: 'My map stops at the first trees. Walk in until it is green in every direction and remember it for me.', then: 'Green in every direction. You will not forget it.', xp: 110, item: 'ember' },
   { id: 'crawl', floor: 22, title: 'Claws under the boards', from: 'Oskar, Pinewatch', kind: 'hunt', need: 2, at: { x: -49, z: -71 }, r: 12, what: 'Drive off Bogcrawlers in the Hushwood', text: 'Two Bogcrawlers in the Hushwood. They eat rope. I sell rope. You see the difficulty.', then: 'The Hushwood lives up to its name again.', xp: 220, item: 'scale' },
   { id: 'nets', floor: 22, title: 'A needle for Fenn', from: 'Hanne', kind: 'carry', who: 'Fenn', what: 'Bring the net needle to Fenn', text: 'He has been mending nets with a fork. A fork! Take him this.', then: 'A real needle. I had grown rather good with the fork.', xp: 200, item: 'scale' },
+  { id: 'wolves', floor: 41, title: 'Wolves on the ice road', from: 'Harbourmaster Sten', kind: 'hunt', need: 2, at: { x: -57.5, z: -55 }, r: 12, what: 'Drive off Rime Wolves by the shore', text: 'Two of them sit by the shore road and look at the sledges. They do not do anything. I would like them to stop not doing it.', then: 'The sledges are through. Nobody was looked at.', xp: 290, item: 'rime' },
+  { id: 'lampoil', floor: 41, title: 'Oil for the bell light', from: 'Ruso, lamps', kind: 'carry', who: 'Signe', what: 'Carry the lamp oil to Signe', text: 'She keeps the light the late boats steer by. There have been no boats for sixty years. She says that only makes them later.', then: 'Good, it was down to a thumb. If they come tonight, they will see us.', xp: 260, item: 'rime' },
   { id: 'wisp', floor: 75, title: 'Wisps in the cloister', from: 'Ansel, lamps', kind: 'hunt', need: 2, at: { x: -53, z: -65 }, r: 12, what: 'Drive off Gravewisps in the cloister', text: 'I light a lamp, they lean over it, it goes out. I have counted. It is always the same two.', then: 'The lamps stay lit behind you.', xp: 360, item: 'wick' },
   { id: 'soup', floor: 75, title: 'Supper for Candlewick', from: 'Bea', kind: 'carry', who: 'Tolly', what: 'Carry the soup to Tolly', text: 'It is a long street and he forgets to eat. Do not run. You will see why.', then: 'Is that the soup? It is the same soup! Oh, that is good.', xp: 320, item: 'wick' },
 ];
 /** Work for a whole party, the same three kinds on every floor: the rare beast, the old one in the deep, the guardian. */
-const PAY: Record<FloorId, [number, ItemId]> = { 1: [260, 'ember'], 22: [620, 'scale'], 75: [1100, 'wick'] };
+const PAY: Record<FloorId, [number, ItemId]> = { 1: [260, 'ember'], 22: [620, 'scale'], 41: [840, 'rime'], 75: [1100, 'wick'] };
 for (const f of FLOOR_ORDER) {
   const F = FLOORS[f], [xp, item] = PAY[f], from = LODGES[f].name;
   ROWS.push(

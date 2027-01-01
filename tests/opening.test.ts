@@ -54,7 +54,7 @@ describe('the opening', () => {
 });
 describe('people', () => {
   it('everyone has something to say, and one place to be', () => {
-    for (const f of [1, 22, 75] as const) for (const n of FLOORS[f].npcs) { const g = new Growth(new Bus()); g.floor = f; const d = g.dialogue(n.name); expect(d.lines[0], n.name).not.toBe('...'); expect(n.look ?? n.archetype === 'climber', n.name).toBeTruthy(); }
+    for (const f of [1, 22, 41, 75] as const) for (const n of FLOORS[f].npcs) { const g = new Growth(new Bus()); g.floor = f; const d = g.dialogue(n.name); expect(d.lines[0], n.name).not.toBe('...'); expect(n.look ?? n.archetype === 'climber', n.name).toBeTruthy(); }
     expect(CHATTY.length).toBeGreaterThan(15);
   });
   it('those who walk get around and come back', () => {

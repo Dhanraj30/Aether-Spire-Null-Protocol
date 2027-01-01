@@ -8,7 +8,7 @@ import { fx, FX_FOG, FX_HEAD, PortalPane } from './flame';
 import { Bag, Geo, smooth } from './floor22geo';
 
 const V = DUNGEON.vault, S = DUNGEON.seal, DZ = -15.75, CY = 2.62, R = 2.2;
-const TINT: Record<FloorId, Color3> = { 1: new Color3(1.5, 0.72, 0.2), 22: new Color3(1.45, 0.86, 0.34), 75: new Color3(1.35, 0.7, 0.34) };
+const TINT: Record<FloorId, Color3> = { 1: new Color3(1.5, 0.72, 0.2), 22: new Color3(1.45, 0.86, 0.34), 41: new Color3(1.4, 0.82, 0.4), 75: new Color3(1.35, 0.7, 0.34) };
 type C2 = CanvasRenderingContext2D;
 /** The three signs, drawn in a box from -1 to 1. */
 const SIGN: ((c: C2) => void)[] = [

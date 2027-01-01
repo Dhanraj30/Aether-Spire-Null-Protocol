@@ -131,6 +131,34 @@ export const DESIGNS: Record<string, Design> = {
     },
     cover(d) { for (let i = 0; i < 5; i++) line(d, '#8fd6cc', 2, curve((t) => [t * W, 10 + i * 12 + Math.sin(t * 30 + i) * 5], 60), 0.6); },
   },
+  // A splinter of the Giant: clear ice over a slow blue pulse, held in harbour iron.
+  rimeheart: {
+    steel: '#a9d4ec', edge: '#ffffff', metal: '#55677c', trim: '#c9d8e4', dark: '#1c3350', glow: '#58c4ff', core: '#e6f8ff', grip: ['#2b3a52', '#b8d2e6'], sheath: ['#2c4460', '#c9e2f2'], tip: [1.02, 0.97],
+    form(k, c) {
+      k.blade({ z0: 0.1, z1: c.tip, th: 0.0135, n: 11, front: wide(c, [[0, 0.034], [0.1, 0.05], [0.3, 0.042], [0.34, 0.051], [0.62, 0.044], [0.66, 0.05], [0.88, 0.03], [1, 0]]), back: wide(c, [[0, 0.034], [0.18, 0.045], [0.22, 0.037], [0.5, 0.05], [0.54, 0.041], [0.84, 0.036], [1, 0]]) }); hilt(k, 0.0142); collars(k, 0.018); bow(k, c, 0.0036);
+      k.slab(grow(c, [[0.044, 0.132], [0.05, 0.1], [0.026, 0.076], [-0.026, 0.076], [-0.05, 0.1], [-0.044, 0.132], [0, 0.15]]), 0.0165, 'metal'); k.slab(turn(diamond(0.02, 0.032), 0, 0, 0.112), 0.0185, 'gem');
+      for (const e of [1, -1]) for (let j = 0; j < 2 + Math.min(2, c.lv); j++) k.slab(grow(c, flip(turn([[0, 0.062 - j * 0.009], [0.0105, 0.01], [0.007, -0.02], [-0.007, -0.02], [-0.0105, 0.01]], -1.25 + j * 0.42, 0.062 + j * 0.006, 0.1 + j * 0.018), e)), 0.01 - j * 0.0014, j % 2 ? 'gem' : 'glow');
+      k.lathe([[-0.148, 0.0008], [-0.13, 0.0165], [-0.112, 0.0195], [-0.094, 0.008]], 'gem', { sides: 6, n: 4 }); if (c.lv > 2) k.ring(0, 0.112, 0.04 * c.g, 0.0024, 'glow', { n: 6, sides: 4 });
+    },
+    art(d, e, c) {
+      const r = rng(41); for (let i = 0; i < 26; i++) { const x = r() * W, l = 30 + r() * 70; d.fillStyle = `rgba(255,255,255,${0.06 + r() * 0.16})`; d.beginPath(); d.moveTo(x, 0); d.lineTo(x + l, MID + (r() - 0.5) * 30); d.lineTo(x + l * 0.4, H); d.lineTo(x - l * 0.4, MID); d.fill(); }
+      let y = MID; const vein: P2[] = []; for (let x = 0; x < 480; x += 26) { y += (MID - y) * 0.3 + (r() - 0.5) * 18; vein.push([x, y]); } both(d, e, this.glow, 4, vein); for (let i = 1; i < vein.length - 1; i++) { const s = i % 2 ? 1 : -1, [x, q] = vein[i]; both(d, e, this.core, 1.4, [[x, q], [x + 18, q + s * 20], [x + 30, q + s * 36]]); } if (c.lv > 2) for (const s of [1, -1]) runes(d, e, this.glow, 60, 400, MID + s * 36, 14, 41 + s);
+    },
+  },
+  // Whale bone, rope, and one long tooth of steel.
+  driftfang: {
+    steel: '#9fb6c6', edge: '#f6fcff', metal: '#d9ceb4', trim: '#8a6a48', dark: '#2c3a46', glow: '#8fe0ff', core: '#f0fbff', grip: ['#6a4c34', '#d8c49a'], sheath: ['#5a4836', '#e0d4b8'], tip: [0.99, 0.96],
+    form(k, c) {
+      k.blade({ z0: 0.1, z1: c.tip, th: 0.0115, n: 18, bend: [[0, 0], [0.45, -0.014 * c.w], [0.8, 0.006 * c.w], [1, 0.05 * c.w]], front: wide(c, [[0, 0.03], [0.3, 0.036], [0.65, 0.044], [0.85, 0.032], [1, 0]]), back: wide(c, [[0, 0.026], [0.5, 0.024], [0.85, 0.016], [1, 0]]) }); hilt(k, 0.0142); collars(k, 0.0175); bow(k, c, 0.0036);
+      const rod = (p: [number, number, number][], cell: 'metal' | 'trim', n?: number) => k.sweep(grow(c, p.map(([x, z]) => [x, z] as P2)).map(([x, z], i) => [x, z, p[i][2]]), cell, { n, sides: 7 });
+      for (const e of [1, -1]) { rod([[0.01 * e, 0.1, 0.0125], [0.06 * e, 0.096, 0.0115], [0.104 * e, 0.118, 0.0085], [0.124 * e, 0.168, 0.0008]], 'metal', 10); if (c.lv > 1) rod([[0.03 * e, 0.09, 0.008], [0.066 * e, 0.066, 0.006], [0.074 * e, 0.03, 0.0006]], 'metal', 6); for (let j = 0; j < 3; j++) k.ring(0.034 * e * c.g, 0.1, 0.0135 - j * 0.0006, 0.0026, 'trim', { n: 10, sides: 4 }); }
+      for (let i = 0; i < 2 + c.lv; i++) k.slab(flip([[0.026 * c.w, 0.19 + i * 0.1], [0.046 * c.w, 0.2 + i * 0.1], [0.03 * c.w, 0.23 + i * 0.1]], -1), 0.005, 'metal');
+      k.slab(turn(diamond(0.011, 0.02), 0, 0, 0.11), 0.016, 'gem'); k.lathe([[-0.142, 0.001], [-0.128, 0.013], [-0.112, 0.018], [-0.094, 0.009]], 'metal', { n: 6 }); k.lathe([[-0.108, 0.019], [-0.102, 0.019]], 'trim');
+    },
+    art(d, e, c) {
+      for (let i = 0; i < 9; i++) line(d, i % 2 ? '#ffffff' : '#5b7286', 1.5, curve((t) => [t * W, 12 + i * 11 + Math.sin(t * 9 + i * 0.35) * 7], 60), 0.28); const r = rng(12); for (let i = 0; i < 5 + c.lv; i++) { const x = 40 + i * 52; both(d, e, this.glow, 2, curve((t) => [x + t * 34, MID + Math.sin(t * Math.PI) * -14 + 4], 12)); dot(e, this.core, x + 34, MID + 4, 2.4, 0.9); } for (let i = 0; i < 14; i++) line(d, '#40505e', 1.2, [[r() * W, r() * H], [r() * W, r() * H]], 0.12); if (c.lv > 2) runes(d, e, this.glow, 50, 400, MID + 32, 15, 9);
+    },
+  },
   // Two tines around nothing at all.
   nulledge: {
     steel: '#4b4660', edge: '#d8c4ff', metal: '#3f3a55', trim: '#8f86b8', dark: '#120e1e', glow: '#8a4dff', core: '#dcc6ff', grip: ['#1b1828', '#8a4dff'], sheath: ['#211c33', '#8f6cff'], tip: [1.045, 0.99],
@@ -259,6 +287,19 @@ export const DESIGNS: Record<string, Design> = {
     },
     art(d, e, c) {
       for (let j = 0; j < 5; j++) { const p = curve((t) => [t * W, MID + (j - 2) * 15 + Math.sin(t * 13 + j * 0.9) * 8 * (1 - t * 0.5)], 60); if (j % 2) both(d, e, this.glow, 1.5, p); else line(d, '#e8fbff', 1.6, p, 0.6); } const r = rng(31); for (let i = 0; i < 24; i++) { const x = r() * W, y = 18 + r() * (H - 36); dot(d, '#ffffff', x, y, 1.6, 0.8); dot(e, this.glow, x, y, 2.2, 0.8); } if (c.lv > 1) runes(d, e, this.glow, 60, 400, MID - 34, 15, 77);
+    },
+  },
+  // The harbour's: a wave that stopped with its crest already falling.
+  heldtide: {
+    steel: '#8fc0e2', edge: '#f4fdff', metal: '#4a6a8f', trim: '#dfeefa', dark: '#14304f', glow: '#4fb0ff', core: '#eaf8ff', grip: ['#173a5e', '#cfe6f6'], sheath: ['#1b4670', '#dff0fa'], tip: [1.05, 0.97],
+    form(k, c) {
+      k.blade({ z0: 0.1, z1: c.tip, th: 0.0122, n: 24, bend: [[0, 0], [0.5, -0.012 * c.w], [0.85, 0.004 * c.w], [1, 0.03 * c.w]], front: wide(c, [[0, 0.034], [0.2, 0.032], [0.4, 0.046], [0.44, 0.034], [0.64, 0.05], [0.68, 0.036], [0.86, 0.046], [0.9, 0.03], [1, 0]]), back: wide(c, [[0, 0.034], [0.4, 0.032], [0.8, 0.026], [1, 0]]) }); hilt(k, 0.0138); collars(k, 0.0178); bow(k, c, 0.0034);
+      for (let j = 0; j < (c.lv > 1 ? 4 : 3); j++) { const q = 1 - j * 0.2; k.sweep(grow(c, [[-0.02, 0.086 + j * 0.008], [0.05 * q, 0.082 + j * 0.01], [0.124 * q, 0.11 + j * 0.006], [0.14 * q, 0.16], [0.108 * q, 0.182], [0.082 * q, 0.158], [0.096 * q, 0.142]]).map(([x, y], i) => [x, y, [0.01, 0.0115, 0.0095, 0.007, 0.005, 0.0034, 0.001][i] * (1 - j * 0.16)]), j % 2 ? 'trim' : 'metal', { n: 18, flat: 0.8 }); }
+      k.sweep(grow(c, [[0.01, 0.1], [-0.06, 0.094], [-0.1, 0.07], [-0.098, 0.04]]).map(([x, y], i) => [x, y, [0.0115, 0.0095, 0.006, 0.0008][i]]), 'metal', { n: 9, flat: 0.8 }); k.slab(turn(disc(0.0165, 16), 0, 0, 0.112), 0.0165, 'gem');
+      k.lathe([[-0.15, 0.001], [-0.138, 0.013], [-0.12, 0.0195], [-0.104, 0.015], [-0.093, 0.008]], 'gem', { n: 8 }); k.lathe([[-0.11, 0.018], [-0.102, 0.018]], 'trim'); if (c.lv > 2) for (let i = 0; i < 4; i++) k.slab(turn(diamond(0.005, 0.009), 0.4, 0.09 * c.g + i * 0.012, 0.2 + i * 0.016), 0.004, 'glow');
+    },
+    art(d, e, c) {
+      for (let j = 0; j < 6; j++) { const p = curve((t) => [t * W, MID + (j - 2.5) * 13 + Math.abs(Math.sin(t * 11 + j * 0.5)) * -12 + 6], 70); if (j % 2) both(d, e, this.glow, 1.6, p); else line(d, '#f4fdff', 2, p, 0.55); } const r = rng(77); for (let i = 0; i < 40; i++) { const x = r() * W, y = 10 + r() * (H - 20); dot(d, '#ffffff', x, y, 0.8 + r() * 1.6, 0.85); if (i % 3 === 0) dot(e, this.core, x, y, 2, 0.8); } if (c.lv > 1) runes(d, e, this.glow, 60, 400, MID + 34, 15, 141);
     },
   },
   // The third: night, split down the middle by one star.

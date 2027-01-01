@@ -84,12 +84,19 @@ const LAKE_M = `F#5/4 E5/2 D5/2 | B4/6 D5/2 | A4/4 D5/2 E5/2 | C#5/6 r/2 | F#5/4
 // ---- Vigil in Blue Flame: the sanctum. D minor with a flat second, very slow.
 const NAVE_C = chords('Dm Bb Eb A | Dm F Gm A');
 const NAVE_M = `A4/6 Bb4/2 | F4/8 | G4/4 Bb4/4 | A4/6 C#5/2 | D5/6 E5/2 | C5/4 A4/4 | Bb4/4 G4/2 D5/2 | C#5/8`;
+// ---- Lamps under Ice: the frozen harbour. A minor with a bright sixth, 6/8, as slow as breath.
+const ICE_C = chords('Am F C G | Am Em F G | F C Dm Am | F G Am Am');
+const ICE_M = `E5/3 A5/2 B5/1 | C6/3 A5/3 | G5/3 E5/2 D5/1 | D5/6 | E5/3 C5/2 D5/1 | E5/2 G5/1 B5/3 | A5/3 F5/2 E5/1 | D5/5 r/1 |
+  A5/3 C6/2 A5/1 | G5/3 E5/3 | F5/2 E5/1 D5/2 A4/1 | C5/6 | A4/2 C5/1 F5/3 | G5/3 D5/2 B4/1 | A4/6 | A4/4 r/2`;
 // ---- Two Fires: first guardian. E minor, driving sixteenths.
 const B1_C = chords('Em Em C D | Em G Am B');
 const B1_M = `E4/6 G4/2 B4/8 | A4/4 G4/4 F#4/4 D4/4 | E4/6 G4/2 C5/8 | D5/6 B4/2 A4/4 F#4/4 | E5/6 D5/2 B4/8 | D5/4 B4/4 G4/4 B4/4 | C5/6 B4/2 A4/4 E4/4 | B4/8 D#5/8`;
 // ---- Undertow: lake guardian. F sharp minor, 12/8, swells like surf.
 const B22_C = chords('F#m D Bm C# | F#m A E C#');
 const B22_M = `C#5/3 A4/3 F#4/3 G#4/3 | A4/6 F#4/3 A4/3 | B4/3 D5/3 F#5/3 E5/3 | C#5/9 F5/3 | F#5/6 E5/3 C#5/3 | E5/3 C#5/3 A4/6 | G#4/3 B4/3 E5/6 | C#5/6 B4/3 G#4/3`;
+// ---- Sixty Winters: the crystal giant. D minor, a slow 4/4 that walks like something very heavy.
+const B41_C = chords('Dm Dm Bb A | Dm Gm Bb A');
+const B41_M = `D5/6 A4/2 F4/8 | E4/4 F4/4 A4/4 D5/4 | F5/6 D5/2 Bb4/8 | A4/6 C#5/2 E5/8 | D5/4 F5/4 A5/8 | G5/6 D5/2 Bb4/4 G4/4 | F5/4 D5/4 Bb4/4 D5/4 | C#5/8 E5/8`;
 // ---- The Mirror Learns: last guardian. C minor, accents 3+3+2+3+3+2, with choir.
 const B75_C = chords('Cm Ab Fm G | Cm Db Ab G');
 const B75_M = `C5/8 Eb5/8 | D5/4 C5/4 Ab4/8 | F4/4 Ab4/4 C5/4 F5/4 | D5/12 B4/4 | G5/8 F5/4 Eb5/4 | F5/8 Db5/8 | Eb5/4 C5/4 Ab4/4 C5/4 | B4/8 D5/8`;
@@ -97,7 +104,7 @@ const B75_M = `C5/8 Eb5/8 | D5/4 C5/4 Ab4/8 | F4/4 Ab4/4 C5/4 F5/4 | D5/12 B4/4 
 const WIN_C = chords('D A/C# Bm G | D/F# G A D');
 const WIN_M = `A4/1 D5/1 F#5/1 A5/3 F#5/2 | E5/3 C#5/1 E5/4 | F#5/2 D5/2 B4/2 F#5/2 | G5/3 F#5/1 E5/2 D5/2 | A5/4 F#5/2 D5/2 | B5/3 A5/1 G5/4 | E5/2 F#5/2 G5/2 C#5/2 | D5/8`;
 
-export type ThemeId = 'title' | 'town' | 'lake' | 'nave' | 'boss1' | 'boss22' | 'boss75' | 'victory';
+export type ThemeId = 'title' | 'town' | 'lake' | 'harbour' | 'nave' | 'boss1' | 'boss22' | 'boss41' | 'boss75' | 'victory';
 const eighth = (bpm: number) => 30 / bpm, sixteenth = (bpm: number) => 15 / bpm;
 export const THEMES: Record<ThemeId, Theme> = {
   title: { unit: eighth(74), bar: 8, bars: 12, hall: 1, tracks: [
@@ -127,6 +134,16 @@ export const THEMES: Record<ThemeId, Theme> = {
     { inst: 'strings', notes: pad(LAKE_C, 8, 57, 0.55), gain: 0.7, wet: 0.5, on: [0, 1] },
     { inst: 'bass', notes: low(LAKE_C, 8, 'r.......', 38, 0.5, 7), gain: 0.65, wet: 0.1 },
     { inst: 'mid', notes: hits(16, 8, ['x..o..o.', 'x..o....']), gain: 0.4, wet: 0.3, from: 0.3 },
+  ] },
+  harbour: { unit: eighth(74), bar: 6, bars: 16, hall: 1, tracks: [
+    { inst: 'glass', notes: pad(ICE_C, 6, 67, 0.7), gain: 0.95, wet: 0.65 },
+    { inst: 'harp', notes: arp(ICE_C, 6, '01.32.', 50, 0.6, 3), gain: 0.9, pan: -0.28, wet: 0.45 },
+    { inst: 'bell', notes: mel(ICE_M, 0.7), gain: 0.85, pan: 0.2, wet: 0.65, on: [1, 0, 1] },
+    { inst: 'flute', notes: mel(ICE_M, 0.75), gain: 0.95, pan: 0.1, wet: 0.55, on: [0, 1, 1] },
+    { inst: 'strings', notes: pad(ICE_C, 6, 57, 0.6), gain: 0.75, wet: 0.5 },
+    { inst: 'choir', notes: pad(ICE_C, 6, 64, 0.45), gain: 0.5, wet: 0.8, on: [0, 0, 1] },
+    { inst: 'bass', notes: low(ICE_C, 6, 'r.....', 38, 0.55, 5.5), gain: 0.65, wet: 0.1 },
+    { inst: 'mid', notes: hits(16, 6, ['x..o.o', 'x.....']), gain: 0.4, wet: 0.35, from: 0.3 },
   ] },
   nave: { unit: eighth(52), bar: 8, bars: 8, hall: 2, tracks: [
     { inst: 'choir', notes: pad(NAVE_C, 8, 57, 0.75), gain: 0.95, wet: 0.7 },
@@ -158,6 +175,17 @@ export const THEMES: Record<ThemeId, Theme> = {
     { inst: 'swell', notes: hits(8, 12, ['x', '.']), gain: 0.45, wet: 0.4, from: 0.25 },
     { inst: 'brass', notes: mel(B22_M, 0.85, -12), gain: 1.55, wet: 0.35, from: 0.65 },
   ] },
+  boss41: { unit: sixteenth(104), bar: 16, bars: 8, hall: 1, tracks: [
+    { inst: 'taiko', notes: hits(8, 16, ['X.......x.......', 'X.......x...X.x.'], 54), gain: 0.72, wet: 0.4 },
+    { inst: 'bass', notes: low(B41_C, 16, 'r.......r.....f.', 34, 0.85, 4), gain: 0.55, wet: 0.08 },
+    { inst: 'brass', notes: mel(B41_M, 0.9, -12), gain: 1.6, pan: -0.08, wet: 0.4 },
+    { inst: 'strings', notes: pad(B41_C, 16, 62, 0.8), gain: 0.85, wet: 0.4 },
+    { inst: 'glass', notes: arp(B41_C, 16, '3.2.1.2.3.1.2.1.', 66, 0.6, 2), gain: 0.9, pan: 0.3, wet: 0.5 },
+    { inst: 'spic', notes: arp(B41_C, 16, '0010001000100121', 50, 0.75, 1), gain: 1.3, pan: -0.3, wet: 0.2, from: 0.35 },
+    { inst: 'shime', notes: hits(8, 16, ['x...x.o.x...x.oo']), gain: 1.1, pan: 0.35, wet: 0.2, from: 0.45 },
+    { inst: 'choir', notes: mel(B41_M, 0.9), gain: 1.3, pan: 0.12, wet: 0.55, from: 0.55 },
+    { inst: 'anvil', notes: hits(8, 16, ['X...............', '........X.......'], 50), gain: 1.1, pan: 0.4, wet: 0.5, from: 0.7 },
+  ] },
   boss75: { unit: sixteenth(132), bar: 16, bars: 8, hall: 2, tracks: [
     { inst: 'taiko', notes: hits(8, 16, ['X..X..X.X..X..X.', 'X..X..X.X..XX.XX'], 58), gain: 0.58, wet: 0.35 },
     { inst: 'pulse', notes: low(B75_C, 16, 'rrorrorfrrorrofo', 36, 0.8, 1), gain: 0.7, wet: 0.08 },
@@ -179,4 +207,4 @@ export const THEMES: Record<ThemeId, Theme> = {
   ] },
 };
 /** Melody lengths against bar counts; checked by a test, since a wrong count would slide out of phase with the harmony. */
-export const MELODIES: Record<string, [string, ThemeId]> = { title: [TITLE_M, 'title'], town: [TOWN_M, 'town'], harmony: [TOWN_H, 'town'], lake: [LAKE_M, 'lake'], nave: [NAVE_M, 'nave'], boss1: [B1_M, 'boss1'], boss22: [B22_M, 'boss22'], boss75: [B75_M, 'boss75'], victory: [WIN_M, 'victory'] };
+export const MELODIES: Record<string, [string, ThemeId]> = { title: [TITLE_M, 'title'], town: [TOWN_M, 'town'], harmony: [TOWN_H, 'town'], lake: [LAKE_M, 'lake'], harbour: [ICE_M, 'harbour'], nave: [NAVE_M, 'nave'], boss1: [B1_M, 'boss1'], boss22: [B22_M, 'boss22'], boss41: [B41_M, 'boss41'], boss75: [B75_M, 'boss75'], victory: [WIN_M, 'victory'] };

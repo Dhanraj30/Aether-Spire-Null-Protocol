@@ -26,6 +26,11 @@ export const SPOTS: Record<FloorId, SoundSpot[]> = {
     { kind: 'fall', x: -52, z: -151, r: 34 }, { kind: 'drips', x: -30, z: -145, r: 16 },
     { kind: 'drips', x: 200, z: -100, r: 18 }, { kind: 'drips', x: 200, z: -66, r: 24 }, { kind: 'drips', x: 233, z: -66, r: 14 }, { kind: 'drips', x: 200, z: -29, r: 22 },
   ],
+  41: [
+    { kind: 'fire', x: -4, z: -77.5, r: 11 }, { kind: 'fire', x: -80, z: -61, r: 11 }, { kind: 'drips', x: -86, z: -99, r: 10 },
+    { kind: 'leaves', x: -54, z: -80, r: 18, gain: 0.6 },
+    { kind: 'drips', x: 200, z: -100, r: 18 }, { kind: 'drips', x: 200, z: -66, r: 24 }, { kind: 'drips', x: 200, z: -29, r: 22 },
+  ],
   75: [
     { kind: 'fire', x: 10.4, z: -72.2, r: 11 }, { kind: 'fire', x: 0, z: -78, r: 12, gain: 0.5 }, { kind: 'leaves', x: -80, z: -60, r: 22, gain: 0.5 },
     { kind: 'fire', x: 200, z: -66, r: 16, gain: 0.6 }, { kind: 'fire', x: 200, z: -29, r: 14, gain: 0.6 },

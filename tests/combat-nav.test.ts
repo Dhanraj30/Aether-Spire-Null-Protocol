@@ -122,9 +122,9 @@ describe('walkers on the navmesh', () => {
 
 describe('fights with the navmesh', () => {
   // Levels and weapons a first-time climber has, from the campaign in combat-fights.test.ts.
-  const POWER: Record<FloorId, [number, number]> = { 1: [1.05, 130], 22: [1.5, 160], 75: [2, 190] };
+  const POWER: Record<FloorId, [number, number]> = { 1: [1.05, 130], 22: [1.5, 160], 41: [1.72, 176], 75: [2, 190] };
   const rate = {} as Record<FloorId, number>;
-  it.each([1, 22, 75] as FloorId[])('floor %i', async (floor) => {
+  it.each([1, 22, 41, 75] as FloorId[])('floor %i', async (floor) => {
     const open = await createNav([]), [k, maxHp] = POWER[floor], m = mods(k, { maxHp }), N = 200;
     const rs = Array.from({ length: N }, (_, i) => bossFight(floor, m, i + 1, (s) => new Bot(s, i + 1), 600, open)), wins = rs.filter((r) => r.win);
     const off = Array.from({ length: N }, (_, i) => bossFight(floor, m, i + 1, (s) => new Bot(s, i + 1))).filter((r) => r.win).length;
@@ -134,5 +134,5 @@ describe('fights with the navmesh', () => {
     open.dispose();
     expect(mean).toBeGreaterThan(100); expect(mean).toBeLessThan(200); expect(idle.some((r) => r.win)).toBe(false);
   }, 60000);
-  it('get harder floor by floor', () => { expect(rate[1]).toBeGreaterThan(rate[22]); expect(rate[22]).toBeGreaterThan(rate[75]); });
+  it('get harder floor by floor', () => { expect(rate[1]).toBeGreaterThan(rate[22]); expect(rate[22]).toBeGreaterThan(rate[41]); expect(rate[41]).toBeGreaterThan(rate[75]); });
 });

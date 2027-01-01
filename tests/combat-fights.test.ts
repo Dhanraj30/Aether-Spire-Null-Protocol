@@ -6,12 +6,12 @@ import { Growth } from '../src/growth/growth';
 import { inTelegraph } from '../src/combat/geometry';
 import { Bot, bossFight, DT, still, strike } from './combat-bot';
 
-/** Plays all three floors from the town gate with real growth, retrying after defeats. */
+/** Plays every floor from the town gate with real growth, retrying after defeats. */
 function campaign(seed: number): { mods: Partial<Record<FloorId, Modifiers>>; growth: Growth; falls: number } {
   const bus = new Bus(), growth = new Growth(bus), mods: Partial<Record<FloorId, Modifiers>> = {};
   let falls = 0;
   bus.on('playerDown', () => falls++);
-  for (const floor of [1, 22, 75] as FloorId[]) {
+  for (const floor of [1, 22, 41, 75] as FloorId[]) {
     const sim = new Sim(bus, floor, growth.modifiers(), { seed: seed + floor });
     const offs = [bus.on('levelUp', () => sim.setModifiers(growth.modifiers())), bus.on('bossStart', () => { mods[floor] = growth.modifiers(); })];
     const bot = new Bot(sim, seed + floor);
@@ -26,11 +26,11 @@ function campaign(seed: number): { mods: Partial<Record<FloorId, Modifiers>>; gr
 
 describe('whole fights', () => {
   const run = campaign(5);
-  it('a bot can climb all three floors with real growth', () => {
-    expect(run.growth.state.cleared).toEqual([1, 22, 75]);
+  it('a bot can climb every floor with real growth', () => {
+    expect(run.growth.state.cleared).toEqual([1, 22, 41, 75]);
     console.log(`campaign: level ${run.growth.state.level}, falls ${run.falls}, skills ${JSON.stringify(Object.fromEntries(Object.entries(run.growth.state.skills).map(([k, v]) => [k, v.level])))}`);
   });
-  for (const floor of [1, 22, 75] as FloorId[]) {
+  for (const floor of [1, 22, 41, 75] as FloorId[]) {
     it(`floor ${floor}: winnable, 100-200 s, and punishes standing still`, () => {
       const N = 40, mods = run.mods[floor]!, rs = Array.from({ length: N }, (_, i) => bossFight(floor, mods, i + 1, (s) => new Bot(s, i + 1)));
       const wins = rs.filter((r) => r.win), mean = wins.reduce((a, r) => a + r.time, 0) / wins.length;
@@ -42,17 +42,17 @@ describe('whole fights', () => {
     }, 60000);
   }
   it('easy, medium and hard are really different, and hard can be won', () => {
-    const N = 24, play = (floor: FloorId, d: Difficulty) => {
+    const N = 48, play = (floor: FloorId, d: Difficulty) => {
       const rs = Array.from({ length: N }, (_, i) => bossFight(floor, run.mods[floor]!, i + 1, (s) => { s.setDifficulty(d); return new Bot(s, i + 1); }));
       return { wins: rs.filter((r) => r.win).length, rate: rs.reduce((a, r) => a + r.taken, 0) / rs.reduce((a, r) => a + r.time, 0) };
     };
-    for (const floor of [1, 22, 75] as FloorId[]) {
+    for (const floor of [1, 22, 41, 75] as FloorId[]) {
       const [e, m, h] = (['easy', 'medium', 'hard'] as const).map((d) => play(floor, d));
       console.log(`floor ${floor}: wins of ${N} easy ${e.wins}, medium ${m.wins}, hard ${h.wins}; damage per second ${[e, m, h].map((r) => r.rate.toFixed(2)).join(' / ')}`);
       expect(e.rate).toBeLessThan(m.rate); expect(m.rate).toBeLessThan(h.rate);
       expect(e.wins).toBeGreaterThanOrEqual(m.wins); expect(h.wins).toBeGreaterThan(0);
     }
-  }, 60000);
+  }, 120000);
   it('the Sentinel punishes a player who repeats one skill', () => {
     const rate = (spam: ShapeId | null) => {
       const rs = Array.from({ length: 40 }, (_, i) => bossFight(75, run.mods[75]!, i + 1, (s) => new Bot(s, i + 1, 0.22, spam)));

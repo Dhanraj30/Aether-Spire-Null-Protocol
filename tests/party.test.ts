@@ -11,7 +11,7 @@ import { GUILD_NAMES, tidyGuild } from '../src/growth/guild';
 import { Growth } from '../src/growth/growth';
 import { JOB, JOBS } from '../src/growth/jobs';
 
-const STILL = { x: 0, y: 0, look: 0, sprint: false }, F: FloorId[] = [1, 22, 75];
+const STILL = { x: 0, y: 0, look: 0, sprint: false }, F: FloorId[] = [1, 22, 41, 75];
 const make = (party: string[] = [], floor: FloorId = 1) => { const bus = new Bus(), g = new Growth(new Bus()), sim = new Sim(bus, floor, g.modifiers(), { seed: 5, party }); return { bus, sim, s: sim.state }; };
 const run = (sim: Sim, secs: number, each?: () => void) => { for (let t = 0; t < secs; t += 1 / 30) { each?.(); sim.step(1 / 30, STILL, [], 0); } };
 /** The party beside one monster, and nothing else near. */

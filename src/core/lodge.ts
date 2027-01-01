@@ -7,7 +7,7 @@ import type { Circle, FloorId, NpcSpawn, V2 } from './types';
  */
 export interface Lodge { x: number; z: number; r: number; name: string; /** Width, depth and middle of the building. */ w: number; d: number; cz: number; board: V2 }
 const lodge = (x: number, z: number, r: number, name: string): Lodge => { const w = r * 0.62 + 1.4, d = 2.2 + (r - 5) * 0.25, cz = -(r - d / 2 - 0.1); return { x, z, r, name, w, d, cz, board: { x: x + w / 2 + 0.8, z: z + cz + d / 2 + 0.5 } }; };
-export const LODGES: Record<FloorId, Lodge> = { 1: lodge(-118, -76, 7.5, 'Hollowbrook Guildhouse'), 22: lodge(-79, -92, 5, 'Fernmere Guildhouse'), 75: lodge(-81.5, -70.5, 5.5, 'Candlewick Guildhouse') };
+export const LODGES: Record<FloorId, Lodge> = { 1: lodge(-118, -76, 7.5, 'Hollowbrook Guildhouse'), 22: lodge(-79, -92, 5, 'Fernmere Guildhouse'), 41: lodge(-79, -89.5, 5.5, 'Netherstrand Guildhouse'), 75: lodge(-81.5, -70.5, 5.5, 'Candlewick Guildhouse') };
 /** Who waits where: angle round the fire and share of the yard's radius. */
 const SPOTS: Record<string, [number, number]> = { hadric: [-1.5, 0.5], maelle: [-0.72, 0.6], rook: [0.72, 0.6], sorrel: [1.3, 0.64], corvane: [1.92, 0.48], isaura: [-2.2, 0.48] };
 export const atLodge = (f: FloorId, x: number, z: number, more = 0): boolean => Math.hypot(x - LODGES[f].x, z - LODGES[f].z) < LODGES[f].r + more;

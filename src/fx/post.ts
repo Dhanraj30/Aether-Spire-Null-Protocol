@@ -264,17 +264,18 @@ void main(){ float z=dz(vUV); if(z>300.0){ gl_FragColor=vec4(0.,0.,0.,1.); retur
       if(hit.x>=0.0){ vec2 e=smoothstep(vec2(0.0),vec2(0.12),hit)*smoothstep(vec2(0.0),vec2(0.12),1.0-hit); refl=(min(texture2D(sceneTex,hit).rgb,vec3(1.6))-min(texture2D(sceneTex,vUV).rgb,vec3(1.6)))*k*e.x*e.y; } } }
   gl_FragColor=vec4(refl,1.); }`;
 // How wet the ground is: reflection strength, blur, puddle threshold. Floors 22 and 75 already have true mirrors for water and polished stone.
-const WET: Record<FloorId, [number, number, number]> = { 1: [1.0, 0.035, 0.42], 22: [0.55, 0.05, 0.48], 75: [0, 0, 1] };
+const WET: Record<FloorId, [number, number, number]> = { 1: [1.0, 0.035, 0.42], 22: [0.55, 0.05, 0.48], 41: [0.8, 0.03, 0.5], 75: [0, 0, 1] };
 // saturation, filmic S-curve amount, bloom, vignette + tints
 const LOOK: Record<FloorId, { g: [number, number, number, number]; s: Vector3; l: Vector3 }> = {
   1: { g: [1.10, 0.26, 0.95, 0.16], s: new Vector3(0.94, 0.97, 1.08), l: new Vector3(1.02, 1.0, 0.985) },
   22: { g: [1.12, 0.32, 0.9, 0.16], s: new Vector3(0.94, 0.99, 1.06), l: new Vector3(1.03, 1.0, 0.97) },
+  41: { g: [1.1, 0.24, 1.1, 0.18], s: new Vector3(0.92, 0.98, 1.1), l: new Vector3(1.03, 1.0, 0.98) },
   75: { g: [1.07, 0.16, 1.2, 0.24], s: new Vector3(0.93, 0.95, 1.12), l: new Vector3(0.97, 1.0, 1.05) },
 };
 /** What drifts through the air on each floor. */
-const AIR: Record<FloorId, Air> = { 1: { dust: 0.6, embers: 0, leaves: 0.24 }, 22: { dust: 0.6, embers: 0, leaves: 0.24 }, 75: { dust: 0.5, embers: 0.12, leaves: 0 } };
+const AIR: Record<FloorId, Air> = { 1: { dust: 0.6, embers: 0, leaves: 0.24 }, 22: { dust: 0.6, embers: 0, leaves: 0.24 }, 41: { dust: 0.4, embers: 0, leaves: 0 }, 75: { dust: 0.5, embers: 0.12, leaves: 0 } };
 /** Sunbeams per floor: strength, and how fast they thin out with height. */
-const BEAM: Record<FloorId, [number, number]> = { 1: [0.55, 0.035], 22: [1.05, 0.03], 75: [0.55, 0.04] };
+const BEAM: Record<FloorId, [number, number]> = { 1: [0.55, 0.035], 22: [1.05, 0.03], 41: [0.6, 0.035], 75: [0.55, 0.04] };
 const KEYS: GfxKey[] = ['ao', 'shafts', 'hdr', 'aces', 'motionblur'];
 /**
  * Bright pass, two blur levels, shade and beams at half size, then one combined grade.

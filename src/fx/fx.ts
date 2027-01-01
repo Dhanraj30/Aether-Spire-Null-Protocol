@@ -18,8 +18,8 @@ type RGB = readonly [number, number, number];
 const CYAN: RGB = [0.30, 0.88, 1], VIOLET: RGB = [0.66, 0.38, 1], CRIMSON: RGB = [1, 0.2, 0.28], GOLD: RGB = [1, 0.72, 0.3], WHITE: RGB = [1, 1, 1], GREEN: RGB = [0.45, 1, 0.62], BLUE: RGB = [0.3, 0.62, 1], DUST: RGB = [0.66, 0.57, 0.48];
 /** Shard colours: main, accent. */
 const CRYSTAL: Partial<Record<Archetype, [string, string]>> = {
-  shardling: ['#56d9e8', '#8df0c8'], bogcrawler: ['#4fd6a4', '#b6e86a'], gravewisp: ['#7ea2ff', '#c48cff'], cragstag: ['#6fe0c4', '#ffe29a'], lanternmoth: ['#ffb65a', '#9a8cf0'], oathhusk: ['#a8d8ff', '#e8d49a'],
-  ignis: ['#ff5a4a', '#ffb45e'], leviathan: ['#35cfd2', '#6a8cff'], sentinel: ['#5f7cff', '#b06bff'],
+  shardling: ['#56d9e8', '#8df0c8'], bogcrawler: ['#4fd6a4', '#b6e86a'], rimewolf: ['#9fe6ff', '#e8f6ff'], gravewisp: ['#7ea2ff', '#c48cff'], hoarbear: ['#8fd8ff', '#f2f8ff'], cragstag: ['#6fe0c4', '#ffe29a'], lanternmoth: ['#ffb65a', '#9a8cf0'], oathhusk: ['#a8d8ff', '#e8d49a'],
+  ignis: ['#ff5a4a', '#ffb45e'], leviathan: ['#35cfd2', '#6a8cff'], colossus: ['#5fd0ff', '#c4a8ff'], sentinel: ['#5f7cff', '#b06bff'],
 };
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
@@ -130,7 +130,7 @@ export class Fx {
     const q = this.sp; q.k = K.beam; q.x = x; q.y = h / 2; q.z = z; q.vx = q.vy = q.vz = 0; q.life = life; q.delay = 0; q.s0 = w * 0.5; q.s1 = w; q.stretch = h / (2 * w); q.r = c[0]; q.g = c[1]; q.b = c[2]; q.a = a; q.rot = q.spin = q.grav = q.drag = 0; q.gain = 1.4; q.p = -1; q.ax = q.az = 0; q.ay = 1; q.bounce = q.pop = false; this.sprites.spawn(q);
   }
   private streaks(e: Entity, c: RGB): void { const fx = Math.sin(e.yaw), fz = Math.cos(e.yaw); for (let i = 0; i < 16; i++) { const o = rnd(-0.5, 0.5); this.throw_(K.spark, e.x + fz * o - fx * rnd(0, 1), rnd(0.2, 1.7), e.z - fx * o - fz * rnd(0, 1), fx * rnd(9, 17), 0, fz * rnd(9, 17), rnd(0.18, 0.36), rnd(0.012, 0.03), rnd(18, 40), i % 3 ? c : WHITE, 1.8, 0, 2); } this.dust(e.x, e.z, 7, 0.4); }
-  private wisps(e: Entity): void { const h = this.o.actor(e.id)?.height ?? 2.5; const c = e.archetype === 'leviathan' ? CYAN : e.archetype === 'sentinel' ? VIOLET : CRIMSON; for (let i = 0; i < 2; i++) { const a = Math.random() * 6.283; this.throw_(K.spark, e.x + Math.cos(a) * e.radius, rnd(0.1, h * 0.8), e.z + Math.sin(a) * e.radius, -Math.sin(a) * 1.4, rnd(1, 2.4), Math.cos(a) * 1.4, rnd(0.4, 0.8), rnd(0.02, 0.045), rnd(6, 12), c, 1.5, 0, 0.6); } }
+  private wisps(e: Entity): void { const h = this.o.actor(e.id)?.height ?? 2.5; const c = e.archetype === 'leviathan' || e.archetype === 'colossus' ? CYAN : e.archetype === 'sentinel' ? VIOLET : CRIMSON; for (let i = 0; i < 2; i++) { const a = Math.random() * 6.283; this.throw_(K.spark, e.x + Math.cos(a) * e.radius, rnd(0.1, h * 0.8), e.z + Math.sin(a) * e.radius, -Math.sin(a) * 1.4, rnd(1, 2.4), Math.cos(a) * 1.4, rnd(0.4, 0.8), rnd(0.02, 0.045), rnd(6, 12), c, 1.5, 0, 0.6); } }
 
   private onHit(e: GameEvents['hit']): void {
     const s = this.state; const a = this.ent(e.attacker), t = this.ent(e.target); const taken = !!s && (e.target === s.player.id || e.target === s.partner.id);

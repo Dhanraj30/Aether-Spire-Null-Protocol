@@ -193,16 +193,16 @@ function odalys(g: Growth, who: string): Dialogue {
   if (g.flags.has('map-done')) return { who, lines: ['I hung the map in the market. People stand in front of it and point.', 'I have started another. It turns out the sky has an underneath.'] };
   if (!g.flags.has('map-asked')) return { who, lines: [`Everyone draws the road. Nobody draws ${f.wildsName}, because nobody goes.`, 'I am a mapmaker with sore feet. It is not a good combination.'], choices: [
     ...begin(g, who, 'map-asked', 'The Unfinished Map', 'I will walk it for you.', 'Truly? Four places on each floor are worth marking. You will know them when you stop talking.', `Start here. Follow the path west to ${f.village.name}, and look at everything it goes around.`), bye('Another time.')] };
-  if (n >= PLACES) return { who, lines: ['All twelve. You even drew the wind on this one.', 'I had something made for whoever finished it. I did not think it would be needed so soon.'], choices: finish(g, who, 'map-done', 'Give Odalys your notes', () => { g.addWeapon('waymark'); g.gainXp(500); }, 'It is called Waymark. Every path you walked is on the blade. Do not get lost, or do. You are good at it.') };
+  if (n >= PLACES) return { who, lines: ['All sixteen. You even drew the wind on this one.', 'I had something made for whoever finished it. I did not think it would be needed so soon.'], choices: finish(g, who, 'map-done', 'Give Odalys your notes', () => { g.addWeapon('waymark'); g.gainXp(500); }, 'It is called Waymark. Every path you walked is on the blade. Do not get lost, or do. You are good at it.') };
   return { who, lines: [here >= 4 ? `You have seen everything here. I am jealous, and drawing as fast as I can.` : `${here} of 4 here, ${n} of ${PLACES} in all.`, here >= 4 ? 'The other floors have edges too.' : 'Try the places the path avoids. Paths are made by people who already knew where they were going.'] };
 }
 function nim(g: Growth, who: string): Dialogue {
   const n = g.lightsFound();
   if (g.flags.has('lights-done')) return { who, lines: ['They like you better than me. It is all right. They come home for supper.', 'The bossy one is called Pip.'] };
   if (!g.flags.has('lights-asked')) return { who, lines: ['Shh. You will scare them. Well, there are none left to scare.', 'I had nine small lights. I opened the jar so they could see the view, and they saw all of it at once.'], choices: [
-    ...begin(g, who, 'lights-asked', 'Nine Small Lights', 'Where would they go?', 'Up and down. Three on each floor. Corners, edges, and one that likes dark places where nobody goes.', 'You cannot see them on a map. They giggle, but only if you stand still.'), bye()] };
+    ...begin(g, who, 'lights-asked', 'Nine Small Lights', 'Where would they go?', 'Three in the meadows, three by the lake, three in the dark. Not on the ice, they hate cold feet. Corners, edges, and one that likes dark places where nobody goes.', 'You cannot see them on a map. They giggle, but only if you stand still.'), bye()] };
   if (n >= LIGHTS) return { who, lines: ['I can hear them in your pocket! Let me count. One, two, Pip, four...', 'They are arguing. They want to stay with you AND with me.'], choices: finish(g, who, 'lights-done', 'Open your hands', () => { g.addWeapon('nightlamp'); g.addKarma(10); g.gainXp(600); }, 'Look, they went into the sword! They say it is like a house with one very long room.', 'You have to visit. That is the rule.') };
-  return { who, lines: [n ? `${n}? I knew it. That one was always late.` : 'Did you look in the corners? They love corners.', 'One hides underground on every floor, in the room nobody notices.'] };
+  return { who, lines: [n ? `${n}? I knew it. That one was always late.` : 'Did you look in the corners? They love corners.', 'One always hides underground, in the room nobody notices.'] };
 }
 /** Three pages, one from each secret room. */
 function verses(g: Growth, who: string, ...end: string[]): Choice[] {

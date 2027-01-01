@@ -71,7 +71,7 @@ describe('telegraphs', () => {
   });
   it('damage lands exactly when the player stands inside the drawn area', () => {
     let inside = 0, outside = 0;
-    for (const floor of [1, 22, 75] as FloorId[]) {
+    for (const floor of [1, 22, 41, 75] as FloorId[]) {
       const r = rig(floor, { maxHp: 1e6 }); r.alone(); r.step(5);
       let seen: Telegraph[] = [];
       const hits = () => r.of('playerHit').length;
@@ -230,7 +230,7 @@ describe('guardians', () => {
 
 describe('crystals', () => {
   it('two heal and one warp crystal stand off the centre line and are taken on contact', () => {
-    for (const floor of [1, 22, 75] as FloorId[]) {
+    for (const floor of [1, 22, 41, 75] as FloorId[]) {
       const r = rig(floor, {}, -90), k = r.s.pickups!;
       expect(k.map((p) => p.kind).sort()).toEqual(['heal', 'heal', 'warp']);
       for (const p of k) { expect(zoneAt(p.x, p.z)).toBe('field'); expect(Math.abs(p.x)).toBeGreaterThan(5); }

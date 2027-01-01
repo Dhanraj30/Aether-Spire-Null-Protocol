@@ -15,6 +15,7 @@ const X = CAMP.x, Z = CAMP.z, TAU = Math.PI * 2, C = (r: number, g: number, b: n
 const LOOK: Record<FloorId, { low: RGB; mid: RGB; top: RGB; far: RGB; near: RGB; grass: RGB; moon: Color3; cloth: string }> = {
   1: { low: [0.36, 0.44, 0.78], mid: [0.12, 0.2, 0.52], top: [0.025, 0.05, 0.2], far: [0.17, 0.23, 0.5], near: [0.06, 0.1, 0.24], grass: [0.3, 0.46, 0.3], moon: C(0.42, 0.55, 1), cloth: '#b98a58' },
   22: { low: [0.26, 0.55, 0.64], mid: [0.07, 0.25, 0.4], top: [0.015, 0.06, 0.15], far: [0.11, 0.29, 0.38], near: [0.03, 0.12, 0.18], grass: [0.22, 0.42, 0.34], moon: C(0.36, 0.72, 0.9), cloth: '#8a9a78' },
+  41: { low: [0.5, 0.66, 0.84], mid: [0.16, 0.28, 0.52], top: [0.03, 0.07, 0.2], far: [0.34, 0.46, 0.62], near: [0.1, 0.16, 0.27], grass: [0.62, 0.7, 0.8], moon: C(0.62, 0.82, 1.05), cloth: '#a85a48' },
   75: { low: [0.46, 0.34, 0.72], mid: [0.18, 0.12, 0.42], top: [0.05, 0.03, 0.15], far: [0.24, 0.17, 0.44], near: [0.09, 0.06, 0.2], grass: [0.34, 0.33, 0.44], moon: C(0.6, 0.48, 1), cloth: '#9a6a78' },
 };
 /** Ring of stones with crossed logs; the same one stands cold in the open and burns at the camp. */

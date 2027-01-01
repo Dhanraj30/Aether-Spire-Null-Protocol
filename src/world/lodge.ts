@@ -15,6 +15,7 @@ const TAU = Math.PI * 2, GOLD = '#d8a84c';
 const LOOK: Record<FloorId, { wall: string; beam: string; roof: string; stone: RGB; flag: string; soil: RGB; light: string }> = {
   1: { wall: '#ead9b8', beam: '#7a5236', roof: '#3f6494', stone: [0.72, 0.66, 0.58], flag: '#a8332f', soil: [0.72, 0.58, 0.42], light: '#ffcf7a' },
   22: { wall: '#b9b58f', beam: '#5f4a36', roof: '#3f7564', stone: [0.5, 0.56, 0.5], flag: '#2f7f86', soil: [0.42, 0.4, 0.3], light: '#ffdc94' },
+  41: { wall: '#b7c2c6', beam: '#5a4438', roof: '#dfe8f0', stone: [0.6, 0.66, 0.72], flag: '#a8432f', soil: [0.78, 0.84, 0.9], light: '#ffcf7a' },
   75: { wall: '#8d87a0', beam: '#4a4052', roof: '#51457c', stone: [0.5, 0.48, 0.58], flag: '#6a4a9c', soil: [0.4, 0.38, 0.46], light: '#ffc070' },
 };
 /** The guild lodge of a floor: hall, yard, fire, mission board, straw dummies and standards. */

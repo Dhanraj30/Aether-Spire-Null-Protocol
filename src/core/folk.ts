@@ -39,6 +39,15 @@ export const LOOKS: Record<string, Partial<TownLook>> = {
   Rill: { fem: false, outfit: 'vest', hair: 'bob', beard: 'none', hairColor: '#3a2a22', skin: '#a56d45', main: '#4a6f8a', shirt: '#e2d8c4', legs: '#5a5046', trim: '#d8a84a', age: 0, size: 0.72 },
   Oskar: { fem: false, outfit: 'coat', hair: 'balding', beard: 'full', hairColor: '#7d7078', skin: '#e0a981', main: '#4c5a3a', shirt: '#d8ccb0', legs: '#4a4438', trim: '#a5743a', age: 0.7, size: 1.05 },
   Bea: { fem: true, outfit: 'apron', hair: 'bob', hairColor: '#8b93a3', skin: '#f3cdb0', main: '#5a4a7a', shirt: '#dcd8e4', legs: '#3a3648', trim: '#8fb0e0', age: 0.6 },
+  'Harbourmaster Sten': { fem: false, outfit: 'guard', hat: 'kettle', hair: 'short', beard: 'full', hairColor: '#b9b2a8', skin: '#e0a981', eye: '#5f86a8', main: '#2c4a63', shirt: '#6d7684', legs: '#343c48', trim: '#d8b45a', age: 0.7, size: 1.06 },
+  Liv: { fem: true, outfit: 'coat', hair: 'braid', hat: 'none', hairColor: '#e0c48a', skin: '#f6d3b6', eye: '#4c8fa8', main: '#9a4a3c', shirt: '#efe6d6', legs: '#4a4a58', trim: '#f0ead8', age: 0.2, size: 1.02 },
+  Aune: { fem: true, outfit: 'robe', hair: 'bun', hat: 'hood', hairColor: '#e6e2dc', skin: '#efc3a0', eye: '#6b7a8c', main: '#4a5f86', shirt: '#e8e2d2', legs: '#3a4252', trim: '#c98f4a', age: 1, size: 0.93 },
+  Kell: { fem: false, outfit: 'apron', hair: 'swept', beard: 'short', hairColor: '#8a3f28', skin: '#efc3a0', eye: '#4f7a6a', main: '#7a4a34', shirt: '#dfe2dc', legs: '#3f4650', trim: '#8fc4d8', age: 0.35, size: 1.04 },
+  Signe: { fem: true, outfit: 'vest', hair: 'bob', hat: 'goggles', hairColor: '#3a2c2a', skin: '#a56d45', eye: '#8a5a34', main: '#5a6f8f', shirt: '#eae4d6', legs: '#4a4048', trim: '#d8a84a', age: 0.3 },
+  Ruso: { fem: false, outfit: 'vest', hair: 'curly', hat: 'goggles', beard: 'short', hairColor: '#2c2420', skin: '#7c4f38', eye: '#8a5a34', main: '#3a6f7c', shirt: '#dcd4c2', legs: '#3a3c44', trim: '#e0a43c', age: 0.25 },
+  Ottar: { fem: false, outfit: 'coat', hair: 'balding', hat: 'beret', beard: 'full', hairColor: '#d6cfc4', skin: '#dca27c', eye: '#5b7f8c', main: '#6a5a3c', shirt: '#d8d2c0', legs: '#45423c', trim: '#8f3d2c', age: 0.9, size: 0.97 },
+  Pim: { fem: false, outfit: 'coat', hair: 'curly', beard: 'none', hairColor: '#c8944a', skin: '#f6d3b6', eye: '#4c7fa8', main: '#c4573c', shirt: '#f0e8d8', legs: '#4f5a6a', trim: '#f0ead8', age: 0, size: 0.7 },
+  Halla: { fem: true, outfit: 'dress', hair: 'long', hairColor: '#8f5b34', skin: '#f3cdb0', eye: '#4f8f8a', main: '#2f5f6a', shirt: '#efe8da', legs: '#3f4650', trim: '#e8dcc0', age: 0.4 },
   Ansel: { fem: false, outfit: 'robe', hair: 'swept', hat: 'hood', beard: 'short', hairColor: '#26242c', skin: '#8a5636', main: '#3a3a5c', shirt: '#cfd0dc', legs: '#2c2c3c', trim: '#c9a24e', age: 0.4 },
 };
 /** Regulars of the Climbers' Hall. */
@@ -78,6 +87,12 @@ export const MORE: Record<FloorId, NpcSpawn[]> = {
     { archetype: 'townsfolk', name: 'Hanne', x: 5, z: -84, yaw: -1.2, walk: [{ x: -5, z: -86 }, { x: -4, z: -72 }, { x: 5, z: -70 }] },
     { archetype: 'townsfolk', name: 'Rill', x: -3, z: -80, yaw: 1, walk: [{ x: 4, z: -76 }, { x: 0, z: -66 }], pace: 2.2 },
     { archetype: 'townsfolk', name: 'Oskar', x: 3.8, z: -65, yaw: -2.4 },
+  ],
+  41: [
+    { archetype: 'townsfolk', name: 'Ruso', x: 5.5, z: -65.5, yaw: -2.4 },
+    { archetype: 'townsfolk', name: 'Ottar', x: -4.5, z: -84, yaw: 1.1, walk: [{ x: 4, z: -87 }, { x: 5, z: -73 }, { x: -4, z: -66 }] },
+    { archetype: 'townsfolk', name: 'Pim', x: 3, z: -80, yaw: 1, walk: [{ x: -3, z: -74 }, { x: 1, z: -64 }, { x: 5, z: -70 }], pace: 2.2 },
+    { archetype: 'townsfolk', name: 'Halla', x: -78, z: -66, yaw: -0.6, walk: [{ x: -85, z: -68 }, { x: -86, z: -60 }, { x: -78, z: -60 }] },
   ],
   75: [
     { archetype: 'townsfolk', name: 'Bea', x: 5, z: -80, yaw: -1.4 },

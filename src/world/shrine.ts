@@ -16,6 +16,7 @@ const X = SHRINE.x, Z = SHRINE.z, TAU = Math.PI * 2, WALL = SHRINE.r + 1.6, C = 
 const LOOK: Record<FloorId, { style: 'ember' | 'sunken' | 'bells'; stone: string; rock: string; gem: Color3; sword: RGB; beam: Color3; foot: RGB; fog: Color3; mist: Color3 }> = {
   1: { style: 'ember', stone: '#b79a78', rock: '#6f6a66', gem: C(0.34, 0.86, 0.95), sword: [1, 0.86, 0.5], beam: C(0.42, 0.86, 0.9), foot: [1, 0.5, 0.16], fog: C(0.045, 0.1, 0.12), mist: C(0.2, 0.4, 0.43) },
   22: { style: 'sunken', stone: '#8fa39a', rock: '#4f6a6c', gem: C(0.3, 0.95, 0.85), sword: [0.55, 0.95, 1], beam: C(0.38, 0.92, 0.95), foot: [1, 0.6, 0.24], fog: C(0.03, 0.12, 0.14), mist: C(0.18, 0.44, 0.46) },
+  41: { style: 'sunken', stone: '#a9c2d2', rock: '#6f93ac', gem: C(0.5, 0.86, 1.15), sword: [0.62, 0.86, 1.1], beam: C(0.5, 0.82, 1.1), foot: [1, 0.66, 0.32], fog: C(0.05, 0.12, 0.2), mist: C(0.3, 0.48, 0.64) },
   75: { style: 'bells', stone: '#8f8aa0', rock: '#4a4a62', gem: C(0.62, 0.46, 1.1), sword: [0.78, 0.62, 1], beam: C(0.5, 0.6, 1.05), foot: [1, 0.48, 0.3], fog: C(0.045, 0.05, 0.12), mist: C(0.24, 0.27, 0.48) },
 };
 

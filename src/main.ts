@@ -12,7 +12,7 @@ import type { DungeonWorld } from './world/dungeon';
 import { gfx } from './render/gfx';
 import { Pace } from './render/pace';
 import { skyLight } from './render/skylight';
-import { setWeather } from './render/weather';
+import { setWeather, weatherNow } from './render/weather';
 import { VIEWS, VIEW_NAME, ViewCamera, type ViewMode } from './core/viewcam';
 import { diorama } from './core/diorama';
 import { LensPanel } from './ui/lenspanel';
@@ -59,7 +59,7 @@ import { createSky } from './world/sky';
 import { skyImage } from './world/skyimage';
 
 const SAVE = 'aether-spire.save.v1';
-const FLOOR_FILES = import.meta.glob<Record<string, BuildFloor>>('./world/floor{1,22,75}.ts');
+const FLOOR_FILES = import.meta.glob<Record<string, BuildFloor>>('./world/floor{1,22,41,75}.ts');
 const loadFloor = async (f: FloorId) => (await FLOOR_FILES[`./world/floor${f}.ts`]())[`buildFloor${f}`];
 const STILL: MoveAxes = { x: 0, y: 0, look: 0, sprint: false };
 
@@ -241,7 +241,9 @@ function cookMenu() {
     ...(Object.keys(MEALS) as MealId[]).map((k) => ({ label: c.recipe(k), pick: () => { ui.say(c.cook(k) ? { who: growth.partnerName, lines: [MEALS[k].line] } : { who: 'The pot', lines: ['There is not enough for that. What the creatures of each floor drop goes in here.'] }); campNext = campMenu; save(); } })),
     { label: 'Back', pick: () => { campNext = campMenu; } }] });
 }
-function standUp() { for (const e of [sim!.state.player, sim!.state.partner]) (e as { seated?: boolean }).seated = false; camp?.setInside(false); skyLight.amount = 1; if (atCamp) sim!.place(atCamp.x, atCamp.z, atCamp.yaw); atCamp = null; campNext = null; }
+/** The weather a floor always has: snow on the frozen harbour, clear sky elsewhere. */
+const homeWeather = () => { const snow = floor === 41 && !inside && !indoors && !inChamber; setWeather(snow ? 'snow' : 'clear', snow ? 0.45 : 0, 0); };
+function standUp() { for (const e of [sim!.state.player, sim!.state.partner]) (e as { seated?: boolean }).seated = false; camp?.setInside(false); skyLight.amount = 1; homeWeather(); if (atCamp) sim!.place(atCamp.x, atCamp.z, atCamp.yaw); atCamp = null; campNext = null; }
 async function leaveCamp() {
   if (busy || !atCamp) return; busy = true; input.setEnabled(false); await fade(1);
   standUp(); gcam.snap(sim!.state.player); chase.reset(); view.reset(); syncActors(0, 0); save(); intents = []; busy = false; input.setEnabled(true); await fade(0);
@@ -294,6 +296,7 @@ function goInside() {
   if (now !== inside) { inside = now; dungeon?.setInside(now); }
   if (room !== indoors) { indoors = room; hall!.setInside(true); }
   if (chamber !== inChamber) { inChamber = chamber; shrine!.setInside(true); }
+  if (floor === 41 && !atCamp && (weatherNow.snow > 0) === (inside || indoors || inChamber)) homeWeather(); // no snow under a roof
   skyLight.amount = now || room || chamber ? 0 : 1;
 }
 /** One of the three stones before the sealed door. */
@@ -388,7 +391,7 @@ async function travel(f: FloorId) {
   coop.bind(sim, f); coopFloor = f; buildNav(); sealGate();
   if (coop.guest ? coop.place?.cleared : growth.state.cleared.includes(f)) world.setCleared(true);
   await loading.during(models, 0.45, 0.78, () => modelShare.done / modelShare.all); await Promise.all((['hero', 'vanguard'] as const).map((w) => dress(w, growth.state.look[w]))); skyPic = await skyImage(stage, f); await loading.step(0.86, 'Lighting the lamps');
-  gcam.snap(sim.state.player); chase.reset(); view.reset(); scene.activeCamera = gcam.cam; skyLight.amount = 1; setWeather('clear', 0, 0); rainIn = 70; raining = false; audio.setRain(0);
+  gcam.snap(sim.state.player); chase.reset(); view.reset(); scene.activeCamera = gcam.cam; skyLight.amount = 1; homeWeather(); rainIn = 70; raining = false; audio.setRain(0);
   syncActors(0, 0); loading.to(0.93);
   await scene.whenReadyAsync();
   busy = false; pace.rest(5); input.setEnabled(true); mood(); canvas.focus();
@@ -401,7 +404,7 @@ async function travel(f: FloorId) {
 function mood() {
   if (!sim) return;
   const s = sim.state;
-  audio.setMood(s.bossActive ? (`boss${floor}` as 'boss1' | 'boss22' | 'boss75') : s.zone === 'town' ? 'town' : 'field', floor);
+  audio.setMood(s.bossActive ? (`boss${floor}` as 'boss1' | 'boss22' | 'boss41' | 'boss75') : s.zone === 'town' ? 'town' : 'field', floor);
 }
 
 let title: { hide(): void } | null = null;
@@ -436,7 +439,7 @@ async function begin() {
   await audio.unlock();
   title?.hide();
   // For trying things out: ?go=bamboo starts at that place, ?floor=22 on that floor.
-  const ask = new URLSearchParams(location.search), spot = SPOTS[ask.get('go') ?? ''], start = spot?.[0] ?? Number(ask.get('floor')), to: FloorId = start === 22 || start === 75 ? start : 1;
+  const ask = new URLSearchParams(location.search), spot = SPOTS[ask.get('go') ?? ''], start = spot?.[0] ?? Number(ask.get('floor')), to: FloorId = start === 22 || start === 41 || start === 75 ? start : 1;
   await loading.open(to, 'Opening the gate');
   mirror?.dispose(); mirror = null;
   titleScene?.dispose(); titleScene = null;
@@ -467,7 +470,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && pla
 
 /** Showers come and go on the open floors; the seventy-fifth is roofed. */
 function weatherTurn(dt: number) {
-  if (floor === 75 || (rainIn -= dt) > 0) return; const wet = Math.random() < (raining ? 0 : floor === 1 ? 0.35 : 0.55); raining = wet;
+  if (floor === 75 || floor === 41 || (rainIn -= dt) > 0) return; const wet = Math.random() < (raining ? 0 : floor === 1 ? 0.35 : 0.55); raining = wet;
   const how = wet ? 0.45 + Math.random() * 0.45 : 0; setWeather(wet ? 'rain' : 'clear', how, 9); audio.setRain(how); rainIn = wet ? 50 + Math.random() * 50 : 80 + Math.random() * 90;
 }
 /** A hidden window draws nothing, but the friends' fight must go on: a clock of its own keeps it moving. */

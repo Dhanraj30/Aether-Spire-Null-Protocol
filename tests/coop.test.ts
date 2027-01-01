@@ -59,6 +59,10 @@ describe('fighting together', () => {
     for (let t = 0; t < 90 && host.s.bossActive; t++) run(all, 1, () => { for (const q of all) if (!q.s.playerDown) q.s.player.hp = Math.min(q.s.player.hp, 1); }); expect(host.s.bossActive).toBe(false); expect(host.boss.hp).toBe(host.boss.maxHp);
   });
   it('on floor 75 the doors close with everybody inside', () => { const { host, guest, all } = meet(75); host.sim.place(0, -72, 0); guest.sim.place(0, -6, 0); run(all, 2, () => whole(host, guest)); for (const q of all) { expect(q.s.sealed).toBe(true); expect(q.s.player.z).toBeGreaterThan(-18); expect(q.seen.sealed).toBe(1); } });
+  it('on floor 41 both stand before the giant, and the guest can finish it', () => {
+    const { host, guest, all } = meet(41); host.sim.place(0, -6, 0); guest.sim.place(1, -7, 0); run(all, 1.5, () => whole(host, guest)); for (const q of all) { expect(q.s.bossActive).toBe(true); expect(q.boss.archetype).toBe(host.boss.archetype); } expect(guest.boss.maxHp).toBe(host.boss.maxHp);
+    host.boss.hp = 4; run(all, 30, () => whole(host, guest), (q) => (q === guest ? [cut] : [])); for (const q of all) { expect(q.boss.alive).toBe(false); expect(q.seen.floorCleared).toBe(1); }
+  });
   it('a guest may send the host to wake a hunting ground', () => { const { host, guest, all } = meet(), m = mobs(host)[0]; m.alive = false; run(all, 0.5); expect(mobs(guest)[0].alive).toBe(false); guest.sim.wake(m.x, m.z, 6); run(all, 0.5); expect(m.alive).toBe(true); expect(mobs(guest)[0].alive).toBe(true); });
 });
 
@@ -75,7 +79,7 @@ describe('what strangers send', () => {
   });
   it('cannot break a running game', () => {
     const host = side('Asha', 1), [a, b] = pair(); host.coop.welcome(a); const junk = [null, 1, 'x', [], {}, { k: 'hi' }, { k: 'd', floor: 1, d: { k: 'hit', f: 0, n: 2000, slot: 0 } }, { k: 's', floor: 1, me: [good, 'x', null] }, { k: 'place', place: { floor: 99 } }]; for (const j of junk) b.send(j); run([host], 1); const hp = mobs(host).map((m) => m.hp); expect(hp).toEqual(mobs(side('y', 1)).map((m) => m.hp));
-    b.send({ k: 'hi', v: 1, card: {} }); b.send({ k: 's', floor: 1, me: [packBody(e, 0, 1)] }); for (const j of junk) b.send(j); b.send({ k: 'd', floor: 1, d: { k: 'finish', done: true } }); run([host], 1); expect(host.boss.alive).toBe(true); expect(host.s.entities.every((q) => Number.isFinite(q.x + q.z + q.hp))).toBe(true);
+    b.send({ k: 'hi', v: 2, card: {} }); b.send({ k: 's', floor: 1, me: [packBody(e, 0, 1)] }); for (const j of junk) b.send(j); b.send({ k: 'd', floor: 1, d: { k: 'finish', done: true } }); run([host], 1); expect(host.boss.alive).toBe(true); expect(host.s.entities.every((q) => Number.isFinite(q.x + q.z + q.hp))).toBe(true);
   });
   const SDP = ['v=0', 'a=candidate:1 1 udp 2122260223 0b2c7b1e-1111-4222-8333-123456789abc.local 50123 typ host generation 0', 'a=candidate:2 1 tcp 1 10.0.0.2 9 typ host', 'a=ice-ufrag:AbCd', 'a=ice-pwd:abcdefghijklmnopqrstuvwx', 'a=fingerprint:sha-256 ' + Array(32).fill('AB').join(':'), ''].join('\r\n');
   it('a short code may be typed carelessly', () => { expect(tidyCode(' abcd-2345 ')).toBe('ABCD2345'); expect(tidyCode(showCode('ABCD2345'))).toBe('ABCD2345'); for (const bad of ['', 'ABCD', 'ABCD-234O', 'ABCD-23456', '<b>12345']) expect(tidyCode(bad)).toBe(null); });

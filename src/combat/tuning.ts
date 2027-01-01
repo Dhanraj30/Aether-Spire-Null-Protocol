@@ -87,6 +87,11 @@ export const ATTACKS: Record<string, AttackDef> = {
     strikes: [{ delay: 0, lead: 1, shape: 'line', at: 'self', width: 1.3, length: 7, dmg: 12, track: 0.25 }] },
   bogStomp: { key: 'bogStomp', id: 'swipe', windup: 1.05, dur: 0.35, recover: 0.9, min: 0, max: 2.6, weight: 3,
     strikes: [{ delay: 0, lead: 1.05, shape: 'circle', at: 'self', radius: 3, dmg: 14 }] },
+  // floor 41 mob
+  wolfBite: { key: 'wolfBite', id: 'swipe', windup: 0.95, dur: 0.36, recover: 0.75, min: 0, max: 2.7, weight: 3,
+    strikes: [{ delay: 0, lead: 0.95, shape: 'cone', at: 'self', radius: 3, angle: 80 * rad, dmg: 13, track: 0.25 }] },
+  wolfPounce: { key: 'wolfPounce', id: 'swipe', windup: 1.05, dur: 0.4, recover: 1, min: 2.5, max: 7.5, weight: 3, leap: true,
+    strikes: [{ delay: 0, lead: 1.05, shape: 'circle', at: 'target', radius: 2, dmg: 15, track: 0.25 }] },
   // floor 75 mob
   wispArc: { key: 'wispArc', id: 'swipe', windup: 0.95, dur: 0.45, recover: 0.8, min: 0, max: 3, weight: 3,
     strikes: [{ delay: 0, lead: 0.95, shape: 'cone', at: 'self', radius: 3.4, angle: 120 * rad, dmg: 9, hits: 2, gap: 0.26, track: 0.2 }] },
@@ -104,6 +109,13 @@ export const ATTACKS: Record<string, AttackDef> = {
     strikes: [
       { delay: 0, lead: 1.15, shape: 'circle', at: 'target', radius: 2.2, dmg: 18, track: 0.3, projectile: 'spit' },
       { delay: 0.45, lead: 1, shape: 'circle', at: 'near', radius: 2.2, dmg: 18, projectile: 'spit' },
+    ] },
+  bearMaul: { key: 'bearMaul', id: 'swipe', windup: 1, dur: 0.6, recover: 0.9, min: 0, max: 3.8, weight: 4,
+    strikes: [{ delay: 0, lead: 1, shape: 'cone', at: 'self', radius: 4.6, angle: 130 * rad, dmg: 12, hits: 2, gap: 0.3, track: 0.25 }] },
+  bearCrash: { key: 'bearCrash', id: 'swipe', windup: 1.2, dur: 0.7, recover: 1.3, min: 0, max: 8, weight: 3,
+    strikes: [
+      { delay: 0, lead: 1.2, shape: 'circle', at: 'self', radius: 3.6, dmg: 22, heavy: true },
+      { delay: 0.5, lead: 1, shape: 'ring', at: 'self', inner: 3.6, radius: 7, dmg: 14 },
     ] },
   huskReap: { key: 'huskReap', id: 'swipe', windup: 1, dur: 0.55, recover: 0.9, min: 0, max: 4, weight: 4,
     strikes: [{ delay: 0, lead: 1, shape: 'cone', at: 'self', radius: 5, angle: 140 * rad, dmg: 13, hits: 2, gap: 0.3, track: 0.25 }] },
@@ -141,6 +153,29 @@ export const ATTACKS: Record<string, AttackDef> = {
       { delay: 1.2, lead: 1.1, shape: 'ring', at: 'self', inner: 9, radius: 14, dmg: 18 },
     ] },
 
+  // Colossus: slow, wide and heavy. What he breaks off lands somewhere else a moment later.
+  crush: { key: 'crush', id: 'crush', windup: 1.25, dur: 0.6, recover: 1.1, min: 0, max: 5.5, weight: 5,
+    strikes: [{ delay: 0, lead: 1.25, shape: 'cone', at: 'self', radius: 7, angle: 110 * rad, dmg: 27, heavy: true, track: 0.35 }] },
+  spires: { key: 'spires', id: 'spires', windup: 1.15, dur: 0.9, recover: 0.9, min: 2.5, max: 40, weight: 4,
+    strikes: [
+      { delay: 0, lead: 1.15, shape: 'line', at: 'self', width: 2.6, length: 15, dmg: 23, track: 0.3 },
+      { delay: 0.7, lead: 1, shape: 'circle', at: 'target', radius: 2.6, dmg: 20 },
+    ] },
+  hail: { key: 'hail', id: 'hail', windup: 1.1, dur: 1.3, recover: 0.9, min: 3, max: 40, weight: 3,
+    strikes: [
+      { delay: 0, lead: 1.1, shape: 'circle', at: 'target', radius: 2.4, dmg: 18, projectile: 'spit', track: 0.2 },
+      { delay: 0.3, lead: 1.1, shape: 'circle', at: 'near', radius: 2.4, dmg: 18, projectile: 'spit' },
+      { delay: 0.6, lead: 1.1, shape: 'circle', at: 'target', radius: 2.4, dmg: 18, projectile: 'spit' },
+      { delay: 0.9, lead: 1.1, shape: 'circle', at: 'near', radius: 2.4, dmg: 18, projectile: 'spit' },
+    ] },
+  quake: { key: 'quake', id: 'quake', windup: 1.25, dur: 1.2, recover: 1.2, min: 0, max: 12, weight: 3,
+    strikes: [
+      { delay: 0, lead: 1.25, shape: 'circle', at: 'self', radius: 4.6, dmg: 27, heavy: true },
+      { delay: 0.85, lead: 1.1, shape: 'ring', at: 'self', inner: 4.6, radius: 10, dmg: 21 },
+    ] },
+  ram: { key: 'ram', id: 'ram', windup: 1.2, dur: 0.65, recover: 1.3, min: 5, max: 40, weight: 3,
+    strikes: [{ delay: 0, lead: 1.2, shape: 'line', at: 'self', width: 3.4, length: 13, dmg: 27, heavy: true, sweep: true, track: 0.35 }] },
+
   // Sentinel
   greatcut: { key: 'greatcut', id: 'greatcut', windup: 1.1, dur: 0.75, recover: 0.8, min: 0, max: 5.5, weight: 5,
     strikes: [{ delay: 0, lead: 1.1, shape: 'cone', at: 'self', radius: 6.8, angle: 145 * rad, dmg: 16, hits: 2, gap: 0.34, heavy: true, track: 0.3 }] },
@@ -164,9 +199,11 @@ export interface MobDef { hp: number; radius: number; speed: number; aggro: numb
 export const MOBS: Partial<Record<Archetype, MobDef>> = {
   shardling:  { hp: 28,  radius: 0.6,  speed: 2.9, aggro: 8.5, leash: 17, gap: [1.0, 2.0], range: 1.9, attacks: ['shardSwipe', 'shardLeap'] },
   bogcrawler: { hp: 56,  radius: 0.8,  speed: 2.4, aggro: 8.5, leash: 17, gap: [1.0, 2.1], range: 2.0, attacks: ['bogTongue', 'bogStomp'] },
+  rimewolf:   { hp: 70,  radius: 0.7,  speed: 3.6, aggro: 9,   leash: 18, gap: [0.9, 1.9], range: 2.1, attacks: ['wolfBite', 'wolfPounce'] },
   gravewisp:  { hp: 84,  radius: 0.55, speed: 3.3, aggro: 9.5, leash: 18, gap: [0.9, 1.8], range: 2.2, attacks: ['wispArc', 'wispHalo'] },
   cragstag:    { hp: 190, radius: 0.95, speed: 3.6, aggro: 9, leash: 20, gap: [0.9, 1.7], range: 2.8, attacks: ['stagSweep', 'stagCharge'] },
   lanternmoth: { hp: 330, radius: 0.8,  speed: 3.4, aggro: 9, leash: 20, gap: [0.8, 1.6], range: 3.2, attacks: ['mothDust', 'mothFlare'] },
+  hoarbear:    { hp: 425, radius: 1.1,  speed: 3.1, aggro: 9, leash: 20, gap: [0.9, 1.6], range: 3.0, attacks: ['bearMaul', 'bearCrash'] },
   oathhusk:    { hp: 520, radius: 0.8,  speed: 3.0, aggro: 9, leash: 20, gap: [0.8, 1.5], range: 3.0, attacks: ['huskReap', 'huskVow'] },
 };
 /** Seconds between path queries per walker; sooner only when a corner is reached. */
@@ -195,6 +232,10 @@ export const BOSSES: Partial<Record<Archetype, BossDef>> = {
     { at: 1,   gap: [0.9, 1.6], speed: 2.6, dmg: 1.83,   weights: { tail: 5, spit: 4, tideLunge: 4, wave: 2 } },
     { at: 0.5, gap: [0.6, 1.2], speed: 3.2, dmg: 1.98, weights: { tail: 4, spit: 3, tideLunge: 3, wave: 6 } },
   ] },
+  colossus: { radius: 1.7, range: 3.4, turn: 3.2, phases: [
+    { at: 1,   gap: [1.0, 1.7], speed: 2.3, dmg: 2.2, weights: { crush: 5, spires: 4, hail: 2, quake: 2 } },
+    { at: 0.5, gap: [0.6, 1.2], speed: 3.0, dmg: 2.4, weights: { crush: 4, spires: 4, hail: 3, quake: 4, ram: 4 } },
+  ] },
   sentinel: { radius: 1.15, range: 3, turn: 4.5, phases: [
     { at: 1,    gap: [0.9, 1.5], speed: 2.9, dmg: 1.62,    weights: { greatcut: 5, pierce: 4, nova: 1 } },
     { at: 0.66, gap: [0.7, 1.2], speed: 3.3, dmg: 1.76, weights: { greatcut: 4, pierce: 3, nova: 3, cage: 3 } },
@@ -217,5 +258,5 @@ export const ELDER = { hp: 5, size: 1.6 };
 /** A rare beast or an elder is worth this many ordinary ones. */
 export const RARE_XP = 5;
 export const FLOOR_XP: Record<FloorId, { mob: number; boss: number }> = {
-  1: { mob: 26, boss: 260 }, 22: { mob: 48, boss: 480 }, 75: { mob: 80, boss: 900 },
+  1: { mob: 26, boss: 260 }, 22: { mob: 48, boss: 480 }, 41: { mob: 64, boss: 680 }, 75: { mob: 80, boss: 900 },
 };

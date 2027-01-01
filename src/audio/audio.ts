@@ -9,14 +9,14 @@ import { SFX, type Material, type SfxName, type Weight } from './sfx';
 import { spoken } from './spoken';
 import type { SoundSpot, SpotKind } from './spots';
 
-export type Mood = 'title' | 'town' | 'field' | 'boss1' | 'boss22' | 'boss75' | 'victory';
+export type Mood = 'title' | 'town' | 'field' | 'boss1' | 'boss22' | 'boss41' | 'boss75' | 'victory';
 const WEIGHT: Record<AttackId, Weight> = {
   swipe: 'light', flurry: 'light', spin: 'light', tail: 'light', lunge: 'light', pierce: 'light', riposte: 'light',
-  cleave: 'heavy', slam: 'heavy', charge: 'heavy', greatcut: 'heavy', wave: 'heavy', spit: 'magic', nova: 'magic', cage: 'trap',
+  crush: 'heavy', quake: 'heavy', ram: 'heavy', spires: 'heavy', hail: 'magic', cleave: 'heavy', slam: 'heavy', charge: 'heavy', greatcut: 'heavy', wave: 'heavy', spit: 'magic', nova: 'magic', cage: 'trap',
 };
-const MATERIAL: Partial<Record<Archetype, Material>> = { shardling: 'crystal', bogcrawler: 'wet', gravewisp: 'spirit', cragstag: 'crystal', lanternmoth: 'spirit', oathhusk: 'metal', leviathan: 'wet', ignis: 'metal', sentinel: 'metal' };
+const MATERIAL: Partial<Record<Archetype, Material>> = { shardling: 'crystal', bogcrawler: 'wet', gravewisp: 'spirit', cragstag: 'crystal', lanternmoth: 'spirit', oathhusk: 'metal', rimewolf: 'wet', hoarbear: 'wet', colossus: 'crystal', leviathan: 'wet', ignis: 'metal', sentinel: 'metal' };
 export function themeFor(mood: Mood, floor: FloorId): ThemeId {
-  if (mood === 'town' || mood === 'field') return floor === 1 ? 'town' : floor === 22 ? 'lake' : 'nave';
+  if (mood === 'town' || mood === 'field') return floor === 1 ? 'town' : floor === 22 ? 'lake' : floor === 41 ? 'harbour' : 'nave';
   return mood;
 }
 const ALIAS: Record<string, SpotKind | undefined> = { stream: 'stream', cascade: 'fall', hens: 'hens', wheat: 'wheat', leaves: 'leaves', windmill: 'leaves', 'upland-wind': 'leaves' };
@@ -99,7 +99,7 @@ export class GameAudio {
       if (this.amb) { this.amb.release(2); this.old.push({ drop: this.amb.drop.bind(this.amb), at: t + 5 }); }
       this.amb = new Ambience(g, this.floor, t); this.amb.extra = this.extra;
     }
-    g.hall(this.floor === 1 ? 0 : this.floor === 22 ? 1 : 2);
+    g.hall(this.floor === 1 ? 0 : this.floor === 22 || this.floor === 41 ? 1 : 2);
   }
   private tick = (): void => {
     const g = this.g, c = this.ctx; if (!g || !c || c.state !== 'running') return;

@@ -10,7 +10,7 @@ import { num, packDeed, packMark, packShot, readAll, readBody, readDeed, readMar
 export interface Card { name: string; names: [string, string]; looks: [LeadLook, LeadLook] }
 export interface Place { floor: FloorId; gate: boolean; cleared: boolean }
 interface Peer { id: string; link: Link; card: Card | null; heard: number }
-const VERSION = 1, EVERY = 1 / 20, SILENT = 15, WHO: Who[] = ['hero', 'vanguard'];
+const VERSION = 2, EVERY = 1 / 20, SILENT = 15, WHO: Who[] = ['hero', 'vanguard'];
 export function readCard(v: unknown): Card { const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>, n = Array.isArray(o.names) ? o.names : [], l = Array.isArray(o.looks) ? o.looks : []; return { name: tidyName(o.name, 'Friend'), names: [tidyName(n[0], 'Kael'), tidyName(n[1], 'Lyra')], looks: [tidyLook(l[0], WHO[0]), tidyLook(l[1], WHO[1])] }; }
 
 /** A session with friends. One is the host; the others talk only to the host, who passes on what the rest must know. */

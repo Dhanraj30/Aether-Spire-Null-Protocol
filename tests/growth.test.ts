@@ -51,7 +51,7 @@ describe('growth', () => {
   it('every townsperson on every floor has something to say in every mood', () => {
     for (const karma of [-90, -20, 10, 80]) for (const cleared of [false, true]) {
       const { bus, g } = setup();
-      if (cleared) for (const f of [1, 22, 75] as const) bus.emit('floorCleared', { floor: f });
+      if (cleared) for (const f of [1, 22, 41, 75] as const) bus.emit('floorCleared', { floor: f });
       g.addKarma(karma - g.state.karmaValue);
       for (const f of Object.values(FLOORS)) for (const n of f.npcs) {
         const d = g.dialogue(n.name); expect(d.who).toBe(n.name); expect(d.lines.join('').length).toBeGreaterThan(15);

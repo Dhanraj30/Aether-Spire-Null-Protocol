@@ -13,15 +13,15 @@ if (Q.get('dark')) { stage.sun.intensity = 0.6; stage.sun.diffuse = Color3.FromH
 if (Q.get('front')) stage.sun.direction = new Vector3(-0.45, -0.7, 0.6).normalize();
 const tex = painted(scene, 'tiles', 512, (c, s) => { c.fillStyle = '#b39a7c'; c.fillRect(0, 0, s, s); for (let i = 0; i < 400; i++) { c.fillStyle = `rgba(${Math.random() < 0.5 ? '90,60,50' : '255,230,190'},.08)`; c.fillRect(Math.random() * s, Math.random() * s, 60, 24); } c.strokeStyle = '#7d6856'; c.lineWidth = 4; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) c.strokeRect(i * 128 + (j & 1) * 64, j * 128, 128, 128); }, 14);
 const g = MeshBuilder.CreateGround('g', { width: 90, height: 90 }, scene); g.material = toon(scene, 'g', Q.get('dark') ? '#50506a' : '#ffffff', { map: tex, rim: 0 }); g.receiveShadows = true;
-const boss = ['ignis', 'leviathan', 'sentinel'].includes(who);
+const boss = ['ignis', 'leviathan', 'sentinel', 'colossus'].includes(who);
 const ent = (x: number, z: number, yaw: number, ph = phase): Entity => ({ id: 1, kind: 'boss', archetype: who, name: who, x, z, yaw, speed: 0, strafe: 0, hp: 1, maxHp: 1, alive: true, radius: 1, phase: ph, dual: false, action: { name: 'idle', t: 0, dur: 1, seq: 0 } });
 let clock = 0;
 const DT = 1 / 60;
 interface Rec { v: ActorView; e: Entity }
 const run = (r: Rec, name: ActionName, dur: number, until: number, variant?: string) => { const a = r.e.action; a.name = name; a.dur = dur; a.variant = variant; a.t = 0; a.seq++; for (let t = 0; t <= until + 1e-6; t += DT) { a.t = Math.min(t, dur); clock += DT; r.v.sync(r.e, DT, clock); } a.t = Math.min(until, dur); r.v.sync(r.e, 0.0001, clock); };
 const make = (x: number, z: number, yaw = 0, ph = phase): Rec => { const r = { v: createMonster(stage, who), e: ent(x, z, yaw, ph) }; run(r, 'idle', 1, 1); return r; };
-const DUR: Record<string, [number, number]> = { cleave: [1.15, 0.4], slam: [1.3, 0.5], charge: [1.2, 0.6], flurry: [0.95, 1.2], spin: [1, 1.05], tail: [1.1, 0.7], spit: [1.05, 0.9], lunge: [1.15, 0.55], wave: [1.1, 1.4], greatcut: [1.1, 0.75], pierce: [1, 0.5], nova: [1.15, 1.1], riposte: [0.92, 0.35], cage: [1.2, 1.2], swipe: [0.95, 0.35], swipeB: [1.08, 0.35] };
-const ATT: Record<string, string> = { ignis: phase > 1 ? 'flurry,spin,charge' : 'cleave,slam,charge', leviathan: 'tail,spit,lunge,wave', sentinel: 'greatcut,pierce,nova,riposte,cage', shardling: 'swipe,swipeB', bogcrawler: 'swipe,swipeB', gravewisp: 'swipe,swipeB' };
+const DUR: Record<string, [number, number]> = { cleave: [1.15, 0.4], slam: [1.3, 0.5], charge: [1.2, 0.6], flurry: [0.95, 1.2], spin: [1, 1.05], tail: [1.1, 0.7], spit: [1.05, 0.9], lunge: [1.15, 0.55], wave: [1.1, 1.4], greatcut: [1.1, 0.75], pierce: [1, 0.5], nova: [1.15, 1.1], riposte: [0.92, 0.35], cage: [1.2, 1.2], crush: [1.25, 0.6], spires: [1.15, 0.9], hail: [1.1, 1.3], quake: [1.25, 1.2], ram: [1.2, 0.65], swipe: [0.95, 0.35], swipeB: [1.08, 0.35] };
+const ATT: Record<string, string> = { ignis: phase > 1 ? 'flurry,spin,charge' : 'cleave,slam,charge', leviathan: 'tail,spit,lunge,wave', sentinel: 'greatcut,pierce,nova,riposte,cage', colossus: 'crush,spires,hail,quake,ram', shardling: 'swipe,swipeB', bogcrawler: 'swipe,swipeB', gravewisp: 'swipe,swipeB' };
 const S = boss ? 1 : 0.36, FY = +(Q.get('yaw') ?? 0);
 const trails = (r: Rec) => { for (const b of r.v.blades()) { const l = CreateLineSystem('l', { lines: [[b.base.clone(), b.tip.clone()]] }, scene); l.color = Color3.FromHexString('#00ff66'); } };
 let live: Rec[] = [];

@@ -8,7 +8,7 @@ import type { GuildState } from '../growth/guild';
 import type { LeadLook, Who } from './look';
 export interface V2 { x: number; z: number }
 
-export type FloorId = 1 | 22 | 75;
+export type FloorId = 1 | 22 | 41 | 75;
 export type ZoneId = 'town' | 'field' | 'arena';
 
 // ---------- input ----------
@@ -44,9 +44,9 @@ export type SkillId = 'basic' | 'heavy' | 'slash' | 'zed' | 'circle' | 'cross' |
 export type EntityKind = 'player' | 'partner' | 'mob' | 'boss' | 'npc' | 'ally';
 export type Archetype =
   | 'hero' | 'vanguard'
-  | 'shardling' | 'bogcrawler' | 'gravewisp'          // mobs for floors 1, 22, 75
-  | 'cragstag' | 'lanternmoth' | 'oathhusk'           // rare beasts of the wilds, floors 1, 22, 75
-  | 'ignis' | 'leviathan' | 'sentinel'                // guardians
+  | 'shardling' | 'bogcrawler' | 'rimewolf' | 'gravewisp'   // mobs for floors 1, 22, 41, 75
+  | 'cragstag' | 'lanternmoth' | 'hoarbear' | 'oathhusk'   // rare beasts of the wilds, floors 1, 22, 41, 75
+  | 'ignis' | 'leviathan' | 'colossus' | 'sentinel'   // guardians
   | 'smith' | 'merchant' | 'townsfolk' | 'guard' | 'climber';
 /** Actors turn (action.name, action.t / action.dur, action.variant) into a pose. */
 export type ActionName =
@@ -61,6 +61,7 @@ export type AttackId =
   | 'swipe'                                              // mobs
   | 'cleave' | 'slam' | 'charge' | 'flurry' | 'spin'     // ignis: cleave/slam/charge = axe, flurry/spin = blades
   | 'tail' | 'spit' | 'lunge' | 'wave'                   // leviathan
+  | 'crush' | 'spires' | 'hail' | 'quake' | 'ram'         // colossus
   | 'greatcut' | 'pierce' | 'nova' | 'riposte' | 'cage'; // sentinel
 export interface ActionState { name: ActionName; t: number; dur: number; variant?: string; seq: number }
 export interface Entity {

@@ -10,12 +10,12 @@ import type { ActionName, Entity } from '../src/core/types';
 import { Post } from '../src/fx/post';
 import type { ActorView } from '../src/actors/types';
 const Q = new URLSearchParams(location.search), num = (k: string, d: number) => +(Q.get(k) ?? d), who = (Q.get('who') ?? 'cragstag') as MonsterKind, size = num('size', 1), hill = num('hill', 0), DT = 1 / 60;
-const FLOOR: Record<string, 1 | 22 | 75> = { cragstag: 1, shardling: 1, lanternmoth: 22, bogcrawler: 22, oathhusk: 75, gravewisp: 75 }, floor = FLOOR[who] ?? 1;
-const { stage, cam, ready } = bench(), { scene } = stage; scene.clearColor = Color4.FromHexString((Q.get('bg') ?? { 1: '#a8cfe8', 22: '#8fb0a8', 75: '#262c4c' }[floor]) + 'ff');
+const FLOOR: Record<string, 1 | 22 | 41 | 75> = { rimewolf: 41, hoarbear: 41, cragstag: 1, shardling: 1, lanternmoth: 22, bogcrawler: 22, oathhusk: 75, gravewisp: 75 }, floor = FLOOR[who] ?? 1;
+const { stage, cam, ready } = bench(), { scene } = stage; scene.clearColor = Color4.FromHexString((Q.get('bg') ?? { 1: '#a8cfe8', 22: '#8fb0a8', 41: '#a9bcd6', 75: '#262c4c' }[floor]) + 'ff');
 if (floor === 75) { stage.sun.intensity = 0.8; stage.sun.diffuse = Color3.FromHexString('#a8bcff'); stage.sky.diffuse = Color3.FromHexString('#8090d8'); } else if (floor === 22) { stage.sun.diffuse = Color3.FromHexString('#e4f0dc'); }
 stage.sun.direction = new Vector3(-0.45, -0.75, 0.55).normalize();
 if (hill) setGround((x, z) => hill * z + 0.5 * hill * Math.sin(x * 0.8));
-const col = { 1: ['#8fb45c', '#7aa04c'], 22: ['#5f7f5c', '#4f6e54'], 75: ['#4a5078', '#3c4268'] }[floor];
+const col = { 1: ['#8fb45c', '#7aa04c'], 22: ['#5f7f5c', '#4f6e54'], 41: ['#c9d6e6', '#b9c9de'], 75: ['#4a5078', '#3c4268'] }[floor];
 const tex = painted(scene, 'g', 256, (c, s) => { for (let i = 0; i < 4; i++) for (let k = 0; k < 4; k++) { c.fillStyle = col[(i + k) & 1]; c.fillRect(i * s / 4, k * s / 4, s / 4, s / 4); } }, 20);
 const g = MeshBuilder.CreateGround('g', { width: 80, height: 80, subdivisions: hill ? 160 : 1, updatable: true }, scene); g.material = toon(scene, 'g', '#ffffff', { map: tex, rim: 0 }); g.receiveShadows = true;
 if (hill) { const p = g.getVerticesData(VertexBuffer.PositionKind)!; for (let i = 0; i < p.length; i += 3) p[i + 1] = groundAt(p[i], p[i + 2]); g.updateVerticesData(VertexBuffer.PositionKind, p); g.createNormals(true); }

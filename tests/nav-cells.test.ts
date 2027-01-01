@@ -5,7 +5,7 @@ import type { Circle } from '../src/core/types';
 
 describe('the walking map', () => {
   afterAll(() => useFloor(1));
-  for (const floor of [1, 22, 75] as const) it(`agrees with the rules of the ground on floor ${floor}`, () => {
+  for (const floor of [1, 22, 41, 75] as const) it(`agrees with the rules of the ground on floor ${floor}`, () => {
     useFloor(floor, floor !== 22); let seed = 7; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     for (const deep of [false, true]) {
       const e = openCells([], deep), W = e.cols * 0.2, H = e.rows * 0.2, stones: Circle[] = Array.from({ length: 60 }, () => ({ x: e.left + r() * W, z: e.z0 + r() * H, r: 0.3 + r() * 5 })), g = openCells(stones, deep); let wrong = 0, open = 0;

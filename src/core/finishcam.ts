@@ -15,7 +15,7 @@ export function finishCamera(s: SimState, g: GameCamera, shake: Vector3): void {
   if (scene !== f.boss) { scene = f.boss; a0 = Math.atan2(p.x - b.x, p.z - b.z); }
   const blow = ease((k - FINISH.blow + 0.03) / 0.1), side = a0 + 0.95 + ease(k / FINISH.blow) * 0.55 + blow * 0.35;
   const mx = p.x + (b.x - p.x) * (0.25 + 0.3 * blow), mz = p.z + (b.z - p.z) * (0.25 + 0.3 * blow), gy = groundAt(mx, mz);
-  const tall = b.archetype === 'sentinel' ? 1.6 : b.archetype === 'ignis' ? 1.3 : 1.05, r = (3.1 + ease(k / 0.5) * 0.7 + blow * 3.4) * tall;
+  const tall = b.archetype === 'sentinel' || b.archetype === 'colossus' ? 1.6 : b.archetype === 'ignis' ? 1.3 : 1.05, r = (3.1 + ease(k / 0.5) * 0.7 + blow * 3.4) * tall;
   from.set(mx + Math.sin(side) * r, gy + 0.95 + blow * 1.1, mz + Math.cos(side) * r);
   // Stay inside the ring wall.
   const d = Math.hypot(from.x, from.z); if (d > 16.8) { from.x *= 16.8 / d; from.z *= 16.8 / d; from.y += (d - 16.8) * 0.4; }

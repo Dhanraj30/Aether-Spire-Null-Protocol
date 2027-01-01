@@ -29,15 +29,15 @@ Playing with friends: up to four players in one fight, each with their own partn
 
 ## New floors
 
-The Spire has a hundred floors in bands. Every playable floor has the same six parts: a safe town, open country, a cave with a sigil, its own monsters and materials, a guardian, and the portal up. Three bands have a floor today; each of the others gets one, in this order. A floor is a large part: land first, then people and town, then monsters, cave and guardian.
+The Spire has a hundred floors in bands. Every playable floor has the same six parts: a safe town, open country, a cave with a sigil, its own monsters and materials, a guardian, and the portal up. Four bands have a floor today; each of the others gets one, in this order. A floor is a large part: land first, then people and town, then monsters, cave and guardian.
 
 | Floors | Land | Playable floor |
 |---|---|---|
 | 1 to 10 | Beginner kingdoms | **1, Emerald Citadel** (built) |
 | 11 to 25 | Forest and wilderness | **22, Whispering Pine Lake** (built) |
-| 41 to 55 | Ice and deep water | First new one: a frozen harbour over a sunken town, ice wolves, a crystal giant |
-| 26 to 40 | Mountains and desert | Second: red canyons, a caravan town, sandstorms |
-| 56 to 70 | Ancient kingdoms | Third: white ruins, puzzles with light |
+| 41 to 55 | Ice and deep water | **41, Rimequay** (built): a frozen harbour over a sunken town, rime wolves, the Hoar Bear, Orrum the Crystal Giant |
+| 26 to 40 | Mountains and desert | Next: red canyons, a caravan town, sandstorms |
+| 56 to 70 | Ancient kingdoms | After that: white ruins, puzzles with light |
 | 71 to 85 | Dark realms | **75, the Nave** (built) |
 | 86 to 99 | Legendary lands | Later: golden bridges and the largest dungeons |
 | 100 | The last kingdom | Last: the final guardian |

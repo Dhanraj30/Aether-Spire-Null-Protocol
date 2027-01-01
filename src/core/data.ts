@@ -55,7 +55,7 @@ export const DUNGEON = {
 export const SHRINE = { x: 200, z: 5, r: 10.6, start: { x: 200, z: -3.6, yaw: 0 }, exit: { x: 200, z: -5 }, /** Nobody walks up the steps. */ steps: 2.7 };
 /** Night camp: a scene of its own, reached from a cold ring of stones on each floor. Seats are measured from the fire. */
 export const CAMP = { x: 900, z: 900, seats: [{ x: -1.62, z: 0.5, yaw: 1.95 }, { x: 1.62, z: 0.5, yaw: -1.95 }] } as const;
-export const CAMPS: Record<FloorId, { x: number; z: number }> = { 1: { x: -144, z: -31.4 }, 22: { x: -67, z: -96.5 }, 75: { x: -70, z: -90.5 } };
+export const CAMPS: Record<FloorId, { x: number; z: number }> = { 1: { x: -144, z: -31.4 }, 22: { x: -67, z: -96.5 }, 41: { x: -67.5, z: -88.5 }, 75: { x: -70, z: -90.5 } };
 export const inShrine = (x: number, z: number): boolean => x > 150 && z > -9 && z < 20;
 /**
  * The Climbers' Hall: one room, built far from the floor like the dungeon and entered through a door in the market.
@@ -207,6 +207,40 @@ export const FLOORS: Record<FloorId, FloorDef> = {
       { id: 'f22-light3', name: 'A lost light', kind: 'light', x: 228, z: -61.5, reward: { xp: 25 }, lines: ['A light no bigger than a berry. It hides behind your hand, then follows you.'] },
     ],
   },
+  41: {
+    id: 41, name: 'Nethermere Ice', town: 'Rimequay', arena: 'The Bell Square',
+    shrine: 'The Held Tide', boss: 'colossus', bossName: 'Orrum, the Crystal Giant', bossHp: 2450, mob: 'rimewolf', mobName: 'Rime Wolf', mobs,
+    npcs: [
+      { archetype: 'guard', name: 'Harbourmaster Sten', x: 8.5, z: -73, yaw: -2.2 },
+      { archetype: 'townsfolk', name: 'Liv', x: -8, z: -71.5, yaw: 2.2 },
+      { archetype: 'townsfolk', name: 'Odalys', x: -17, z: -39, yaw: 2.2 },
+      { archetype: 'townsfolk', name: 'Aune', x: -83, z: -57.5, yaw: 0.6 },
+      { archetype: 'merchant', name: 'Kell', x: -76.5, z: -56, yaw: 2.4 },
+      { archetype: 'townsfolk', name: 'Signe', x: -88.5, z: -64.5, yaw: 1.5 },
+    ],
+    wildsName: 'The Locked Shore',
+    wilds: [{ x: -21, z: -44, r: 12 }, { x: -40, z: -42, r: 13 }, { x: -58, z: -54, r: 13 }, { x: -82, z: -62, r: 19 }, { x: -54, z: -80, r: 15 }, { x: -80, z: -91, r: 15 }],
+    village: { x: -82, z: -62, r: 19, name: 'Netherstrand' }, cave: { x: -87, z: -100, yaw: 0.35, name: 'The Blue Throat' }, elderName: 'Elder Rime Wolf',
+    camps: [{ x: -40, z: -43, r: 8 }, { x: -57.5, z: -55, r: 8 }, { x: -52, z: -81, r: 9 }],
+    wildMobs: [{ x: -38, z: -40 }, { x: -43, z: -46 }, { x: -55, z: -52 }, { x: -60, z: -58 }],
+    rare: 'hoarbear', rareName: 'The Hoar Bear', rareAt: { x: -52, z: -81 },
+    finds: [
+      { id: 'f41-hull', name: 'The Patient Boat', kind: 'chest', x: -30.5, z: -35, yaw: 2.4, reward: { xp: 95, item: 'rime', count: 2 },
+        lines: ['The ice took this boat between two strokes of the oars. They are still raised.', 'Under the bench, somebody left two wolf fangs and a dry pair of gloves. The gloves fit.'] },
+      { id: 'f41-vista', name: 'The Street Below', kind: 'vista', x: -45, z: -33, yaw: 0, reward: { xp: 115 },
+        lines: ['You wipe the snow away with a sleeve. There is a street down there, and every lamp on it is lit.', 'A door opens, a long way under your boots. Nobody comes out. It closes again.'] },
+      { id: 'f41-shrine', name: 'Shrine of the Last Boat', kind: 'shrine', x: -66, z: -50, yaw: 1.6, reward: { xp: 140, karma: 6 },
+        lines: ['One small lantern for everyone who was late, and one for the ferryman who waited.', 'You fill them with oil. The ferryman\'s was nearly dry.'] },
+      { id: 'f41-den', name: 'The Bear\'s Larder', kind: 'relic', x: -51.5, z: -91.5, yaw: 0, reward: { xp: 220, weapon: 'driftfang' },
+        lines: ['Salmon, a boot, a ship\'s wheel, and a sword. All frozen in one neat row.', 'The sword is the only thing with no tooth marks. It must have bitten back.'] },
+      { id: 'f41-sigil', name: 'Sigil of the Ice Gate', kind: 'sigil', x: 200, z: -19.5, yaw: Math.PI, reward: { xp: 195 },
+        lines: ['A disc of ice that does not melt in your hand. There is a tiny bell frozen in the middle of it.', 'Far above, something heavy turns over in a lock. The guardian\'s gate is open.'] },
+      { id: 'f41-legend', name: 'Held Tide', kind: 'legend', x: SHRINE.x, z: SHRINE.z, reward: { xp: 810, weapon: 'heldtide' },
+        lines: ['The wave came for the town and somebody put this sword in front of it. Both of them are still standing there.', 'When you draw it, the drowned bells ring once, all together, and then the ice is quiet.'] },
+      { id: 'f41-secret', name: 'The Dry Pantry', kind: 'chest', x: 236, z: -66, yaw: -Math.PI / 2, reward: { xp: 195, item: 'rime', count: 3 },
+        lines: ['Shelves cut into the ice, all labelled in the same careful hand: peas, plums, Thursday.', 'Thursday is a tin of wolf fangs. You decide not to ask about the others.'] },
+    ],
+  },
   75: {
     id: 75, name: 'Blue-Flame Obsidian Sanctum', town: 'Last Vigil', arena: 'The Null Nave',
     shrine: 'The Unlit Star', boss: 'sentinel', bossName: 'Abyssal Greatsword Sentinel', bossHp: 2800, mob: 'gravewisp', mobName: 'Gravewisp', mobs,
@@ -245,8 +279,8 @@ export const FLOORS: Record<FloorId, FloorDef> = {
   },
 };
 FLOORS[1].npcs.push({ archetype: 'townsfolk', name: NAMES.registrar, ...LEDGER });
-for (const f of [1, 22, 75] as FloorId[]) { FLOORS[f].npcs.push(...MORE[f], ...lodgePeople(f)); for (const n of FLOORS[f].npcs) n.look ??= LOOKS[n.name]; }
-export const FLOOR_ORDER: FloorId[] = [1, 22, 75];
+for (const f of [1, 22, 41, 75] as FloorId[]) { FLOORS[f].npcs.push(...MORE[f], ...lodgePeople(f)); for (const n of FLOORS[f].npcs) n.look ??= LOOKS[n.name]; }
+export const FLOOR_ORDER: FloorId[] = [1, 22, 41, 75];
 /** Shared palette, sampled from the concept art. */
 export const PAL = {
   cyan: '#6fe9f5', cyanDeep: '#1c5c74', crimson: '#ff3b52', violet: '#a06bff', gold: '#ffc766', amber: '#f0a13a',

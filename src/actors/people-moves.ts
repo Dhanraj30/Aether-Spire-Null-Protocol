@@ -519,7 +519,7 @@ function loose(c: Clip, hw: number): Clip {
 function finish(boss: string, st: Style, dual: boolean): Clip {
   const c = new Clip(), hw = st.hw, T = Math.PI * 2;
   c.set(0.06, { HY: -0.14, SPIT: 0.22 }).set(0.2, { HY: -0.18, SPIT: 0.2 });
-  if (boss === 'ignis') {
+  if (boss === 'ignis' || boss === 'colossus') {
     // Two short cuts, then up over the axe and straight down.
     cut(c, 0.3, 1, 0.1, { lead: 0.07, tail: 0.05, power: 1 }); cut(c, 0.43, -0.8, 0.6, { lead: 0.07, tail: 0.05, power: 1.1 });
     cut(c, 0.8, 0.12, 1, { lead: 0.16, tail: 0.08, power: 1.5, from: 158, to: 48, stop: 38, end: true });
@@ -647,7 +647,7 @@ function leap(c: Clip, high: number) {
 function rapierFinish(boss: string, st: Style): Clip {
   const c = new Clip(), hw = st.hw, T = Math.PI * 2;
   fence(c, 0.05, [0.35, 0.15, 0.08, -0.12, -0.02], [0.27, -0.16, 0.0], [-0.05, 0.06, 1], 0.3);
-  if (boss === 'ignis') {
+  if (boss === 'ignis' || boss === 'colossus') {
     // Two thrusts to turn the axe, over it off the shield, and straight down through the crown.
     stab(c, 0.28, { lead: 0.1, hold: 0.03, x: 0.12, y: 0.1, deep: 0.8 }); stab(c, 0.43, { lead: 0.09, hold: 0.03, x: -0.12, y: 0.24, deep: 1 });
     fence(c, 0.62, [0.2, 0.25, 0, -0.06, 0], [0.26, 0.12, 0.0], [0.1, 0.55, 0.8], 0.7); fence(c, 0.72, [0.3, 0.35, -0.08, -0.04, -0.02], [0.25, 0.25, 0.02], [-0.04, -0.7, 1], 1);

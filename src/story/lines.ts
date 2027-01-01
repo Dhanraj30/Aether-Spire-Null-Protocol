@@ -43,6 +43,9 @@ export const ON_THE_WAY: { floor: number; place: string; text: string[] }[] = [
   { floor: 22, place: 'town', text: ['It smells of rain and pine. We came a long way up, {me}.'] },
   { floor: 22, place: 'wilds', text: ['The trees stop talking when we pass. Did you notice?'] },
   { floor: 22, place: 'village', text: ['Lanterns on every porch. They are waiting for someone.'] },
+  { floor: 41, place: 'town', text: ['There are lamps under the ice, {me}. Somebody is still lighting them.'] },
+  { floor: 41, place: 'wilds', text: ['Walk where I walk. If it sings, stand still.'] },
+  { floor: 41, place: 'village', text: ['Every door a different colour. They must be so tired of white.'] },
   { floor: 75, place: 'town', text: ['No sky. I did not think I would miss it this much.'] },
   { floor: 75, place: 'village', text: ['A light in every window. That is the bravest thing I have seen up here.'] },
 ];

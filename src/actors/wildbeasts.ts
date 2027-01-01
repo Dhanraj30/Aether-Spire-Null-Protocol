@@ -15,7 +15,7 @@ import { add, atlas, atlasBump, Bind, clamp, Clay, Col, hex, LoftOpts, mix, mixC
  */
 const CH = ['px', 'py', 'pz', 'pw', 'pp', 'pr', 'nw', 'np', 'hw', 'hp', 'hr', 'jaw', 'ear', 'aR', 'Rx', 'Ry', 'Rz', 'brace', 'fa', 'fs', 'wy', 'wr', 'ab', 'leg', 'heat', 'shake'] as const;
 type C = (typeof CH)[number];
-type Clips = Record<string, Key<C>[]>;
+export type Clips = Record<string, Key<C>[]>;
 const ANG = new Set<C>(['pw', 'pp', 'pr', 'nw', 'np', 'hw', 'hp', 'hr', 'wy', 'wr', 'ab', 'leg']);
 const vec = () => new Vector3(), v3 = (p: V) => new Vector3(...p), flip = (p: V, s: number): V => [p[0] * s, p[1], p[2]], frac = (x: number) => x - Math.floor(x);
 const second = (e: Entity, was: boolean) => (e.action.name === 'windup' ? e.action.dur >= 1.02 : was);
@@ -65,7 +65,9 @@ function stagJoints(r: Rig) {
   const moss = STRAND.map((p) => { const q = chain(head, p, 4, [0, -0.11, 0], 'moss'); q.gravity = 6; q.wind = 1.6; return q; });
   return { body, chest, rump, n0, n1, head, jaw, ear, t0, t1, leg, ruff, moss };
 }
-type SJ = ReturnType<typeof stagJoints>;
+export type SJ = ReturnType<typeof stagJoints>;
+/** What makes a four-legged body: its bones, legs, skin and gestures. The class below does the walking. */
+export interface Four { kind: string; height: number; joints(r: Rig): SJ; leg: V[][]; look: Look; stance: Partial<Record<C, number>>; clips: Clips; sculpt(c: Clay, j: SJ): void; /** 1 = drops its head to the grass when left alone, 0 = never. */ graze: number; /** Two points on the head, right side, that leave the trail of a blow. */ arc: [V, V]; color: string; /** How hard a hoof or paw is thrown upward in a stride. */ hop?: number }
 /** Trunk sections from rump to breast: z, centre height, half width, up, down. */
 const TR = { z: [-1.02, -0.86, -0.55, -0.15, 0.25, 0.6, 0.86, 1.0], y: [1.66, 1.64, 1.62, 1.6, 1.6, 1.62, 1.68, 1.72], x: [0.08, 0.23, 0.315, 0.315, 0.335, 0.31, 0.21, 0.08], u: [0.08, 0.23, 0.33, 0.3, 0.33, 0.39, 0.26, 0.1], d: [0.1, 0.22, 0.27, 0.32, 0.4, 0.42, 0.3, 0.1] };
 /** Point on the hide; a = 0 is the spine. */
@@ -195,18 +197,19 @@ const STAG_CLIPS: Clips = {
   hurt: [{ t: 0.3, e: 'out', p: { pp: -5, pz: -0.1, np: -12, nw: 14, hp: -8, hr: 12, jaw: 0.6, ear: 1 } }, { t: 1, p: 'stance' }],
   death: [{ t: 0.25, e: 'out', p: { pp: -9, np: -26, hp: -20, jaw: 1, heat: 2 } }, { t: 0.7, e: 'in', p: { pp: 10, py: -0.85, np: 38, hp: 18, pr: 14, hr: 16, jaw: 0.2, heat: 0.4 } }, { t: 1, p: { heat: 0.05, np: 58, py: -0.92 } }],
 };
+const STAG: Four = { kind: 'cragstag', height: 3.1, joints: stagJoints, leg: LEG, look: STAG_LOOK, stance: { heat: 0.7, Rx: 0.22, Rz: 0.5 }, clips: STAG_CLIPS, sculpt: stagSculpt, graze: 1, arc: [[0.2, 2.95, 1.35], [0.92, 3.9, 0.95]], color: '#8ff0d4' };
 interface Leg { j: number[]; home: Vector3; w: Vector3; from: Vector3; yaw: number; fromYaw: number; t: number; dur: number; h: number; ph: number; rest: number; hop: number }
 /** When each hoof lands, as a fraction of the stride: FL, FR, HL, HR. */
 const WALK = [0.25, 0.75, 0, 0.5], TROT = [0.5, 1, 0, 0.5], RUN = [0.42, 0.52, 0, 0.1];
-class Cragstag extends Beast {
-  height = 3.1; private j: SJ; private legs: Leg[]; private phase = 0; private burst = 0; private air = 0; private tilt = 0; private lift = 0; private grazeT = 0; private lag = new Spring(120, 11); private sink = 0; private short = 0; private toe = vec(); private fet = vec(); private hq = new Quaternion();
+export class Cragstag extends Beast {
+  height: number; private j: SJ; private legs: Leg[]; private phase = 0; private burst = 0; private air = 0; private tilt = 0; private lift = 0; private grazeT = 0; private lag = new Spring(120, 11); private sink = 0; private short = 0; private toe = vec(); private fet = vec(); private hq = new Quaternion();
   private readonly fwd = new Vector3(0, 0, 1); private readonly back = new Vector3(0, 0, -1);
-  constructor(stage: Stage) {
-    const r = new Rig(), j = stagJoints(r); super(stage, 'cragstag', r, STAG_LOOK, { heat: 0.7, Rx: 0.22, Rz: 0.5 }, STAG_CLIPS); this.j = j; this.sheets.push(j.ruff, ...j.moss); this.seg.forEach((s) => (s.color = '#8ff0d4'));
-    this.legs = j.leg.map((q, i) => ({ j: q, home: v3(legAt(i, 4)), w: vec(), from: vec(), yaw: 0, fromYaw: 0, t: 1, dur: 0.3, h: 0.2, ph: 0, rest: Math.atan2(LEG[i >> 1][4][2] - LEG[i >> 1][0][2], LEG[i >> 1][0][1]), hop: 0 }));
-    this.assemble((c) => stagSculpt(c, j)); if (this.finM) { const f = this.finM as StandardMaterial; f.separateCullingPass = false; f.backFaceCulling = true; for (const m of this.meshes) if (m.material === f) m.hasVertexAlpha = false; } // solid, so that a tine and its beam share one depth
+  constructor(stage: Stage, private cfg: Four = STAG) {
+    const r = new Rig(), j = cfg.joints(r), LEG = cfg.leg; super(stage, cfg.kind, r, cfg.look, cfg.stance, cfg.clips); this.height = cfg.height; this.j = j; this.sheets.push(j.ruff, ...j.moss); this.seg.forEach((s) => (s.color = cfg.color));
+    this.legs = j.leg.map((q, i) => ({ j: q, home: v3(flip(LEG[i >> 1][4], i & 1 ? 1 : -1)), w: vec(), from: vec(), yaw: 0, fromYaw: 0, t: 1, dur: 0.3, h: 0.2, ph: 0, rest: Math.atan2(LEG[i >> 1][4][2] - LEG[i >> 1][0][2], LEG[i >> 1][0][1]), hop: 0 }));
+    this.assemble((c) => cfg.sculpt(c, j)); if (this.finM) { const f = this.finM as StandardMaterial; f.separateCullingPass = false; f.backFaceCulling = true; for (const m of this.meshes) if (m.material === f) m.hasVertexAlpha = false; } // solid, so that a tine and its beam share one depth
   }
-  private step(l: Leg, dur: number, h: number) { l.t = 0; l.dur = dur; l.h = h; l.from.copyFrom(l.w); l.fromYaw = l.yaw; }
+  private step(l: Leg, dur: number, h: number) { l.t = 0; l.dur = dur; l.h = h * (this.cfg.hop ?? 1); l.from.copyFrom(l.w); l.fromYaw = l.yaw; }
   private locomotion(e: Entity, dt: number) {
     const v = this.speed, going = v > 0.5, S = this.size, T = clamp(0.8 / Math.max(v, 0.3) + 0.35, 0.34, 1.2), duty = v < 3.5 ? mix(0.64, 0.44, smooth(1.6, 3.5, v)) : mix(0.44, 0.3, smooth(4.2, 7, v)), a = smooth(1.7, 3.1, v), b = smooth(4.4, 6.5, v);
     this.lift = damp(this.lift, going ? 1 : 0, 9, dt); this.air = damp(this.air, v > 11 ? 1 : 0, v > 11 ? 26 : 34, dt); this.burst = this.air > 0.02 || v > 11 ? this.burst + dt / 0.3 : 0; if (going) this.phase += dt / T;
@@ -232,13 +235,14 @@ class Cragstag extends Beast {
     const { rig: r, g } = this, l = this.legs[i], [A, B, K, F, H] = l.j, front = i < 2, toe = this.local(l.w, this.toe); let bend = l.t < 1 ? Math.sin(Math.PI * Math.min(1, l.t * 1.25)) * 1.05 - 0.28 * smooth(0.6, 0.85, l.t) * smooth(1, 0.9, l.t) : 0;
     if (this.air > 0.01) { const p = frac(this.burst - RUN[i] + 0.55) * 6.283, s = Math.sin(p); this.c.set(l.home.x * 0.85, 0.16 + 0.4 * Math.max(0, -s), l.home.z + (front ? 0.2 : -0.05) + 0.72 * Math.cos(p)); Vector3.LerpToRef(toe, this.c, this.air, toe); bend = mix(bend, 0.5 + 0.7 * Math.max(0, -s), this.air); }
     if (i === 1 && g('aR') > 0) { this.c.set(g('Rx'), g('Ry'), g('Rz')); Vector3.LerpToRef(toe, this.c, g('aR'), toe); bend = mix(bend, clamp(g('Ry') * 2.2), g('aR')); }
+    if (front && g('fs') > 0) { const s = i ? 1 : -1; this.c.set(l.home.x * 0.9 + s * g('fa'), r.rest[A].y * (0.42 + 0.5 * g('fs')), l.home.z + 0.42); Vector3.LerpToRef(toe, this.c, Math.min(1, g('fs')), toe); bend = mix(bend, 0.9, Math.min(1, g('fs'))); } // reared up: both forepaws leave the ground
     r.fk(A); const dx = toe.z - r.p[A].z, dy = Math.max(0.4, r.p[A].y - toe.y), sw = clamp(Math.atan2(dx, dy) - l.rest, -0.8, 0.9), up = clamp(toe.y - 0.05, 0, 0.8);
     Quaternion.RotationYawPitchRollToRef(0, -sw * (front ? 0.8 : 0.5) - up * (front ? 0.55 : 0.75), 0, r.lq[A]); r.fk(A); r.place(B);
     const yaw = wrap(l.yaw - e.yaw), L = (Vector3.Distance(r.rest[B], r.rest[K]) + Vector3.Distance(r.rest[K], r.rest[F])) * 0.992; r.rest[F].subtractToRef(r.rest[H], this.b);
     const put = (p: number) => { Quaternion.RotationYawPitchRollToRef(yaw, p, 0, this.hq); this.b.rotateByQuaternionToRef(this.hq, this.fet); this.fet.addInPlace(toe); return Vector3.Distance(this.fet, r.p[B]) - L; };
     let over = put(bend); if (over > 0) {
       let lo = bend, hi = bend, best = bend, least = over; while (hi < 1.35 && over > 0) { lo = hi; hi += 0.15; over = put(hi); if (over < least) { least = over; best = hi; } }
-      if (over <= 0) { for (let n = 0; n < 5; n++) { const m = (lo + hi) / 2; if (put(m) <= 0) hi = m; else lo = m; } put(hi); } else { put(best); if (l.t >= 1) this.short = Math.max(this.short, least); }
+      if (over <= 0) { for (let n = 0; n < 5; n++) { const m = (lo + hi) / 2; if (put(m) <= 0) hi = m; else lo = m; } put(hi); } else { put(best); if (l.t >= 1 && !(front && g('fs') > 0.05)) this.short = Math.max(this.short, least); }
     }
     const pole = front ? this.fwd : this.back; ik2(r, B, K, F, this.fet, pole, pole); r.q[F].copyFrom(this.hq); r.follow(H);
   }
@@ -253,7 +257,7 @@ class Cragstag extends Beast {
     const bend = clamp(this.turnRate * 0.05, -0.2, 0.2);
     this.turn(j.chest, bend, 0.13 * flex, 0); r.s[j.chest] = 1 + 0.008 * breath; this.turn(j.rump, -bend, -0.2 * flex - 0.04 * g('brace'), 0.04 * W * (1 - run) * Math.sin(ph + 0.9));
     // calm life: look about, drop the head to graze, start up again
-    const calm = this.name === 'idle' ? smooth(0.4, 1.6, this.still) : 0, look = calm * clamp(noise(time * 0.28, 3, 0) * 2.6, -1, 1), cyc = this.still % 15; this.grazeT = damp(this.grazeT, this.still > 5 && cyc > 6 && cyc < 12.5 ? 1 : 0, 2.6, dt);
+    const calm = this.name === 'idle' ? smooth(0.4, 1.6, this.still) : 0, look = calm * clamp(noise(time * 0.28, 3, 0) * 2.6, -1, 1), cyc = this.still % 15; this.grazeT = damp(this.grazeT, this.still > 5 && cyc > 6 && cyc < 12.5 ? this.cfg.graze : 0, 2.6, dt);
     const gr = this.grazeT, nib = gr * Math.sin(time * 7) * smooth(0.7, 1, gr), nod = this.lag.step(-bob * 5 - (g('pp') * 0.3), dt), level = -(g('pp') - this.tilt * 0.85) * 0.5, walkNod = 0.07 * W * (1 - run) * Math.sin(ph * 2 + 1.2), np = g('np') + gr * 1.95 + nod + level + walkNod + 0.28 * run * W + this.air * 0.08 * Math.sin(this.burst * 6.283) - this.jolt.x * 0.45;
     const nw = g('nw') + look * 0.55 * (1 - gr) + gr * 0.16 * Math.sin(time * 0.6) + bend * 1.6;
     this.turn(j.n0, nw * 0.5, np * 0.6, 0); this.turn(j.n1, nw * 0.5, np * 0.4 + 0.02 * breath, 0);
@@ -261,7 +265,7 @@ class Cragstag extends Beast {
     for (let k = 0; k < 2; k++) { const s = k ? 1 : -1, tw = Math.max(0, noise(time * 1.1, k * 9, 4) - 0.25) * 1.4; this.turn(j.ear[k], s * (-0.3 * tw * Math.sin(time * 22) * (1 - g('ear')) + g('ear') * 0.75 + 0.3 * run * W), 0, s * (0.12 * noise(time * 0.7, k * 4, 1) - 0.4 * g('ear') - this.jolt.x * 0.8)); }
     const flick = Math.max(0, noise(time * 0.8, 0, 7) - 0.2) * Math.sin(time * 15) * 0.8, up = -0.75 * Math.max(run * W, this.air) - 0.35 * g('ear'); this.turn(j.t0, flick * 0.6 + W * 0.1 * Math.sin(ph), -up + 0.05 * breath, 0); this.turn(j.t1, flick, -up * 0.5, 0);
     this.short = 0; for (let i = 0; i < 4; i++) this.leg(i, e); this.sink = damp(this.sink, Math.min(0.3, this.sink + this.short * 1.2), 30, dt); this.sink = damp(this.sink, 0, 3, dt); // crouch when a planted hoof is out of reach
-    for (let k = 0; k < 2; k++) { const s = k ? 1 : -1; r.point(j.head, this.a.set(0.2 * s, 2.95, 1.35), this.b); this.world(this.b, this.seg[k].base); r.point(j.head, this.a.set(0.92 * s, 3.9, 0.95), this.b); this.world(this.b, this.seg[k].tip); }
+    for (let k = 0; k < 2; k++) { const s = k ? 1 : -1; const [A, B] = this.cfg.arc; r.point(j.head, this.a.set(A[0] * s, A[1], A[2]), this.b); this.world(this.b, this.seg[k].base); r.point(j.head, this.a.set(B[0] * s, B[1], B[2]), this.b); this.world(this.b, this.seg[k].tip); }
     if (this.finM) { const h = Math.max(0, this.heat - 0.4) * 0.55; this.finM.emissiveColor.set(0.03 + 0.12 * h, 0.07 + 0.36 * h, 0.07 + 0.28 * h); }
   }
 }
