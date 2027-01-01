@@ -33,6 +33,12 @@ export class Coop {
   get full(): boolean { return this.peers.size >= FRIENDS.max; }
   cardOf(id: string): Card | undefined { return this.cards.get(id); }
 
+  /** Everybody arrives at the same spot of a floor; a guest takes a place beside it, never the same as another guest's. */
+  private spot: [number, number] | null = null;
+  aside(): void {
+    const k = ['a', 'b', 'c'].indexOf(this.me); if (this.side !== 'guest' || !this.sim || k < 0) return; const p = this.sim.state.player; if (!this.spot || Math.hypot(p.x - this.spot[0], p.z - this.spot[1]) > 1) return; const side = k === 1 ? 0 : 2.8, on = k === 0 ? 0 : 2.8;
+    this.sim.place(p.x + Math.cos(p.yaw) * side + Math.sin(p.yaw) * on, p.z - Math.sin(p.yaw) * side + Math.cos(p.yaw) * on, p.yaw);
+  }
   /** The host opens the door to one more friend. */
   welcome(link: Link): boolean {
     if (this.side === 'guest' || this.full) { link.close(); return false; } this.side = 'host'; this.me = 'h';
@@ -55,7 +61,7 @@ export class Coop {
   /** A new floor, a new fight. */
   bind(sim: Sim, floor: FloorId): void { this.sim = sim; this.floor = floor; this.ready = false; sim.friends.setSide(this.side); this.meetAll(); }
   /** The floor stands and the picture is open. */
-  arrived(): void { this.ready = true; if (this.side === 'host') this.tell({ k: 'place', place: this.here() }); }
+  arrived(): void { this.ready = true; const p = this.sim?.state.player; this.spot = p ? [p.x, p.z] : null; this.aside(); if (this.side === 'host') this.tell({ k: 'place', place: this.here() }); }
   /** The gate was opened, or the floor cleared. */
   changed(): void { if (this.side === 'host' && this.ready) this.tell({ k: 'place', place: this.here() }); }
   private meetAll(): void { for (const [id, c] of this.cards) this.sim?.friends.meet(id, c.name, c.names); }

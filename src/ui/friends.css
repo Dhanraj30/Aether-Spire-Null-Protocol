@@ -13,3 +13,6 @@
 .as-fr ul{list-style:none;margin:0 0 14px;padding:0}.as-fr ul li{margin:0;padding:8px 0;border-bottom:1px solid rgba(150,240,255,.2)}
 .as-tag{position:fixed;left:0;top:0;z-index:5;pointer-events:none;color:#dff6ff;font-size:17px;font-weight:600;line-height:1;font-family:"Avenir Next Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif;letter-spacing:.03em;text-shadow:0 1px 3px #04141d,0 0 2px #04141d;white-space:nowrap;will-change:transform}
 .as-tag.down{color:#ff9d8a}
+.as-fr input,.as-fr .code{display:block;width:100%;box-sizing:border-box;margin:6px 0 10px;padding:12px;background:#06202e;color:#dff8ff;border:1px solid #4d95a5;border-radius:3px;font:600 28px/1.2 ui-monospace,Menlo,monospace;letter-spacing:.12em;text-align:center;text-transform:uppercase}
+.as-fr .code{user-select:all;-webkit-user-select:all}.as-fr input:focus-visible{outline:2px solid #ffce7a;outline-offset:2px}.as-fr input::placeholder{color:#5f8c9a}
+.as-fr .fine{margin:8px 0 0;font-size:14px;color:#b5d5dd}.as-fr button.t{min-height:0;margin:0;padding:2px 4px;background:none;border:0;color:#9fe9f6;text-decoration:underline}

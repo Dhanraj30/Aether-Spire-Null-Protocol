@@ -156,7 +156,7 @@ coop.onPlace = (p) => { call = p; }; coop.onEnd = () => { call = { floor: growth
 coop.onChange = () => { growth.visiting = coop.guest; friends.refresh(); sim?.setParty(coop.on ? [] : growth.state.guild.party); };
 function follow() {
   if (!call || busy || !playing || cine.busy || atCamp || sim?.state.finisher) return; const p = call, here = coop.guest && coopFloor === p.floor; call = null;
-  if (!here) { void travel(p.floor); return; } if (p.gate) { sim!.openGate(); sealGate(); } world?.setCleared(p.cleared);
+  if (!here) { void travel(p.floor); return; } coop.aside(); if (p.gate) { sim!.openGate(); sealGate(); } world?.setCleared(p.cleared);
 }
 let coopFloor: FloorId | null = null;
 /** Same colours as somebody already here? Then their coat is dyed, so that nobody is mistaken for anybody else. */
@@ -395,7 +395,7 @@ async function travel(f: FloorId) {
   bus.emit('zone', { zone: 'town' });
   // The story starts under the fading picture, so a film follows on without a glimpse of the square.
   if (!new URLSearchParams(location.search).has('go')) playing = true;
-  await loading.close(); coop.arrived();
+  await loading.close(); coop.arrived(); if (coop.guest) gcam.snap(sim!.state.player);
 }
 
 function mood() {

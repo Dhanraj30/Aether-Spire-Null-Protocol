@@ -35,13 +35,18 @@ export function fromCode(code: string, offer: boolean): string | null {
   return ['v=0', 'o=- 1 2 IN IP4 127.0.0.1', 's=-', 't=0 0', 'a=group:BUNDLE 0', 'm=application 9 UDP/DTLS/SCTP webrtc-datachannel', 'c=IN IP4 0.0.0.0', ...line, `a=ice-ufrag:${u}`, `a=ice-pwd:${p}`, `a=fingerprint:sha-256 ${f.match(/../g)!.join(':').toUpperCase()}`, `a=setup:${offer ? 'actpass' : 'active'}`, 'a=mid:0', 'a=sctp-port:5000', 'a=max-message-size:262144', ''].join('\r\n');
 }
 
-/** Straight from browser to browser. No server of anybody's takes part: the two codes are carried by the players themselves. */
-function wire(): { pc: RTCPeerConnection; link: Link; open: Promise<void>; code(offer: boolean): Promise<string> } {
-  const pc = new RTCPeerConnection({ iceServers: [] }), sure = pc.createDataChannel('deeds', { negotiated: true, id: 0 }), fast = pc.createDataChannel('sight', { negotiated: true, id: 1, ordered: false, maxRetransmits: 0 }); let done = false;
+/** The game's two channels over a connection: `deeds` all arrive, in order; `sight` may be lost on the way. Both sides use the same numbers. */
+export function lay(pc: RTCPeerConnection, first: number): { link: Link; open: Promise<void> } {
+  const sure = pc.createDataChannel('deeds', { negotiated: true, id: first }), fast = pc.createDataChannel('sight', { negotiated: true, id: first + 1, ordered: false, maxRetransmits: 0 }); let done = false;
   const { link, take: hear } = ear(); link.close = () => { if (done) return; done = true; pc.close(); link.onClose(); }; link.send = (m, quick) => { const c = quick ? fast : sure; if (c.readyState !== 'open' || (quick && c.bufferedAmount > MAX)) return; try { c.send(JSON.stringify(m)); } catch { /* closing */ } };
   const take = (e: MessageEvent) => { if (typeof e.data !== 'string' || e.data.length > MAX) return; let m: unknown; try { m = JSON.parse(e.data); } catch { return; } hear(m); }; sure.onmessage = fast.onmessage = take; sure.onclose = () => link.close();
-  pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed' || pc.connectionState === 'closed') link.close(); };
-  const open = new Promise<void>((ok) => { let n = 0; sure.onopen = fast.onopen = () => { if (++n === 2) ok(); }; });
+  pc.addEventListener('connectionstatechange', () => { if (pc.connectionState === 'failed' || pc.connectionState === 'closed') link.close(); });
+  const open = new Promise<void>((ok) => { let n = 0; sure.onopen = fast.onopen = () => { if (++n === 2) ok(); }; }); return { link, open };
+}
+
+/** Straight from browser to browser. No server of anybody's takes part: the two codes are carried by the players themselves. */
+function wire(): { pc: RTCPeerConnection; link: Link; open: Promise<void>; code(offer: boolean): Promise<string> } {
+  const pc = new RTCPeerConnection({ iceServers: [] }), { link, open } = lay(pc, 0);
   const code = async (offer: boolean) => { await pc.setLocalDescription(offer ? await pc.createOffer() : await pc.createAnswer()); if (pc.iceGatheringState !== 'complete') await Promise.race([new Promise<void>((d) => { pc.onicegatheringstatechange = () => { if (pc.iceGatheringState === 'complete') d(); }; }), new Promise<void>((d) => setTimeout(d, 3000))]); return toCode(pc.localDescription!.sdp, offer); };
   return { pc, link, open, code };
 }

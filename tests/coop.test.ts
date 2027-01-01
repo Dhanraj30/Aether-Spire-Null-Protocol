@@ -6,6 +6,7 @@ import { Sim } from '../src/combat/sim';
 import { Growth } from '../src/growth/growth';
 import { Coop, readCard, type Card } from '../src/net/coop';
 import { fromCode, pair, toCode } from '../src/net/link';
+import { showCode, tidyCode } from '../src/net/room';
 import { packBody, packMark, readAll, readBody, readDeed, readMark } from '../src/net/wire';
 
 const STILL = { x: 0, y: 0, look: 0, sprint: false };
@@ -77,6 +78,7 @@ describe('what strangers send', () => {
     b.send({ k: 'hi', v: 1, card: {} }); b.send({ k: 's', floor: 1, me: [packBody(e, 0, 1)] }); for (const j of junk) b.send(j); b.send({ k: 'd', floor: 1, d: { k: 'finish', done: true } }); run([host], 1); expect(host.boss.alive).toBe(true); expect(host.s.entities.every((q) => Number.isFinite(q.x + q.z + q.hp))).toBe(true);
   });
   const SDP = ['v=0', 'a=candidate:1 1 udp 2122260223 0b2c7b1e-1111-4222-8333-123456789abc.local 50123 typ host generation 0', 'a=candidate:2 1 tcp 1 10.0.0.2 9 typ host', 'a=ice-ufrag:AbCd', 'a=ice-pwd:abcdefghijklmnopqrstuvwx', 'a=fingerprint:sha-256 ' + Array(32).fill('AB').join(':'), ''].join('\r\n');
+  it('a short code may be typed carelessly', () => { expect(tidyCode(' abcd-2345 ')).toBe('ABCD2345'); expect(tidyCode(showCode('ABCD2345'))).toBe('ABCD2345'); for (const bad of ['', 'ABCD', 'ABCD-234O', 'ABCD-23456', '<b>12345']) expect(tidyCode(bad)).toBe(null); });
   it('a code carries a connection and nothing else', () => {
     const c = toCode(SDP, true); expect(c.length).toBeLessThan(260); const s = fromCode(' ' + c.slice(0, 40) + '\n' + c.slice(40), true)!; expect(s).toContain('.local 50123 typ host'); expect(s).toContain('a=ice-pwd:abcdefghijklmnopqrstuvwx'); expect(s).toContain('actpass'); expect(s).not.toContain('tcp'); expect(fromCode(c, false)).toBe(null);
     const forge = (t: string) => 'AS1.' + btoa(t), f = 'AB'.repeat(32); for (const bad of ['', 'hello', 'AS1.%%%', forge('o a b c'), forge(`o AbCd abcdefghijklmnopqrstuvwx\r\na=evil ${f} 10.0.0.2|9|host`), forge(`o AbCd abcdefghijklmnopqrstuvwx ${f} 10.0.0.2\r\na=x|9|host`), forge(`o AbCd abcdefghijklmnopqrstuvwx ${f}`), 'AS1.' + 'A'.repeat(3000)]) expect(fromCode(bad, true)).toBe(null);

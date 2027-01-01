@@ -18,11 +18,11 @@ Gliding and the Drift Isles: Space in the air opens a glider, columns of wind ca
 
 Your own guild: a guildhouse near the village on every floor, with a yard, a fire and a mission board. Six fighters wait there, each with their own build, clothes, weapon and way of fighting; up to three join you and your partner, and a full party strikes together with the burst (All as One). The board gives hunts for rare beasts, dungeon raids and repeat guardian fights, and guardians grow tougher against a party. Fighters are rows in `src/core/recruits.ts`, guildhouses in `src/core/lodge.ts`.
 
-Playing with friends: up to four players in one fight, each with their own partner, connected directly over the same Wi-Fi by swapping two codes (Tab, Party, Play with friends). The host's computer moves the monsters; every player judges their own parries. Friends help each other up, guardians grow with the group, and a guest keeps what they win. Code: `src/net/` and `src/combat/friends.ts`.
+Playing with friends: up to four players in one fight, each with their own partner, over the internet with one short code, or on the same Wi-Fi with two codes and no outside service (Tab, Party, Play with friends). The host's computer moves the monsters; every player judges their own parries. Friends help each other up, guardians grow with the group, and a guest keeps what they win. Code: `src/net/` and `src/combat/friends.ts`.
 
 ## Next
 
-1. **Friends, second part.** Joining over the internet with a short code, then trading, friend lists and duels.
+1. **Friends, second part.** Trading, friend lists and duels.
 2. **Controls.** Right click to block and parry, and keys you can change.
 3. **World event.** The golem on the Downs, with a clock and helpers.
 4. **Day and night.** Light, people's habits and creatures follow the hour.
