@@ -83,7 +83,7 @@ interface Foot { x: number; z: number; yaw: number; down: boolean; t: number; du
 const newFoot = (): Foot => ({ x: 0, z: 0, yaw: 0, down: true, t: 1, dur: 0.15, ox: 0, oz: 0, oyaw: 0, hop: 0, gy: 0, ball: 0, slope: 0, raw: new Float32Array(5) });
 /** Actions that carry the body themselves: their speed is not walking. */
 /** When the last blow of a skill lands, as a share of its time. */
-const lastBlow = (v?: string) => (v?.startsWith('finish-') ? 0.8 : v === 'heavy' ? 0.62 : v && v in SKILLS ? SKILLS[v as SkillId].hits / (SKILLS[v as SkillId].hits + 1) : 0.5);
+const lastBlow = (v?: string) => (v?.startsWith('finish-') ? 0.8 : v === 'heavy' ? 0.62 : v === 'sky' ? 0.84 : v === 'vanish' ? 0.76 : v === 'clash' ? 0.98 : v && v in SKILLS ? SKILLS[v as SkillId].hits / (SKILLS[v as SkillId].hits + 1) : 0.5);
 const CARRIED = new Set(['skill', 'attack', 'dodge', 'dash', 'windup', 'stagger', 'downed', 'death']);
 const FIGHT = new Set(['skill', 'parry', 'hurt', 'dodge', 'attack', 'windup', 'dash', 'stagger']);
 /** Seconds from the hand leaving to the guard being up, and back. The first swing takes the blade along in passing. */

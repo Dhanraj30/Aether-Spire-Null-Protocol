@@ -192,7 +192,7 @@ export class Core {
     }
     if (amount <= 0) return;
     foe.hp = Math.max(0, foe.hp - amount);
-    this.bus.emit('hit', { attacker: by.id, target: foe.id, amount, x: foe.x, y: 1.1, z: foe.z, heavy, skill });
+    this.bus.emit('hit', { attacker: by.id, target: foe.id, amount, x: foe.x, y: 1.1 + Math.max(foe.air ?? 0, by.air ?? 0) * 0.8, z: foe.z, heavy, skill });
     this.enemies.onDamaged(foe, heavy, skill, by);
   }
   /** A friend's blow, already worked out on their side. Growth looks at `skill`, so it is left out of the event. */

@@ -1,5 +1,6 @@
 import { LAYOUT, NAMES, SKILLS } from '../core/data';
 import type { CommandId, Entity, Intent, MoveAxes, SkillId, Telegraph, V2 } from '../core/types';
+import { Arts } from './arts';
 import type { Core } from './core';
 import { Flight } from './glide';
 import { Hop, JUMP } from './jump';
@@ -37,7 +38,8 @@ export class Player {
 
   private readonly flight: Flight;
 
-  constructor(private core: Core) { this.flight = new Flight(core); }
+  readonly arts: Arts;
+  constructor(private core: Core) { this.flight = new Flight(core); this.arts = new Arts(core, { charge: (v) => this.charge(v), open: () => { this.stagger = PLAYER.staggerDur; } }); }
   private get lead() { return LEADS[this.core.state.player.archetype] ?? LEADS.hero!; }
   private get perks() { return this.core.mods.perks ?? {}; }
   /** Spends stamina, or refuses when nothing is left. */
@@ -71,6 +73,7 @@ export class Player {
   intent(i: Intent, axes: MoveAxes, camYaw: number): void {
     const s = this.core.state;
     if (s.playerDown || s.finisher) return;
+    if (s.art) { if (s.art.kind === 'clash') { if (i.type === 'strike' || i.type === 'heavy') this.arts.push(); } else if (i.type !== 'lead' && i.type !== 'warp') this.buffer = { i, age: 0 }; return; }
     if (this.flight.on) { if (i.type === 'jump') { this.flight.toggle(s.player); this.core.bus.emit('glide', { id: s.player.id, open: this.flight.open }); } else if (i.type === 'dodge') this.flight.roll(s.player, i.dir); return; }
     switch (i.type) {
       case 'strike':
@@ -112,7 +115,7 @@ export class Player {
     else { const h = f.home; f.stop(p); p.x = h.x; p.z = h.z; p.yaw = h.yaw; core.settle(p, 'all', true); core.partner.beside(); core.party.gather(); core.forgetRoutes(); core.act(p, 'idle', 1); core.bus.emit('carried', { on: false }); }
   }
   private free(): boolean {
-    return !this.skill && !this.flight.on && !this.hop.on && this.warpT <= 0 && this.recover <= 0 && this.stagger <= 0 && this.parryPose <= 0 && this.dodge.t >= PLAYER.dodgeDur;
+    return !this.core.state.art && !this.skill && !this.flight.on && !this.hop.on && this.warpT <= 0 && this.recover <= 0 && this.stagger <= 0 && this.parryPose <= 0 && this.dodge.t >= PLAYER.dodgeDur;
   }
   private canDodge(): boolean {
     if (this.core.state.stamina < STAMINA.least) return false;
@@ -266,7 +269,9 @@ export class Player {
     const k: LiveSkill = {
       id, hits: def.hits, dur: def.dur, done: 0, t: 0, target, dash: 0, dashDur: 0, dashYaw: p.yaw, boost: this.boost, npcHit: false,
     };
-    this.link(k);
+    const combo = this.link(k);
+    if (!this.hop.on && id !== 'circle' && id !== 'burst' && id !== 'cross' && this.arts.vanish(target, this.boost)) { this.boost = 1; this.buffer = null; this.sinceSkill = 0; return; }
+    if (combo === 'Gatebreaker' && this.arts.sky(target, k.boost)) { this.boost = 1; this.buffer = null; this.sinceSkill = 0; return; }
     const wait = COOLDOWN[id];
     if (wait) { const dur = wait * (1 - (this.perks.cooldown ?? 0)); s.cooldowns[id] = { left: dur, dur }; }
     this.boost = 1; this.buffer = null; this.sinceSkill = 0; this.warpT = 0;
@@ -298,14 +303,14 @@ export class Player {
   }
 
   /** Skills used without a long pause form a chain; the last one of a named row lands harder. */
-  private link(k: LiveSkill): void {
+  private link(k: LiveSkill): string | undefined {
     if (k.id === 'burst' || k.id === 'circle') return;
     if (this.chainAge > CHAIN.gap) this.chain.length = 0;
     this.chain.push(k.id); if (this.chain.length > 4) this.chain.shift();
     const c = COMBOS.find((q) => q.seq.every((id, i) => this.chain[this.chain.length - q.seq.length + i] === id));
     if (!c || !k.target) return;
     k.boost *= c.bonus + (this.perks.combo ?? 0); this.chain.length = 0;
-    this.core.bus.emit('combo', { name: c.name });
+    this.core.bus.emit('combo', { name: c.name }); return c.name;
   }
   private chainAge = 99;
   private tickSkill(dt: number): void {
@@ -459,7 +464,7 @@ export class Player {
   // ---------- defence ----------
   incoming(foe: Entity, dmg: number, heavy: boolean, tg: Telegraph): void {
     const { core } = this, s = core.state, p = s.player, d = this.dodge;
-    if (s.playerDown || s.finisher || s.zone === 'town') return;
+    if (s.playerDown || s.finisher || s.art || s.zone === 'town') return;
     // The Leviathan's rings are waves along the floor: a jump clears them.
     if (tg.shape === 'ring' && foe.archetype === 'leviathan' && (p.air ?? 0) > 0.5) return;
     const inside = inTelegraph(tg, p.x, p.z);
@@ -468,7 +473,7 @@ export class Player {
         d.perfect = true; this.charge(METER.perfectDodge); this.refresh(STAMINA.perfect);
         if (this.perks.slipstream) this.boost = Math.max(this.boost, 1 + this.perks.slipstream);
         if (this.perks.secondWind) p.hp = Math.min(p.maxHp, p.hp + Math.round(p.maxHp * this.perks.secondWind));
-        core.bus.emit('dodge', { perfect: true }); core.callouts.say('perfect');
+        core.bus.emit('dodge', { perfect: true }); core.callouts.say('perfect'); this.arts.dodged();
       }
       return;
     }
@@ -501,6 +506,7 @@ export class Player {
     this.charge(METER.parry); this.refresh(STAMINA.parry);
     core.bus.emit('parry', { x: (p.x + foe.x) / 2, y: 1.2, z: (p.z + foe.z) / 2, streak: s.parryStreak, by: 'player' });
     core.enemies.onParried(foe);
+    if (this.arts.clash(foe, s.parryStreak)) { this.parryT = this.parryPose = 0; this.parryFoe = null; }
     if (s.parryStreak % 5 === 0) core.callouts.say('streak');
     if (s.parryStreak >= PLAYER.streakGoal && !core.mods.twinFang) {
       core.mods.twinFang = true; p.dual = p.archetype === 'hero';
@@ -531,6 +537,7 @@ export class Player {
   /** A friend is near and still fighting: back on your feet where you fell. */
   private rise(): void { const { core } = this, s = core.state, p = s.player; this.resetAfterFall(); s.playerDown = false; p.hp = Math.round(p.maxHp * FRIENDS.rise); this.invuln = 1.5; core.act(p, 'idle', 1); core.bus.emit('respawn', {}); core.bus.emit('toast', { text: 'A friend helps you up.', tone: 'gold' }); }
   private clear(): void {
+    this.arts.reset();
     this.skill = null; this.recover = this.stagger = this.parryT = this.parryPose = this.invuln = this.warpT = 0;
     this.buffer = null; this.boost = 1; this.dodge.t = 99; this.dodge.invuln = 0; this.parryFoe = null; this.sinceSkill = 99;
   }
@@ -546,6 +553,7 @@ export class Player {
     for (const id in s.cooldowns) { const c = s.cooldowns[id as SkillId]!; c.left = Math.max(0, c.left - dt); }
     if ((this.breath -= dt) <= 0) this.refresh(STAMINA.regen * this.lead.stamina * (1 + (this.perks.stamina ?? 0)) * dt);
     if (s.finisher) { this.tickFinisher(dt); return; }
+    this.arts.tick(dt); if (this.arts.run(dt, this.area())) { this.chainAge = 0; return; }
     this.chainAge += dt;
     this.sinceSkill += dt; this.dodge.t += dt; this.dodge.invuln -= dt; this.invuln -= dt;
     if (this.stagger > 0) this.stagger -= dt;
@@ -615,6 +623,6 @@ export class Player {
     if (f) s.lockId = f.id;
   }
   /** Set down somewhere else: no jump goes on there. */
-  grounded(): void { this.flight.stop(this.core.state.player); this.hop.stop(this.core.state.player); if (this.core.state.player.action.name === 'jump') this.core.act(this.core.state.player, 'idle', 1); }
+  grounded(): void { this.arts.reset(); this.flight.stop(this.core.state.player); this.hop.stop(this.core.state.player); if (this.core.state.player.action.name === 'jump') this.core.act(this.core.state.player, 'idle', 1); }
   resetAfterFall(): void { this.clear(); this.flight.stop(this.core.state.player); this.hop.stop(this.core.state.player); this.lockOff = false; }
 }

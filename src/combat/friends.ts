@@ -1,6 +1,7 @@
 import { LAYOUT } from '../core/data';
 import type { Entity, SkillId, SimState, Telegraph } from '../core/types';
 import { packBody, type Body, type Deed, type Row } from '../net/wire';
+import { ART } from './arts';
 import type { Core } from './core';
 import { dist, turnTo, wrap, zoneAt } from './geometry';
 import { FINISH, RARE_XP } from './tuning';
@@ -9,7 +10,7 @@ import { FLOORS } from '../core/data';
 export const FRIENDS = { max: 3, /** More health for a guardian per friend. */ bossHp: 0.6, rise: 0.45, near: 45, follow: 14 };
 export type Side = 'solo' | 'host' | 'guest';
 interface Puppet { e: Entity; to: Body | null; seq: number; raw?: Row }
-export interface Group { name: string; names: [string, string]; bodies: (Puppet | null)[] }
+export interface Group { name: string; names: [string, string]; bodies: (Puppet | null)[]; /** The monster this friend has thrown up. */ lifted?: Entity }
 const A = { alive: 1, armed: 2, dual: 4, fly: 8, glide: 16 };
 
 /**
@@ -37,7 +38,7 @@ export class Friends {
   // ---------- the friends themselves ----------
   meet(id: string, name: string, names: [string, string]): void { const g = this.groups.get(id); if (g) { g.name = name; g.names = names; } else if (this.groups.size < FRIENDS.max) this.groups.set(id, { name, names, bodies: [null, null] }); this.core.party.scale(); }
   drop(id: string): void {
-    const g = this.groups.get(id); if (!g) return; const list = this.core.state.entities; for (const q of g.bodies) if (q) { const i = list.indexOf(q.e); if (i >= 0) list.splice(i, 1); } this.groups.delete(id); this.core.party.scale();
+    const g = this.groups.get(id); if (!g) return; if (g.lifted) g.lifted.air = 0; const list = this.core.state.entities; for (const q of g.bodies) if (q) { const i = list.indexOf(q.e); if (i >= 0) list.splice(i, 1); } this.groups.delete(id); this.core.party.scale();
   }
   /** The friends, not their partners, who are on their feet. */
   get players(): Entity[] { const o: Entity[] = []; for (const g of this.groups.values()) { const e = g.bodies[0]?.e; if (e?.alive) o.push(e); } return o; }
@@ -68,8 +69,14 @@ export class Friends {
   }
   private glide(q: Puppet, dt: number): void { const { e, to } = q; if (!to) return; const far = Math.hypot(to.x - e.x, to.z - e.z), k = far > 7 ? 1 : 1 - Math.exp(-FRIENDS.follow * dt); e.x += (to.x - e.x) * k; e.z += (to.z - e.z) * k; e.yaw = k === 1 ? to.yaw : turnTo(e.yaw, to.yaw, Math.abs(wrap(to.yaw - e.yaw)) * k); }
 
+  /** A friend's sky chain: the monster goes up with them on every screen, and the host keeps it from fighting back meanwhile. */
+  private lift(g: Group): void {
+    const e = g.bodies[0]?.e, a = e?.action, up = !!e && a!.name === 'skill' && a!.variant === 'sky';
+    if (up && !g.lifted) { let d = ART.sky.reach + 1; for (const f of this.core.foes) if (f.kind === 'mob' && f.alive && dist(e!, f) - f.radius < d) { d = dist(e!, f) - f.radius; g.lifted = f; } if (g.lifted && !this.guest) this.core.enemies.pin(g.lifted, Math.max(0.1, a!.dur - a!.t)); }
+    if (!g.lifted) return; g.lifted.air = up && g.lifted.alive ? (e!.air ?? 0) * 0.9 : 0; if (!up) g.lifted = undefined;
+  }
   tick(dt: number): void {
-    if (!this.on) return; for (const g of this.groups.values()) for (const q of g.bodies) if (q) this.glide(q, dt);
+    if (!this.on) return; for (const g of this.groups.values()) { for (const q of g.bodies) if (q) this.glide(q, dt); this.lift(g); }
     if (this.finishing > 0 && (this.finishing -= dt) <= 0) this.core.state.finish = false;
   }
 

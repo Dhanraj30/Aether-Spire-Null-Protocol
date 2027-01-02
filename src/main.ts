@@ -1,7 +1,7 @@
 import { type AbstractMesh, ArcRotateCamera, type Mesh, SceneInstrumentation, Vector3 } from '@babylonjs/core';
 import { Bus } from './core/bus';
 import { GameCamera } from './core/camera';
-import { CAMP, CAMPS, DUNGEON, FLOORS, HALL, inHall, inShrine, SHRINE, LAYOUT, NAMES } from './core/data';
+import { SKILLS, CAMP, CAMPS, DUNGEON, FLOORS, HALL, inHall, inShrine, SHRINE, LAYOUT, NAMES } from './core/data';
 import { baseOf, setGround, groundAt } from './core/height';
 import { windAt } from './core/sky';
 import { createGlider, type Glider } from './actors/glider';
@@ -17,7 +17,10 @@ import { VIEWS, VIEW_NAME, ViewCamera, type ViewMode } from './core/viewcam';
 import { diorama } from './core/diorama';
 import { LensPanel } from './ui/lenspanel';
 import { TiltShift } from './fx/tiltshift';
+import { ART } from './combat/arts';
 import { ChaseCamera } from './core/chasecam';
+import { FightCam } from './core/fightcam';
+import { CutIn } from './ui/cutin';
 import { buildFinds, type Finds } from './world/finds';
 import type { Difficulty, Entity, Find, FloorId, Intent, MoveAxes } from './core/types';
 import { createStage, setShadowQuality } from './render/stage';
@@ -136,6 +139,7 @@ const cb: UiCallbacks = {
   setMusic: (on) => audio.setMusic(on),
   setQuality: (q) => { fx.setQuality(q); setShadowQuality(stage, q); pace.reset(q, q === 'low' ? 1.5 : q === 'ultra' ? 1 / Math.min(1.75, Math.max(1, devicePixelRatio)) : 1 / Math.min(1.5, Math.max(1, devicePixelRatio))); },
   setSharp: (on) => pace.keepSharp(on), setCool: (on) => pace.cool(on),
+  setScenes: (on) => { fightCam.enabled = fx.bold = on; if (!on) fightCam.stop(); },
   setMotion: (on) => { for (const k of ['chasecam', 'motionblur'] as const) gfx.set(k, on ? undefined : false); },
   view: () => VIEW_NAME[view.mode], nextView, look: () => diorama.name ?? 'Custom', nextLook: () => { diorama.next(); },
   difficulty: () => level,
@@ -338,6 +342,10 @@ const unseen = new Set<string>();
 /** Distant characters are posed less often and lose their fine contour, which costs a second draw of every part. */
 interface Ease { owed: number; tick: number; inked: AbstractMesh[]; ink: boolean }
 const ease = new WeakMap<ActorView, Ease>(); let turn = 0;
+const cut = new CutIn(host), fightCam = new FightCam(bus, gcam, {
+  height: (id) => actors.get(id)?.height ?? 2, scene: (on) => host.querySelector('.as-ui')?.classList.toggle('scene', on), eyes: (ms) => { const s = sim!.state, me = s.player.archetype === 'vanguard' ? 'vanguard' : 'hero'; cut.eyes(s.partner.action.name === 'dash' ? [me, me === 'hero' ? 'vanguard' : 'hero'] : [me], SKILLS.burst.name, ms); },
+  name: (f, phase, ms) => cut.name(phase < 2 ? f.name : f.phase > 2 ? 'Final form' : 'Second form', phase < 2 ? `Guardian of floor ${floor}` : f.name, ms), impact: (x, y, z) => { fx.impact(x, y, z); fx.shake(0.7); }, clash: (v) => cut.clash(v), quiet: () => view.inside, together: () => coop.on,
+});
 function syncActors(dt: number, time: number) {
   wield(growth.state.equipped, growth.levelOf(growth.state.equipped));
   const s = sim!.state, cam = gcam.cam.globalPosition, look = gcam.cam.getDirection(Vector3.LeftHandedForwardReadOnly); turn++;
@@ -361,7 +369,8 @@ function syncActors(dt: number, time: number) {
     const lead = e === s.player || e === s.partner || e.kind === 'boss', ink = lead || far < 17; if (ink !== q.ink) { q.ink = ink; for (const m of q.inked) (m as Mesh).renderOutline = ink; }
     const behind = (e.x - cam.x) * look.x + (e.z - cam.z) * look.z < -3, every = lead || ui.dialogueOpen || dt === 0 ? 1 : behind && far > 6 ? 4 : far > 36 ? 3 : far > 20 ? 2 : 1; q.owed += dt;
     if ((turn + q.tick) % every) { a.root.position.x = e.x; a.root.position.z = e.z; continue; }
-    a.sync(talk.pose(e, s), q.owed, time); q.owed = 0;
+    a.sync(talk.pose(e, s), q.owed, time); q.owed = 0; if (e.kind === 'mob' && e.air) a.root.position.y += e.air;
+    if (e === s.player && s.art?.kind === 'vanish' && s.art.t / s.art.dur > ART.vanish.go && s.art.t / s.art.dur < ART.vanish.back) a.root.setEnabled(false);
   }
 }
 
@@ -398,7 +407,7 @@ async function travel(f: FloorId) {
   bus.emit('zone', { zone: 'town' });
   // The story starts under the fading picture, so a film follows on without a glimpse of the square.
   if (!new URLSearchParams(location.search).has('go')) playing = true;
-  await loading.close(); coop.arrived(); if (coop.guest) gcam.snap(sim!.state.player);
+  await cut.prepare(stage); await loading.close(); coop.arrived(); if (coop.guest) gcam.snap(sim!.state.player);
 }
 
 function mood() {
@@ -489,17 +498,18 @@ engine.runRenderLoop(() => {
     const held = ui.dialogueOpen || cine.on || !!atCamp; if (playing && !held && !ui.menuOpen) growth.camp.tick(real);
     const axes = input.axes(!sim.state.player.armed, pad.out);
     // Hit-stop freezes the simulation for a few frames while effects and camera keep moving.
-    const stopped = fx.hitStop > 0 && !coop.on;
-    if (atCamp) intents = []; else if (!stopped) { sim.facing = view.inside; (sim.state.player as { eyes?: boolean }).eyes = view.inside; sim.step(real, held ? STILL : axes, held ? [] : intents, gcam.yaw); intents = []; }
+    input.quiet = sim.state.art?.kind === 'clash';
+    fightCam.update(sim.state, world.colliders, real); const scene2 = fightCam.holding, stopped = (fx.hitStop > 0 || scene2) && !coop.on;
+    if (atCamp) intents = []; else if (scene2) intents = []; else if (!stopped) { sim.facing = view.inside; (sim.state.player as { eyes?: boolean }).eyes = view.inside; sim.step(real, held ? STILL : axes, held ? [] : intents, gcam.yaw); intents = []; }
     const s = sim.state, dt = stopped ? 0 : real * s.timeScale;
-    talk.step(s, held, ui.dialogueTyping, real); syncActors(dt, time); syncGliders(dt, time);
+    talk.step(s, held, ui.dialogueTyping, real); syncActors(scene2 ? real : dt, time); syncGliders(dt, time);
     if (s.player.action.name === 'move' && (stride += s.player.speed * dt) > 1.7) {
       stride = 0; bus.emit('step', { surface: s.zone === 'field' ? world.surface : 'stone' });
     }
     view.before(); view.follow(s, real);
     gcam.update(s, axes.look, real, world.colliders, fx.shakeOffset, fx.fovKick);
     chase.update(s, gcam, real, world.colliders);
-    view.update(s, actors.get(s.player.id), held ? (input.tilt(pad.out), 0) : input.tilt(pad.out), real, talk.on || cine.busy || !!s.finisher || !!atCamp, world.colliders); finishCamera(s, gcam, fx.shakeOffset); talk.apply(fx.shakeOffset); cine.apply(real); if (atCamp) camp!.frame(gcam.cam, time);
+    view.update(s, actors.get(s.player.id), held ? (input.tilt(pad.out), 0) : input.tilt(pad.out), real, talk.on || cine.busy || !!s.finisher || fightCam.on || !!atCamp, world.colliders); finishCamera(s, gcam, fx.shakeOffset); fightCam.apply(s, fx.shakeOffset, real); talk.apply(fx.shakeOffset); cine.apply(real); if (atCamp) camp!.frame(gcam.cam, time);
     view.after(s); tilt.update(view.model, view.focus);
     fx.update(s, dt, real);
     const feet = (e: Entity) => ({ id: e.id, x: e.x, y: (world!.height?.(e.x, e.z) ?? 0) + (e.air ?? 0), z: e.z, r: Math.min(1.1, 0.42 + e.radius * 0.35) }); walk(feet(s.player), [s.partner, ...s.entities].filter((e) => e.alive && e.id !== s.player.id).map(feet), dt);
@@ -527,6 +537,6 @@ if (import.meta.env.DEV) {
   Object.assign(window, {
     __draws: () => si.drawCallsCounter.current,
     // Automation hooks for screenshots and tests; stripped from production builds.
-    game: { start, cine, get story() { return story; }, get mirror() { return mirror; }, view, diorama, tilt, gfx, pace, audio, setWeather, bus, growth, stage, gcam, fx, ui, push, travel, begin, makeCamp, get atCamp() { return atCamp; }, setQuality: cb.setQuality, LAYOUT, FLOORS, NAMES, get sim() { return sim; }, get world() { return world; }, get dungeon() { return dungeon; }, passage, interact, coop, friends, get voiceOn() { return voiceOn; } },
+    game: { start, cine, cut, fightCam, get story() { return story; }, get mirror() { return mirror; }, view, diorama, tilt, gfx, pace, audio, setWeather, bus, growth, stage, gcam, fx, ui, push, travel, begin, makeCamp, get atCamp() { return atCamp; }, setQuality: cb.setQuality, LAYOUT, FLOORS, NAMES, get sim() { return sim; }, get world() { return world; }, get dungeon() { return dungeon; }, passage, interact, coop, friends, get voiceOn() { return voiceOn; } },
   });
 }

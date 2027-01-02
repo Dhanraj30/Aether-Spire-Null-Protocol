@@ -1,7 +1,8 @@
-import { Camera, Color3, Vector3, Vector4 } from '@babylonjs/core';
+import { Camera, Color3, Matrix, Vector3, Vector4 } from '@babylonjs/core';
 import type { ActorView } from '../actors/types';
 import type { Bus } from '../core/bus';
 import type { Archetype, Entity, GameEvents, SimState } from '../core/types';
+import { groundAt } from '../core/height';
 import type { Stage } from '../render/stage';
 import { gfx } from '../render/gfx';
 import { Arcs } from './arcs';
@@ -65,6 +66,7 @@ export class Fx {
     on('warp', (e) => { const p = this.state?.player; if (!p) return; const { x, z } = p;
       if (e.ok) { this.beam(x, z, 1.1, 10, 1.3, BLUE, 0.9); this.ground.add(G.rune, x, z, 0.6, 2.3, 1.5, ...BLUE); this.ground.add(G.shock, x, z, 0.4, 3.2, 0.6, ...CYAN, 0.45); this.motes(x, z, 44, 1, BLUE, 2.4); this.flash(BLUE, 0.5); this.kick = 0.1; }
       else { this.put(K.cut, x, 1.9, z, 0.4, 0.1, 0.16, WHITE, 1.4); for (let i = 0; i < 26; i++) this.throw_(K.chip, x, 1.9, z, rnd(-2.4, 2.4), rnd(0, 3), rnd(-2.4, 2.4), rnd(0.6, 1.2), rnd(0.03, 0.09), 0.7, i % 4 ? BLUE : CRIMSON, 1.2, 9, 0.5, true, rnd(-12, 12)); this.put(K.star, x, 1.9, z, 0.24, 0.2, 0.5, BLUE, 1.2); this.ground.add(G.shock, x, z, 0.4, 1.8, 0.45, ...CRIMSON, 0.5); this.flash(CRIMSON, 0.2); this.shake(0.3); } });
+    on('combo', () => { this.loud = this.clock; }); on('art', (e) => this.onArt(e)); on('finisher', () => { this.loud = -9; });
     on('respawn', () => { for (const v of this.hidden) if (!v.root.isDisposed()) v.root.setEnabled(true); this.hidden.length = 0; this.pending.length = 0; });
   }
   /** Milliseconds spent in the last physics step, for profiling. */
@@ -95,8 +97,37 @@ export class Fx {
     this.trauma = Math.max(0, this.trauma - realDt * 1.9); const k = this.trauma * this.trauma * (this.calm ? 0.06 : 0.32), t = this.clock * 31;
     this.shakeOffset.set((Math.sin(t) + Math.sin(t * 1.73 + 1)) * 0.5 * k, (Math.sin(t * 1.31 + 2) + Math.sin(t * 2.1)) * 0.5 * k, (Math.sin(t * 0.91 + 4) + Math.sin(t * 1.9 + 3)) * 0.35 * k);
     this.assistT += ((this.assist ? 1 : 0) - this.assistT) * Math.min(1, realDt * 11); this.kick *= Math.max(0, 1 - realDt * 5); this.fovKick = this.calm ? 0 : this.assistT * 0.075 + this.kick;
-    this.post.assist = this.assistT < 0.01 ? 0 : this.assistT; this.post.update(s.floor, realDt);
+    this.post.assist = this.assistT < 0.01 ? 0 : this.assistT; this.ink(realDt); this.grind(s); this.post.update(s.floor, realDt);
   }
+  private loud = -9; private inkT = 0; private inkWait = 0; private lines = 0; private spot = new Vector3(); private seen = new Vector3(); /** Comic-book moments; off together with the fight scenes. */ bold = true;
+  /** One blow drawn in two inks, for a tenth of a second and never twice within one. */
+  impact(x: number, y: number, z: number, lines = 1): void {
+    if (!this.bold || this.calm) return; this.spot.set(x, y, z); this.lines = Math.max(this.lines, lines); if (this.inkWait > 0) return; this.inkWait = 1.1; this.inkT = 0.13; this.stop(0.13);
+  }
+  /** Speed lines around a point, without the ink. */
+  rush(x: number, y: number, z: number, a: number): void { if (!this.bold || this.calm) return; this.spot.set(x, y, z); this.lines = Math.max(this.lines, a); }
+  private ink(dt: number): void {
+    const k = this.post.ink, cam = this.camera; this.inkWait -= dt; this.lines = Math.max(0, this.lines - dt * 2.4);
+    if (this.inkT > 0) { k[0] = this.inkT > 0.07 ? -1 : 1; this.inkT -= dt; } else k[0] = 0; k[1] = Math.min(0.85, this.lines); if (!k[0] && !k[1]) return;
+    Vector3.ProjectToRef(this.spot, Matrix.IdentityReadOnly, cam.getScene().getTransformMatrix(), cam.viewport.toGlobal(1, 1), this.seen); k[2] = Math.min(0.9, Math.max(0.1, this.seen.x)); k[3] = Math.min(0.9, Math.max(0.1, 1 - this.seen.y));
+  }
+  private onArt(e: GameEvents['art']): void {
+    const p = this.state?.player, f = this.ent(e.id); if (!p || !f) return; const gy = groundAt(f.x, f.z);
+    if (e.kind === 'vanish' && e.step === 'start') { this.ghostN = 4; this.ghostT = 0; this.ghostId = p.id; this.dust(p.x, p.z, 10, 0.4); this.ground.add(G.shock, p.x, p.z, 0.3, 2.4, 0.35, ...CYAN); }
+    else if (e.step === 'pass') {
+      // The path itself lights up: one long cut through the foe.
+      const dx = p.x - e.x, dz = p.z - e.z, d = Math.hypot(dx, dz) || 1, o = this.sp; for (let i = 0; i < 3; i++) { o.k = K.cut; o.x = (p.x + e.x) / 2; o.y = 1.15 + (i - 1) * 0.16; o.z = (p.z + e.z) / 2; o.vx = o.vy = o.vz = o.grav = o.drag = o.spin = 0; o.life = 0.5 - i * 0.1; o.delay = 0; o.a = 1; o.gain = 1.9; o.p = -1; o.bounce = o.pop = false; const c = i === 1 ? WHITE : CYAN; o.r = c[0]; o.g = c[1]; o.b = c[2]; o.s0 = i === 1 ? 0.09 : 0.05; o.s1 = 0.006; o.stretch = d / (2 * o.s0); o.ax = dx / d; o.ay = (i - 1) * 0.05; o.az = dz / d; this.sprites.spawn(o); }
+      this.ghostN = 2; this.ghostT = 0; this.ghostId = p.id; this.dust(p.x, p.z, 14, 0.5); this.rush(f.x, gy + 1.2, f.z, 0.8); this.loud = this.clock;
+    }
+    else if (e.kind === 'sky' && e.step === 'start') { this.dust(p.x, p.z, 16, 0.6); this.loud = this.clock; this.rush(f.x, gy + 1.6, f.z, 0.7); }
+    else if (e.step === 'slam') { this.ground.add(G.crack, e.x, e.z, 1, 3.4, 2.6, ...WHITE, 0.8); this.ground.add(G.shock, e.x, e.z, 0.5, 6, 0.6, ...CYAN); this.debris(e.x, e.z, 24, 7); this.dust(e.x, e.z, 22, 1.3); this.shake(0.8); this.kick = 0.1; this.loud = this.clock; }
+    else if (e.kind === 'clash') {
+      const mx = (p.x + f.x) / 2, mz = (p.z + f.z) / 2; if (e.step === 'push') { this.fan(mx, 1.35, mz, 12, 8, GOLD, WHITE); this.shake(0.12); } else if (e.step === 'start') { this.fan(mx, 1.35, mz, 50, 12, GOLD, WHITE); this.ground.add(G.shock, mx, mz, 0.5, 7, 0.7, ...GOLD); this.impact(mx, gy + 1.35, mz, 1); }
+      else if (e.step === 'win') { this.fan(mx, 1.4, mz, 80, 14, CYAN, WHITE); this.ground.add(G.shock, mx, mz, 0.5, 9, 0.8, ...CYAN); this.loud = this.clock; }
+    }
+  }
+  /** While the blades are locked they keep grinding. */
+  private grind(s: SimState): void { const a = s.art; if (a?.kind !== 'clash') return; const f = this.ent(a.foe); if (!f || Math.random() > 0.5) return; const p = s.player, k = 0.42; this.fan(p.x + (f.x - p.x) * k, 1.4, p.z + (f.z - p.z) * k, 3, 7, GOLD, WHITE); this.rush(p.x + (f.x - p.x) * k, groundAt(p.x, p.z) + 1.4, p.z + (f.z - p.z) * k, 0.35); }
   view(id: number): ActorView | undefined { return this.o.actor(id); }
   /** Seen through the fighter's own eyes: everything close has to stay thin. */
   private near(s: SimState): boolean { const c = this.camera.globalPosition, p = s.player; return Math.hypot(c.x - p.x, c.z - p.z) < 0.9; }
@@ -144,6 +175,8 @@ export class Fx {
       for (let i = 0; i < (e.heavy ? 2 : 1); i++) { o.k = K.cut; o.x = x; o.y = y; o.z = z; o.vx = o.vy = o.vz = o.grav = o.drag = o.spin = 0; o.life = 0.2; o.a = 1; o.gain = 1.7; o.p = -1; o.bounce = o.pop = false; const q = i ? GOLD : c; o.r = q[0]; o.g = q[1]; o.b = q[2]; o.s0 = 0.075 * h; o.s1 = 0.01; o.stretch = 17; o.delay = i * 0.03; const w = i ? 0.35 : 0; o.ax = m[0] * ca + m[4] * (sa + w); o.ay = m[1] * ca + m[5] * (sa + w); o.az = m[2] * ca + m[6] * (sa + w); this.sprites.spawn(o); } }
     if (e.amount > 0) { const j = rnd(-0.35, 0.35), top = y + rnd(0.35, 0.8); const sz = e.heavy ? 0.24 : 0.15; if (taken) this.sprites.number(x + j, top, z, e.amount, 0.17, 1, 0.42, 0.42, false, '-'); else if (e.heavy) this.sprites.number(x + j, top, z, e.amount, sz, 1, 0.86, 0.5, true); else this.sprites.number(x + j, top, z, e.amount, sz, 0.96, 0.98, 1, false); }
     this.shake(e.heavy ? 0.42 : 0.13); this.stop(e.heavy ? 0.085 : 0.035); if (e.heavy) { this.kick = Math.max(this.kick, 0.05); if (t) this.dust(t.x, t.z, 5, t.radius); }
+    // The last blow of a chain, of the burst, or of a scene gets its own picture.
+    if (e.heavy && !taken && a === s?.player && (e.skill === 'burst' || s?.finisher || this.clock - this.loud < 1.9)) { this.loud = -9; this.impact(x, y + groundAt(x, z), z); }
     this.o.actor(e.target)?.flash(taken ? '#ff3b52' : '#ffffff', e.heavy ? 0.12 : 0.07);
   }
   private onParry(e: GameEvents['parry']): void {

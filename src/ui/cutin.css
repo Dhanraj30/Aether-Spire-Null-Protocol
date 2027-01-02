@@ -1,0 +1,24 @@
+.as-cut{position:absolute;inset:0;z-index:18;pointer-events:none;overflow:hidden;visibility:hidden;color:#fff;font-family:"Avenir Next Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif;font-style:italic;font-weight:800}
+.as-cut.on{visibility:visible}
+.as-cut .band{position:absolute;left:-6%;right:-6%;top:31%;height:33%;overflow:hidden;transform:skewY(-5deg);background:linear-gradient(90deg,#071a4a,#1c62d8 55%,#8fd6ff);border-block:5px solid #fff;box-shadow:0 0 0 7px #0b1638;animation:as-band var(--ms) cubic-bezier(.1,.8,.2,1) both}
+.as-cut .band.vanguard{background:linear-gradient(90deg,#ffcf96,#c8283c 45%,#3d0713);box-shadow:0 0 0 7px #2b0610}
+.as-cut.n2 .band{height:27%;top:20%}.as-cut.n2 .band+.band{top:52%;animation-name:as-band2;animation-delay:60ms}
+.as-cut .lines{position:absolute;inset:-10% -60%;background:repeating-linear-gradient(0deg,transparent 0 7px,rgba(255,255,255,.34) 7px 9px,transparent 9px 23px,rgba(255,255,255,.2) 23px 26px,transparent 26px 41px);mask:repeating-linear-gradient(90deg,transparent 0 60px,#000 200px 300px,transparent 420px);animation:as-lines .32s linear infinite}
+.as-cut canvas{position:absolute;left:50%;top:50%;height:132%;transform:translate(-50%,-50%) skewY(5deg);filter:contrast(1.12) saturate(1.15) brightness(1.06);animation:as-eyes var(--ms) ease-out both}
+.as-cut b{position:absolute;right:7%;top:62%;font-size:min(9vw,104px);line-height:1;letter-spacing:.01em;transform:skewY(-5deg);text-shadow:0 0 0 #fff,4px 4px 0 #0b1638,7px 7px 0 rgba(11,22,56,.5);animation:as-title var(--ms) cubic-bezier(.1,.9,.2,1) both}
+.as-cut.n2 b{top:76%}
+.as-cut.name{background:linear-gradient(180deg,#000 0 9%,transparent 9% 91%,#000 91%)}
+.as-cut.name b{right:auto;left:6%;top:auto;bottom:14%;font-size:min(11vw,132px);text-transform:uppercase;text-shadow:5px 5px 0 #a3162c,9px 9px 0 rgba(0,0,0,.45)}
+.as-cut.name small{position:absolute;left:6.4%;bottom:calc(14% + min(11.6vw,140px));font-size:28px;color:#ffd98f;font-weight:700;text-shadow:2px 2px 0 #0b1638,0 0 12px rgba(0,0,0,.7);animation:as-title var(--ms) .1s both}
+.as-cut.name span{position:absolute;left:6.8%;bottom:calc(14% - 42px);font-size:32px;color:#ffe2b0;font-weight:700;text-shadow:2px 2px 0 #0b1638,0 0 12px rgba(0,0,0,.7);animation:as-title var(--ms) .14s both}
+.as-clash{position:absolute;left:50%;bottom:11%;z-index:17;width:min(460px,70vw);transform:translateX(-50%);text-align:center;color:#fff;opacity:0;pointer-events:none;transition:opacity .12s;font:italic 800 30px/1.1 "Avenir Next Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif;text-shadow:3px 3px 0 #0b1638}
+.as-clash.on{opacity:1}.as-clash b{display:block;animation:as-beat .22s ease-in-out infinite alternate}
+.as-clash i{display:block;height:16px;margin-top:10px;background:#a3162c;border:3px solid #fff;transform:skewX(-18deg);overflow:hidden}.as-clash u{display:block;height:100%;width:50%;background:linear-gradient(90deg,#1c62d8,#9fe3ff)}
+.as-ui.scene>*{opacity:0!important;transition:opacity .15s}
+@keyframes as-band{0%{translate:-100% 0}14%{translate:0 0}84%{translate:1.5% 0;opacity:1}100%{translate:100% 0;opacity:1}}
+@keyframes as-band2{0%{translate:100% 0}14%{translate:0 0}84%{translate:-1.5% 0}100%{translate:-100% 0}}
+@keyframes as-eyes{0%{scale:1.5;translate:14% 0}20%{scale:1.04;translate:0 0}100%{scale:1;translate:-2% 0}}
+@keyframes as-lines{to{translate:420px 0}}
+@keyframes as-title{0%{opacity:0;translate:120px 0;scale:1.4}16%{opacity:1;translate:0 0;scale:1}86%{opacity:1;translate:-10px 0}100%{opacity:0;translate:-60px 0}}
+@keyframes as-beat{from{scale:1}to{scale:1.07}}
+@media (prefers-reduced-motion:reduce){.as-cut .band,.as-cut canvas,.as-cut .lines,.as-cut b,.as-cut small,.as-cut span,.as-clash b{animation:none}}

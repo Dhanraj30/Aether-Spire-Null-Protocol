@@ -229,8 +229,8 @@ export const BOSSES: Partial<Record<Archetype, BossDef>> = {
     { at: 0.5, gap: [0.6, 1.1], speed: 4.2, dmg: 1.05, weights: { flurry: 5, spin: 4, charge: 3 } },
   ] },
   leviathan: { radius: 1.6, range: 3, turn: 3.6, phases: [
-    { at: 1,   gap: [0.9, 1.6], speed: 2.6, dmg: 1.83,   weights: { tail: 5, spit: 4, tideLunge: 4, wave: 2 } },
-    { at: 0.5, gap: [0.6, 1.2], speed: 3.2, dmg: 1.98, weights: { tail: 4, spit: 3, tideLunge: 3, wave: 6 } },
+    { at: 1,   gap: [0.9, 1.6], speed: 2.6, dmg: 1.87,   weights: { tail: 5, spit: 4, tideLunge: 4, wave: 2 } },
+    { at: 0.5, gap: [0.6, 1.2], speed: 3.2, dmg: 2.02, weights: { tail: 4, spit: 3, tideLunge: 3, wave: 6 } },
   ] },
   colossus: { radius: 1.7, range: 3.4, turn: 3.2, phases: [
     { at: 1,   gap: [1.0, 1.7], speed: 2.3, dmg: 2.2, weights: { crush: 5, spires: 4, hail: 2, quake: 2 } },

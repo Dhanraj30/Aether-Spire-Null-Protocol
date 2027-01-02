@@ -1,3 +1,4 @@
+import { ART } from '../combat/arts';
 import { SKILLS } from '../core/data';
 import type { ActionName, SkillId } from '../core/types';
 
@@ -544,6 +545,33 @@ function finish(boss: string, st: Style, dual: boolean): Clip {
   return c.set(1, { HY: -0.2, SPIT: 0.18 });
 }
 
+/** The moves of combat/arts.ts; the times are its shares of the whole. */
+function art(kind: string, st: Style, dual: boolean): Clip {
+  const c = new Clip(), hw = st.hw, T = Math.PI * 2, shield = st.weapon === 'rapier';
+  if (kind === 'vanish') {
+    // Folded over the hilt, gone, and out on the other side with the arm still stretched. Then nothing moves until the cuts open.
+    c.set(0.02, { HY: -0.3, HZ: -0.06, SYAW: -0.5, HYAW: -0.2, SPIT: 0.42, GPIT: -0.2, RX: -0.1, RY: -0.3, RZ: 0.16, RDX: -0.45, RDY: -0.12, RDZ: -0.88, REL: 0.3, RCURL: 1 }).set(0.14, { HY: -0.4, HZ: -0.1, SYAW: -0.58, SPIT: 0.5 });
+    cut(c, 0.21, -1, 0.1, { lead: 0.05, tail: 0.05, power: 1.5, to: 118 });
+    feet(c, [[0.04, hw + 0.08, 0.3, -hw - 0.1, -0.34], [0.14, hw + 0.08, 0.34, -hw - 0.1, -0.38], [0.24, hw + 0.06, 0.52, -hw - 0.12, -0.46], [0.78, hw + 0.06, 0.52, -hw - 0.12, -0.46], [1, hw + 0.02, 0.16, -hw - 0.02, -0.16]]);
+    c.set(0.24, { HY: -0.4, HZ: 0.16, SPIT: 0.36, GPIT: -0.1 }).set(0.74, { HY: -0.36, HZ: 0.14, SPIT: 0.3, SYAW: 0.34, RDX: 0.94, RDY: -0.24, RDZ: 0.2, RX: 0.4, RY: -0.2, RZ: 0.22, RCURL: 1 }).set(0.86, { HY: -0.22, SPIT: 0.14, GPIT: 0 }).set(1, { HY: -0.1, HZ: 0, SPIT: 0.08, SYAW: 0.1 });
+  } else if (kind === 'sky') {
+    cut(c, 0.1, 0.25, -0.97, { lead: 0.08, tail: 0.08, power: 1.5, from: 120, to: 130 });
+    cut(c, 0.34, 1, 0.12, { lead: 0.07, tail: 0.05, power: 1.1 }); cut(c, 0.46, -1, 0.2, { lead: 0.06, tail: 0.05, power: 1.1 }); cut(c, 0.58, 0.8, -0.5, { lead: 0.06, tail: 0.05, power: 1.1 });
+    cut(c, 0.84, 0.1, 1, { lead: 0.15, tail: 0.05, power: 1.6, from: 160, to: 46, stop: 38, end: true });
+    feet(c, [[0.02, hw + 0.06, 0.2, -hw - 0.06, -0.3], [0.1, hw + 0.06, 0.32, -hw - 0.08, -0.3]]);
+    c.set(0.05, { HY: -0.36, SPIT: 0.4 }).set(0.1, { HY: -0.04, SPIT: -0.16, AIR: 0, SPIN: 0 }).set(0.13, { AIR: 1, FRPIT: 0.9, FLPIT: 1 })
+      .set(0.28, { HY: 0, FRX: 0.16, FRY: 0.34, FRZ: 0.2, FLX: -0.14, FLY: 0.14, FLZ: -0.3, FRPIT: 0.5, FLPIT: 1.1, SPIT: 0.1, SPIN: 0 }).set(0.34, { SPIN: 0 }).set(0.46, { SPIN: -T * 0.5 }).set(0.58, { SPIN: -T })
+      .set(0.7, { SPIT: -0.34, FRY: 0.42, FLY: 0.4, FRZ: -0.16, FLZ: -0.34, FRPIT: 1, FLPIT: 1.2, SPIN: -T }).set(0.83, { FRY: 0.05, FLY: 0.05, FRZ: 0.4, FRX: hw + 0.12, FLZ: -0.38, FLX: -hw - 0.14, FRPIT: 0.1, FLPIT: 0.6, SPIT: 0.3 })
+      .set(0.85, { AIR: 0, FRY: 0, FLY: 0, FRPIT: 0, HY: -0.42, HZ: 0.12, SPIT: 0.56 }).set(0.93, { HY: -0.4, SPIT: 0.5 }).set(1, { HY: -0.2, SPIT: 0.2, SPIN: -T });
+  } else {
+    // Blade across the front, back leg driven into the ground; the lock trembles.
+    for (let i = 0; i <= 24; i++) { const t = 0.03 + (i / 24) * 0.97, j = i % 2 ? 1 : -1, w = Math.sin(i * 1.7); c.set(t, { RX: 0.07 + j * 0.008, RY: 0 + w * 0.02, RZ: 0.4 + j * 0.01, RDX: -0.72 + w * 0.05, RDY: 0.66 + j * 0.03, RDZ: 0.2, REL: 0.5, RCURL: 1, SYAW: -0.12 + j * 0.012, HYAW: 0.1, SPIT: 0.34 + w * 0.03, GPIT: -0.24, HY: -0.24 + j * 0.006, HZ: 0.12, ...(shield || dual ? {} : { LX: -0.05 + j * 0.008, LY: -0.06, LZ: 0.4, LDX: 0.5, LDY: 0.6, LDZ: 0.3, LCURL: 0.9, LEL: 0.5 }) }); }
+    feet(c, [[0.03, hw + 0.1, 0.34, -hw - 0.1, -0.5], [1, hw + 0.1, 0.34, -hw - 0.1, -0.5]]);
+  }
+  if (!dual && (shield || kind !== 'clash')) offhand(c, shield, kind === 'vanish' ? [[0.05, 0.2], [0.24, 1], [0.74, 1], [1, 0]] : kind === 'sky' ? [[0.05, 0], [0.12, 1], [0.34, 0.4], [0.58, 1], [0.72, 0], [0.86, 1]] : [[0.05, 0.1], [1, 0.1]]);
+  return c;
+}
+
 const cache = new Map<string, Clip | null>();
 export function choreography(name: ActionName, variant: string | undefined, st: Style, dual: boolean, seq: number): Clip | null {
   if (name === 'idle' || name === 'move') return null;
@@ -552,7 +580,7 @@ export function choreography(name: ActionName, variant: string | undefined, st: 
   let c = cache.get(key);
   if (c === undefined) {
     const id = (variant && variant in SKILLS ? variant : 'basic') as SkillId;
-    c = name === 'skill' && variant?.startsWith('finish-') ? (st.weapon === 'rapier' ? rapierFinish : finish)(variant.slice(7), st, dual) : name === 'skill' ? skill(id, st, dual, Math.abs(seq)) : other(name, st, dual, Math.abs(seq), variant); cache.set(key, c);
+    c = name === 'skill' && variant && variant in ART ? art(variant, st, dual) : name === 'skill' && variant?.startsWith('finish-') ? (st.weapon === 'rapier' ? rapierFinish : finish)(variant.slice(7), st, dual) : name === 'skill' ? skill(id, st, dual, Math.abs(seq)) : other(name, st, dual, Math.abs(seq), variant); cache.set(key, c);
   }
   return c;
 }

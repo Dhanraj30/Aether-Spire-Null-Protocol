@@ -96,6 +96,7 @@ export interface Telegraph {
 }
 export interface Projectile { id: number; x: number; y: number; z: number; r: number; kind: 'spit' | 'nova' }
 /** Read-only view for rendering; the same object is mutated each step. */
+export interface Art { kind: 'vanish' | 'sky' | 'clash'; t: number; dur: number; foe: number; push: number }
 export interface SimState {
   time: number;
   timeScale: number;        // < 1 during System Assist slow motion
@@ -115,6 +116,8 @@ export interface SimState {
   /** The guardian is on its knees: the next strike is the finishing move. */
   finish: boolean;
   finisher: { t: number; dur: number; boss: number; hit: boolean } | null;
+  /** A move played out as a short scene, see combat/arts.ts. push: 0 the foe wins the clash, 1 the player does. */
+  art?: Art | null;
   sealed: boolean;          // floor 75 trap: arena sealed, no leaving, potions weaker
   bossActive: boolean; floorCleared: boolean; playerDown: boolean;
   /** What the adaptive guardian has learned: 0..1 per habit, for the UI. */
@@ -188,6 +191,7 @@ export interface GameEvents {
   combo: { name: string };                                          // a named chain of skills was completed
   finishReady: { id: number };
   finisher: { id: number; archetype: Archetype; dur: number };      // the finishing move begins; the blow lands at 80 %
+  art: { kind: Art['kind']; step: 'start' | 'pass' | 'slam' | 'push' | 'win' | 'lose' | 'free'; id: number; x: number; z: number };
   lead: { name: string };                                           // the played character changed
   windup: { id: number; attack: AttackId; dur: number };
   bossPhase: { id: number; phase: number };

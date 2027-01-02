@@ -27,6 +27,8 @@ export class Bot {
     const s = this.sim.state, p = s.player, axes = still(), out: Intent[] = [];
     const foe = s.entities.find((e) => e.id === s.lockId) ?? null;
     this.next -= DT;
+    // Blades locked: anybody hammers the key, about four times a second.
+    if (s.art?.kind === 'clash') { if (this.next <= 0) { out.push(strike('basic')); this.next = 0.2 + this.r() * 0.1; } this.sim.step(DT, axes, out, 0); return; }
     let danger = Infinity;
     for (const t of s.telegraphs) {
       const left = t.dur - t.t;

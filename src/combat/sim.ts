@@ -149,7 +149,7 @@ export class Sim {
     core.enemies.resetAll(); core.forgetRoutes();
     if (!core.friends.on) s.telegraphs.length = s.projectiles.length = 0; if (core.friends.guest) s.sealed = false;
     p.x = LAYOUT.spawn.x; p.z = LAYOUT.spawn.z; p.yaw = LAYOUT.spawn.yaw; p.hp = p.maxHp;
-    s.playerDown = false; s.lockId = null; s.parryStreak = 0; s.potions = Math.max(s.potions, PLAYER.potions); s.burst = 0; s.zone = 'town'; s.stamina = 1; s.cooldowns = {}; s.finish = false; s.finisher = null;
+    s.playerDown = false; s.lockId = null; s.parryStreak = 0; s.potions = Math.max(s.potions, PLAYER.potions); s.burst = 0; s.zone = 'town'; s.stamina = 1; s.cooldowns = {}; s.finish = false; s.finisher = null; s.art = null;
     this.out.fill(0);
     core.player.resetAfterFall(); core.partner.reset(); core.party.reset();
     core.act(p, 'idle', 1);

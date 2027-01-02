@@ -37,6 +37,14 @@ describe('meeting', () => {
 });
 
 describe('fighting together', () => {
+  it('a monster thrown into the air flies on every screen and comes down again', () => {
+    for (const thrower of ['host', 'guest'] as const) {
+      const m = meet(), { all } = m, me = m[thrower], other = m[thrower === 'host' ? 'guest' : 'host'], { f, of } = lone(all); f.hp = f.maxHp = 900; run(all, 0.5);
+      me.sim.place(f.x, f.z - 2.4, 0); other.sim.place(f.x + 5, f.z - 5, 0); run(all, 0.6, () => whole(...all)); const foe = of(me); me.s.player.x = foe.x; me.s.player.z = foe.z - 2;
+      (me.sim as any).core.player.clear(); expect((me.sim as any).core.player.arts.sky(foe, 1)).toBe(true); let high = 0; run(all, 1.3, () => { high = Math.max(high, of(other).air ?? 0); whole(...all); }); expect(high).toBeGreaterThan(1.5);
+      run(all, 1, () => whole(...all)); for (const q of all) expect(of(q).air ?? 0).toBe(0); expect(f.hp).toBeLessThan(900);
+    }
+  });
   it('a guest hurts and kills what the host moves, and both are told once', () => {
     const { host, guest, all } = meet(), { f, of } = lone(all); host.sim.place(0, -72, 0); guest.sim.place(f.x, f.z - 2, 0); run(all, 1); const g = of(guest); expect(Math.hypot(g.x - f.x, g.z - f.z)).toBeLessThan(0.7); expect(mobs(guest).filter((m) => m.alive)).toHaveLength(1);
     run(all, 25, () => whole(host, guest), (q) => (q === guest ? [cut] : [])); expect(f.alive).toBe(false); expect(g.alive).toBe(false); expect(host.seen.death).toBe(1); expect(guest.seen.death).toBe(1);

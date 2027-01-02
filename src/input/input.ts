@@ -30,6 +30,8 @@ export class Input {
   private pts: Pt[] | null = null; private drawId = -1; private travel = 0; private startT = 0; private touch = false;
   private turnId = -1; private lastX = 0; private lastY = 0; private lift = 0; private hoverX = 0; private hoverY = 0;
   private flip = false;
+  /** Set while the keys only mean "push": strikes still count, but no rune is drawn over the scene. */
+  quiet = false;
   private stroll = false; private pick = 0;
   private tapT = 0; private tapSide = 0; private strafe = 0; private strafeUntil = 0; private walk = 0; private holdTimer = 0; private edge = false;
   private off = new AbortController();
@@ -121,7 +123,7 @@ export class Input {
   private skillKey(shape: ShapeId): void {
     if (shape === 'cross' && !this.cross) shape = 'basic';
     const angle = shape === 'slash' || shape === 'basic' ? this.nextAngle() : shape === 'cross' ? Math.PI * 3 / 4 : 0;
-    if (shape !== 'basic') this.rune.stamp(shape, angle);
+    if (shape !== 'basic' && !this.quiet) this.rune.stamp(shape, angle);
     this.emit({ type: 'strike', shape, angle, confidence: 1 });
   }
   /** Keys and clicks carry no direction, so alternate the two downward diagonals: repeated cuts look like a combo. */

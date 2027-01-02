@@ -20,6 +20,8 @@ Your own guild: a guildhouse near the village on every floor, with a yard, a fir
 
 Playing with friends: up to four players in one fight, each with their own partner, over the internet with one short code, or on the same Wi-Fi with two codes and no outside service (Tab, Party, Play with friends). The host's computer moves the monsters; every player judges their own parries. Friends help each other up, guardians grow with the group, and a guest keeps what they win. Code: `src/net/` and `src/combat/friends.ts`.
 
+Anime fights: guardians are introduced by name and show their second form in a short scene; a strike right after a perfect dodge passes through the enemy; strike, strike, heavy throws a monster into the air and ends with a slam; every third guard in a row against a guardian locks the blades until one side gives way; the eyes of the fighters before a burst. Settings has a switch for all of it.
+
 ## Next
 
 1. **Friends, second part.** Trading, friend lists and duels.

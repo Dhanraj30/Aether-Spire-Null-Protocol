@@ -134,6 +134,10 @@ export class Enemies {
     m.live!.guarded = true;
   }
 
+  /** Held in place for a move that is played out as a scene. A guardian fights on. */
+  pin(e: Entity, t: number): void { if (e.kind !== 'mob' || this.core.friends.guest) return; this.cancel(e); const m = this.mind(e); m.aggro = true; m.stun = Math.max(m.stun, t); m.gap = Math.max(m.gap, 0.5); this.core.act(e, 'stagger', t); }
+  /** Stops a guardian's attack without hurting it. */
+  hold(e: Entity, gap = 0.3): void { this.cancel(e); const m = this.mind(e); m.stun = 0; m.gap = Math.max(m.gap, gap); }
   private cancel(e: Entity): void {
     const m = this.mind(e);
     if (!m.live) return;
@@ -353,6 +357,7 @@ export class Enemies {
       }
     }
     if (this.phaseT > 0) { this.phaseT -= dt; return; }
+    if (s.art?.kind === 'clash') return;
     if (m.live) { this.run(e, m, dt); return; }
     if (core.state.finisher || core.friends.busy) return;
     if (m.stun > 0) { m.stun -= dt; if (m.stun <= 0) core.state.finish = false; return; }
