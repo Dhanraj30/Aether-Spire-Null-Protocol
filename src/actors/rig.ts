@@ -101,6 +101,8 @@ export class Rig {
   private readonly offset = new Float32Array(FIELDS); private readonly alt = new Float32Array(FIELDS);
   /** After a change of action the old movement carries on and dies away at `rate`; `fresh` counts the frames until the new movement's own speed is known. */
   private rate = 20; private fresh = 0; private seq = -1; private act = ''; private started = false;
+  /** Footfalls so far: even after the right foot, odd after the left. */
+  steps = 0;
   private phase = 0; private spd = 0; private fwd = 1; private side = 0; private turn = 0; private lastYaw = 0; private heat = 0;
   private px = 0; private pz = 0; private seed: number;
   private slow = 0; /** 0 = arms as when walking, 1 = as when running; they take longer than the legs. */ private ready = 0; private stir = 0; /** Out of breath, 0..1. */ private effort = 0; private breath = 0; /** How far she or he is at ease (0..1): habits fade out softly when something happens. */ private ease = 0; private ease1 = 0; private busy = false; private readonly grip = new Float32Array(F.LCURL - F.LX + 1); /** Seen from inside (Entity.eyes, set by whoever holds the camera): hands stay quiet and the arms follow the look closely. */ private eyes = false; private lean = 0; private leanV = 0; private bank = 0; private walking = 0; private dt = 0;
@@ -394,7 +396,7 @@ export class Rig {
     const lat = Math.abs(this.side), fw = this.fwd, sd = this.side, ds = smooth(-0.65, -0.25, fw) * 2 - 1;
     // Length of ground a foot covers while it carries weight; the share of the cycle follows, so it moves exactly with the ground.
     const cyc = lerp((0.72 + 0.3 * v) * g.pace, (0.95 + 0.38 * v) * g.stride * (1 + 0.1 * easy), run), amp = Math.min(lerp(0.62, 0.34, run) * cyc, lerp(0.78, 0.75 + 0.07 * fast + 0.04 * easy, run) - 0.1 * lat), duty = amp / cyc;
-    this.phase = (this.phase + (v * dt) / (cyc * s.scale)) % 1;
+    const was = this.phase; this.phase = (this.phase + (v * dt) / (cyc * s.scale)) % 1; if (v > 0.4 && (this.phase < was || (was < 0.5 && this.phase >= 0.5))) this.steps = (this.steps & ~1) + (this.phase < was ? 2 : 1) + (this.phase < was || !(this.steps & 1) ? 0 : 2);
     t.set(s.base); s.carry(t, this.ready, this.dual);
     // Sideways, the hips turn towards the way she or he goes and the chest stays on the enemy.
     const hy0 = sd * 0.75 * ds, cx = Math.cos(hy0), sx = Math.sin(hy0), line = lerp(lerp(g.line, 0.9, lat), 0.55, run), wide = s.hw * line + 0.03 * lat;

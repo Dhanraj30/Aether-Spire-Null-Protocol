@@ -7,6 +7,8 @@ import type { GameCamera } from './camera';
 import type { Circle, Entity, SimState } from './types';
 
 const ease = (t: number) => { const q = Math.max(0, Math.min(1, t)); return q * q * (3 - 2 * q); }, mix = (a: number, b: number, t: number) => a + (b - a) * t;
+/** How fast the clock of a scene runs while the fight stands still: names and eyes stay long enough to be read. */
+const CLOCK: Partial<Record<Kind, number>> = { entrance: 0.8, phase: 0.7, burst: 0.66 };
 type Kind = 'entrance' | 'phase' | 'burst' | 'vanish' | 'sky' | 'clash';
 interface Scene { kind: Kind; t: number; dur: number; /** The fight stands still until this moment. */ hold: number; a: number; side: number; x: number; z: number; foe: Entity | null }
 export interface FightCamHooks { height(id: number): number; scene(on: boolean): void; eyes(ms: number): void; name(foe: Entity, phase: number, ms: number): void; impact(x: number, y: number, z: number): void; clash(push: number | null): void; quiet(): boolean; together(): boolean }
@@ -25,7 +27,7 @@ export class FightCam {
   get holding(): boolean { return !!this.s && this.s.t < this.s.hold; }
   private begin(kind: Kind, dur: number, hold: number, foe?: number): void {
     const st = this.state; if (!st || !this.enabled) return; const p = st.player, f = st.entities.find((e) => e.id === (foe ?? st.lockId)) ?? null; if (this.o.together() && (kind === 'entrance' || kind === 'phase')) return; if (this.o.together()) hold = 0;
-    if (kind === 'burst') { this.o.eyes(hold ? hold * 1000 : 900); if (!hold) return; }
+    if (kind === 'burst') { this.o.eyes(hold ? (hold * 1000) / CLOCK.burst! : 900); if (!hold) return; }
     const s: Scene = { kind, t: 0, dur, hold, a: f ? Math.atan2(p.x - f.x, p.z - f.z) : p.yaw + Math.PI, side: 1, x: p.x, z: p.z, foe: f };
     if (underground(p.x) || this.o.quiet()) { if (!hold) return; } // no room for a camera of its own
     // The guardian's weapon arm is on the other side of this camera.
@@ -38,9 +40,9 @@ export class FightCam {
   stop(): void { this.end(); this.w = 0; }
 
   /** Before the fight moves on. While it stands still the guardian's own movement is carried here. */
-  update(state: SimState, walls: Circle[], dt: number): void {
-    this.state = state; this.walls = walls; this.clock += dt; const s = this.s; if (!s) return; s.t += dt * (s.hold ? 1 : state.timeScale);
-    const f = s.foe; if (s.t < s.hold && f && (s.kind === 'entrance' || s.kind === 'phase')) { f.action.t += dt * (s.kind === 'phase' ? 0.6 : 1); const at = s.kind === 'phase' ? 0.55 : 1.25; if (!this.beat && s.t > at) { this.beat = 1; this.o.name(f, s.kind === 'phase' ? f.phase : 1, (s.dur - at) * 1000); this.o.impact(f.x, groundAt(f.x, f.z) + this.o.height(f.id) * 0.72, f.z); } }
+  update(state: SimState, walls: Circle[], real: number, pace = 1): void {
+    const held = !!this.s && this.s.t < this.s.hold, dt = held ? real * (CLOCK[this.s!.kind] ?? 1) : real * pace; this.state = state; this.walls = walls; this.clock += dt; const s = this.s; if (!s) return; s.t += dt * (held ? 1 : state.timeScale);
+    const f = s.foe; if (s.t < s.hold && f && (s.kind === 'entrance' || s.kind === 'phase')) { f.action.t += dt * (s.kind === 'phase' ? 0.6 : 1); const at = s.kind === 'phase' ? 0.55 : 1.25; if (!this.beat && s.t > at) { this.beat = 1; this.o.name(f, s.kind === 'phase' ? f.phase : 1, ((s.dur - at) * 1000) / CLOCK[s.kind]!); this.o.impact(f.x, groundAt(f.x, f.z) + this.o.height(f.id) * 0.72, f.z); } }
     if (s.kind === 'clash') this.o.clash(state.art?.kind === 'clash' ? state.art.push : null);
     if (s.t >= s.dur || ((s.kind === 'vanish' || s.kind === 'sky' || s.kind === 'clash') && !state.art)) this.end();
   }

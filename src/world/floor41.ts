@@ -142,7 +142,7 @@ export const buildFloor41: BuildFloor = async (stage: Stage): Promise<FloorWorld
   apply();
   const colliders = reach.filter((c) => Math.min(walkD(c.x, c.z), wildD(c.x, c.z)) < c.r + 0.6); void townD;
   return {
-    colliders, surface: 'stone', portal: PORTAL, height: heightAt,
+    colliders, sole: (x, z) => (townD(x, z) < 0 || walkD(x, z) < 0 || landD(x, z) < 0.5 ? 'stone' : 'snow'), portal: PORTAL, height: heightAt,
     update(dt, time) {
       mood.time = ice.time = time; const cam = scene.activeCamera; if (!cam) return; const cp = focusOf(cam);
       // The dungeon has its own light; take ours back on the way out.

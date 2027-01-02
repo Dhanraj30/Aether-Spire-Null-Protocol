@@ -1,3 +1,4 @@
+import type { Sole } from '../core/types';
 import type { Graph } from './graph';
 /** Every one-shot sound. Each takes the desk, a start time and a few parameters, and schedules itself. */
 export type Material = 'metal' | 'crystal' | 'wet' | 'spirit';
@@ -137,11 +138,17 @@ export const SFX = {
     const v = g.voice('whoosh', t, 0.8, { wet: o.perfect ? 0.35 : 0.08, gain: 1.05 }); g.noise(v, t, { f: 2600, to: 520, q: 1.1, a: 0.03, d: 0.22, g: 0.9 }); g.noise(v, t + 0.12, { type: 'lowpass', f: 420, d: 0.07, g: 0.5 });
     if (o.perfect) { g.bell(v, t + 0.03, 1174.7, 0.6, 0.18); g.bell(v, t + 0.09, 1760, 0.6, 0.14); }
   },
-  step(g: Graph, t: number, o: { surface?: 'stone' | 'grass' | 'wood' } = {}) {
-    const r = g.rng, s = o.surface ?? 'stone', v = g.voice('step', t, 0.2, { wet: s === 'stone' ? 0.14 : 0.05, gain: r.range(0.75, 1), pan: r.range(-0.08, 0.08) });
-    if (s === 'stone') { g.noise(v, t, { f: r.range(1500, 2300), q: 1.2, d: 0.045, g: 1.5 }); g.tone(v, t, { f: 150, to: 75, glide: 0.04, d: 0.06, g: 0.34 }); g.noise(v, t + 0.045, { f: 2700, q: 1, d: 0.035, g: 0.45 }); }
-    else if (s === 'grass') { g.noise(v, t, { f: r.range(2200, 3600), q: 0.6, a: 0.018, d: 0.09, g: 0.3 }); g.noise(v, t + 0.03, { type: 'lowpass', f: 330, d: 0.06, g: 0.5 }); }
-    else { const f = r.range(165, 215); g.tone(v, t, { f, d: 0.1, g: 0.5, type: 'triangle' }); g.tone(v, t, { f: f * 2.7, d: 0.06, g: 0.4 }); g.noise(v, t, { f: 1100, q: 1.2, d: 0.035, g: 1 }); }
+  /** Soft leather boots: the heel comes down, the sole rolls after it. Nothing sharp, because it is heard all day. */
+  step(g: Graph, t: number, o: { surface?: Sole; foot?: 0 | 1; run?: number } = {}) {
+    const r = g.rng, s = o.surface ?? 'stone', run = o.run ?? 0.4, k = (o.foot ? 0.94 : 1.05) * r.range(0.95, 1.05), roll = 0.085 - 0.045 * run, hard = 0.7 + 0.5 * run;
+    const v = g.voice('step', t, 0.35, { wet: s === 'stone' ? 0.12 : 0.04, gain: hard * r.range(0.85, 1), pan: (o.foot ? -0.1 : 0.1) + r.range(-0.03, 0.03) });
+    const grains = (n: number, from: number, span: number, lo: number, hi: number, gain: number) => { for (let i = 0; i < n; i++) g.noise(v, t + from + r.next() * span, { f: r.range(lo, hi), q: 1.4, a: 0.002, d: r.range(0.012, 0.035), g: gain * r.range(0.4, 1) }); };
+    g.tone(v, t, { f: 104 * k, to: 58, glide: 0.05, a: 0.004, d: 0.085, g: s === 'grass' || s === 'snow' ? 0.3 : 0.5 }); // the weight itself
+    if (s === 'stone') { g.noise(v, t, { type: 'lowpass', f: 950 * k, to: 320, a: 0.003, d: 0.065, g: 0.85 }); g.noise(v, t + roll, { f: 1250 * k, to: 800, q: 0.7, a: 0.014, d: 0.07, g: 0.3 }); }
+    else if (s === 'dirt') { g.noise(v, t, { type: 'lowpass', f: 720 * k, to: 240, a: 0.004, d: 0.08, g: 0.85 }); grains(6, 0.01, roll + 0.05, 900, 2100, 0.62); }
+    else if (s === 'grass') { g.noise(v, t, { type: 'lowpass', f: 480, to: 200, a: 0.006, d: 0.09, g: 0.7 }); g.noise(v, t + 0.01, { f: 1700 * k, to: 2600, q: 0.5, a: 0.045, d: 0.13, g: 0.15 }); g.noise(v, t + roll + 0.05, { f: 2500 * k, to: 1500, q: 0.6, a: 0.03, d: 0.1, g: 0.085 }); }
+    else if (s === 'snow') { g.noise(v, t, { type: 'lowpass', f: 620, to: 260, a: 0.01, d: 0.12, g: 0.6 }); grains(9, 0, 0.07, 1100, 2400, 0.42); grains(6, roll + 0.05, 0.07, 800, 1700, 0.34); }
+    else { g.tone(v, t, { f: 148 * k, to: 128, a: 0.003, d: 0.11, g: 0.6, type: 'triangle' }); g.tone(v, t, { f: 331 * k, a: 0.003, d: 0.06, g: 0.26 }); g.noise(v, t, { type: 'lowpass', f: 1000, to: 380, a: 0.003, d: 0.05, g: 0.9 }); g.tone(v, t + roll, { f: 176 * k, a: 0.004, d: 0.06, g: 0.15, type: 'triangle' }); }
   },
   hurt(g: Graph, t: number, o: { hard?: boolean } = {}) {
     const v = g.voice('big', t, 0.6, { wet: 0.12, gain: o.hard ? 1.9 : 1.5 }); g.tone(v, t, { f: 170, to: 48, glide: 0.1, d: 0.26, g: 1 }); g.noise(v, t, { type: 'lowpass', f: 1300, to: 200, d: 0.16, g: 0.9 });

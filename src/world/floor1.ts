@@ -1,7 +1,7 @@
 import { focusOf } from '../core/focus';
 import { Material, Matrix, Mesh, Quaternion, RenderingGroup, StandardMaterial, Vector3 } from '@babylonjs/core';
 import { FLOORS, LAYOUT } from '../core/data';
-import type { Circle } from '../core/types';
+import type { Circle, Sole } from '../core/types';
 import type { Stage } from '../render/stage';
 import { glow, toon, toonLook } from '../render/toon';
 import { buildCitadel, crystal, fallStrip, floatIsle, n3 } from './citadel';
@@ -17,7 +17,8 @@ import { balustrade, bannerCloth, barrel, bush, C, column, crate, Dresser, falle
 import { buildForestPath } from './forest-path';
 import { buildFarms, withFarms, FARM_SOUNDS } from './floor1-farms';
 import { buildVale, type Painted } from './floor1-vale';
-import { valeD, VALE_SOUNDS } from './floor1-vale-plan';
+import { AISLE, naveAt, valeD, VALE_SOUNDS, wayD } from './floor1-vale-plan';
+import { FARM_X, laneD, SPAN } from './floor1-farms-plan';
 import { skyLight } from '../render/skylight';
 import { createSky } from './sky';
 import { isleAt, isleTop } from '../core/sky';
@@ -294,9 +295,14 @@ export const buildFloor1: BuildFloor = async (stage: Stage): Promise<FloorWorld>
   const approach = (v: number, to: number, s: number) => (v < to ? Math.min(to, v + s) : Math.max(to, v - s));
   /** strike: a blade swung here, towards yaw; returns how many old jars break. */
   const land0 = (x: number, z: number): number => (x > -11 ? 0 : x > -14 ? land.height(x, z) * smooth(-11, -14, x) : land.height(x, z)), winds = buildWinds(stage, (x, z) => { const q = isleAt(1, x, z); return q ? isleTop(q, x, z) : land0(x, z); });
+  const sole = (x: number, z: number): Sole => {
+    if (z > -30 && isleAt(1, x, z)) return 'grass'; if (z > -34 || Math.hypot(x - LAYOUT.town.x, z - LAYOUT.town.z) < LAYOUT.town.r) return 'stone'; if (x > -11) return Math.abs(x - road(z)) < 3.5 + smooth(-41, -33, z) * 8 ? 'stone' : 'grass';
+    if (Math.hypot(x - SPAN.x, z - SPAN.z) < SPAN.half) return 'wood'; const n = naveAt(x, z); if (n.s > -1 && n.s < 36 && Math.abs(n.d) < AISLE) return 'stone';
+    return Math.min(pathD(x, z) - 0.4, trackD(x, z), Math.abs(woodA(x, z)) - 0.3, wayD(x, z), x < FARM_X ? laneD(x, z) : 99) < 1.3 ? 'dirt' : 'grass';
+  };
   const world: FloorWorld & { strike(x: number, z: number, yaw: number): number; meadow: Meadow; readonly fields: Meadow | null } = {
     strike: vale.strike, meadow, get fields() { return fields; },
-    colliders, portal: { ...PORTAL }, surface: 'stone', settled: () => { const c = scene.activeCamera?.globalPosition; return vale.ready || vale.failed ? wood.ready || wood.failed || (!!c && valeD(c.x, c.z) < 30) : false; }, sounds: [...FARM_SOUNDS, ...VALE_SOUNDS],
+    colliders, portal: { ...PORTAL }, sole, settled: () => { const c = scene.activeCamera?.globalPosition; return vale.ready || vale.failed ? wood.ready || wood.failed || (!!c && valeD(c.x, c.z) < 30) : false; }, sounds: [...FARM_SOUNDS, ...VALE_SOUNDS],
     height: (x, z) => { const q = z > -30 ? isleAt(1, x, z) : null; return q ? isleTop(q, x, z) : land0(x, z); },
     update(dt, time) {
       const cam = scene.activeCamera; if (cam) { const at = focusOf(cam); wood.update(dt, time, at); vale.update(dt, time, at); rest(dt, at); if (at.x > 60) { meadow.hide(); fields?.hide(); } else { const f = cam.getForwardRay(1).direction, yaw = Math.atan2(f.x, f.z), k = deep ? 0.6 : 1; meadow.update(dt, time, at, yaw, k); if (farms.ready) (fields ??= sowFields()).update(dt, time, at, yaw, k); } } if (skyLight.amount > 0) { daylight(); wood.light(); vale.light(); } /* underground the dungeon owns the light */ windClock.t = time; wheel.rotation.x = time * 0.35; wilds.update(time); if (cam) farms.update(dt, time, focusOf(cam));

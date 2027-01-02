@@ -24,6 +24,8 @@ Anime fights: guardians are introduced by name and show their second form in a s
 
 A hand for every fighter: Kael strikes in violet ink with magenta splashes, Lyra in ribbons of fire with a great blade of light that breaks the ground; the six guild members each have their own colours, shapes and sounds (`src/fx/paint.ts`, `src/audio/sfx.ts`).
 
+Time to look: during heavy blows, skills, bursts, finishers and the fight scenes everybody slows down together (`src/core/tempo.ts`), so the rules stay the same and the strokes can be followed; never in co-op. Footsteps follow the feet and the ground: stone, earth, grass, wood, snow.
+
 ## Next
 
 1. **Friends, second part.** Trading, friend lists and duels.

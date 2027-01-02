@@ -34,6 +34,7 @@ import { atLodge, lodgeColliders, LODGES } from './core/lodge';
 import { buildLodge, type LodgeWorld } from './world/lodge';
 import { Seal, SIGNS } from './growth/seal';
 import type { ActorView } from './actors/types';
+import { Tempo } from './core/tempo';
 import type { UiCallbacks } from './ui/types';
 import { Sim } from './combat/sim';
 import type { Nav } from './combat/nav';
@@ -485,7 +486,7 @@ function weatherTurn(dt: number) {
 /** A hidden window draws nothing, but the friends' fight must go on: a clock of its own keeps it moving. */
 const clock = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 50)'], { type: 'text/javascript' }))); let lastTick = performance.now();
 clock.onmessage = () => { const now = performance.now(), dt = Math.min(0.25, (now - lastTick) / 1000); lastTick = now; if (!coop.on) return; if (document.hidden && sim && !busy) for (let t = dt; t > 0.001; t -= 0.05) sim.step(Math.min(0.05, t), STILL, [], gcam.yaw); coop.tick(dt); };
-let time = 0, modT = 0, beat = false, stride = 0;
+let time = 0, modT = 0, beat = false, lastStep = -1; const tempo = new Tempo();
 engine.runRenderLoop(() => {
   const real = Math.min(engine.getDeltaTime() / 1000, 0.05); time += real; pad.poll(real);
   pace.limit(!busy && !mirror && (!!titleScene || ui.menuOpen || ui.dialogueOpen || !!atCamp), !!sim && (sim.state.bossActive || !!sim.state.player.armed));
@@ -499,13 +500,14 @@ engine.runRenderLoop(() => {
     const axes = input.axes(!sim.state.player.armed, pad.out);
     // Hit-stop freezes the simulation for a few frames while effects and camera keep moving.
     input.quiet = sim.state.art?.kind === 'clash';
-    fightCam.update(sim.state, world.colliders, real); const scene2 = fightCam.holding, stopped = (fx.hitStop > 0 || scene2) && !coop.on;
-    if (atCamp) intents = []; else if (scene2) intents = []; else if (!stopped) { sim.facing = view.inside; (sim.state.player as { eyes?: boolean }).eyes = view.inside; sim.step(real, held ? STILL : axes, held ? [] : intents, gcam.yaw); intents = []; }
-    const s = sim.state, dt = stopped ? 0 : real * s.timeScale;
+    const pace1 = tempo.step(sim.state, real, coop.on), slowed = real * pace1;
+    fightCam.update(sim.state, world.colliders, real, pace1); const scene2 = fightCam.holding, stopped = (fx.hitStop > 0 || scene2) && !coop.on;
+    if (atCamp) intents = []; else if (scene2) intents = []; else if (!stopped) { sim.facing = view.inside; (sim.state.player as { eyes?: boolean }).eyes = view.inside; sim.step(slowed, held ? STILL : axes, held ? [] : intents, gcam.yaw); intents = []; }
+    const s = sim.state, dt = stopped ? 0 : slowed * s.timeScale;
     talk.step(s, held, ui.dialogueTyping, real); syncActors(scene2 ? real : dt, time); syncGliders(dt, time);
-    if (s.player.action.name === 'move' && (stride += s.player.speed * dt) > 1.7) {
-      stride = 0; bus.emit('step', { surface: s.zone === 'field' ? world.surface : 'stone' });
-    }
+    // One sound for each foot that touches down, by what lies under it.
+    const steps = actors.get(s.player.id)?.steps?.() ?? 0;
+    if (steps !== lastStep) { const p = s.player; lastStep = steps; if (p.action.name === 'move' && !p.air && !p.fly) bus.emit('step', { surface: indoors ? 'wood' : inside || inChamber ? 'stone' : world.sole(p.x, p.z), foot: (steps & 1) as 0 | 1, run: Math.min(1, Math.max(0, (p.speed - 2.2) / 5)) }); }
     view.before(); view.follow(s, real);
     gcam.update(s, axes.look, real, world.colliders, fx.shakeOffset, fx.fovKick);
     chase.update(s, gcam, real, world.colliders);

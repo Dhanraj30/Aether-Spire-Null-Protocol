@@ -104,6 +104,7 @@ export function createPerson(stage: Stage, kind: PersonKind, seed = 0, inside?: 
       if (flashT > 0) { flashT = Math.max(0, flashT - dt); flashC.scaleToRef((flashT / flashD) * 0.7, tmp); for (const m of all) if (m !== mats.glow) m.emissiveColor.copyFrom(tmp); }
       for (let i = 0; i < parts.blades.length; i++) { const b = parts.blades[i], o = out[i]; Vector3.TransformCoordinatesToRef(rig.carry(b.bone, b.base, o.base), W, o.base); Vector3.TransformCoordinatesToRef(rig.carry(b.bone, b.tip, o.tip), W, o.tip); }
     },
+    steps: () => rig.steps,
     grip: (o) => Vector3.TransformCoordinatesToRef(rig.palms(o), root.getWorldMatrix(), o),
     // Nothing to leave a trail with until the blade is out of its scabbard.
     blades: () => (rig.drawn < 0.7 ? none : rig.dual ? out : single),

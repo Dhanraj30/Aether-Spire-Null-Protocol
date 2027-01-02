@@ -9,7 +9,7 @@ import { scatter, type Plant } from './floor22trees';
 import { bay, candles, chain, lancet, pew, pier, pointed, sconce, wall, type Kit75 } from './floor75arch';
 import { bindFx, Crystals, Flames, Glass, Glows, Mist, Motes, newMood, PortalPane, Shafts, Sigil, TorchPlugin, Veil, WindPlugin } from './flame';
 import { breachLo } from './floor75-shell';
-import { heightAt } from './floor75-land';
+import { cover, heightAt } from './floor75-land';
 import { buildWilds } from './floor75-wilds';
 import { ashlarTex, bannerTex, dataTex, flagTex, lancetTex, rockTex, roseTex, sigilTex, woodTex, type Surf } from './textures2';
 
@@ -160,7 +160,7 @@ export const buildFloor75: BuildFloor = async (stage: Stage): Promise<FloorWorld
   };
   apply();
   return {
-    colliders, surface: 'stone', portal: PORTAL, height: heightAt,
+    colliders, sole: (x, z) => { if (x > -20) return 'stone'; const c = cover(x, z); return c.pave > 0.5 ? 'stone' : c.gravel > 0.45 ? 'dirt' : 'grass'; }, portal: PORTAL, height: heightAt,
     update(dt, time) {
       mood.time = time; const cam = scene.activeCamera; if (!cam) return; const cp = focusOf(cam);
       // The dungeon has its own light: leave it alone down there, and set ours again on the way back.

@@ -1,6 +1,6 @@
 import type { Mesh } from '@babylonjs/core';
 import type { Stage } from '../render/stage';
-import type { Circle } from '../core/types';
+import type { Circle, Sole } from '../core/types';
 /** One built floor. Must honour LAYOUT and FLOORS[id] in core/data.ts: y = 0 in town, on the road and in the arena, clear walkable paths. */
 export interface FloorWorld {
   /** Obstacles the player cannot walk through. Keep the arena interior and the field centre clear. */
@@ -16,7 +16,8 @@ export interface FloorWorld {
   dispose(): void;
   /** Centre of the town's teleport gate (it needs its own collider). */
   portal?: { x: number; z: number };
-  surface: 'stone' | 'grass' | 'wood';
+  /** What one walks on here, above ground. */
+  sole(x: number, z: number): Sole;
   /** False while a part that streams in is still on its way; it only starts once the camera is near. */
   settled?(): boolean;
   /** Things with a sound of their own, besides those listed in audio/spots.ts. */

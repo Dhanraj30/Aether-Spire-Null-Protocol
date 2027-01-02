@@ -114,7 +114,7 @@ export class Fx {
   /** The splash colour of whoever is played. */
   private hot(e: Entity | undefined = this.state?.player): RGB { return paintOf(e)?.hot ?? CYAN; }
   /** One long straight cut in the air: middle, direction, half width, half length. */
-  cutLine(x: number, y: number, z: number, dx: number, dy: number, dz: number, w: number, l: number, c: RGB, life: number, a = 1, delay = 0): void { const o = this.sp; o.k = K.cut; o.x = x; o.y = y; o.z = z; o.vx = o.vy = o.vz = o.grav = o.drag = o.spin = 0; o.life = life; o.delay = delay; o.a = a; o.gain = 1.9; o.p = -1; o.bounce = o.pop = false; o.r = c[0]; o.g = c[1]; o.b = c[2]; o.s0 = w; o.s1 = 0.004; o.stretch = l / w; o.rot = 0; o.ax = dx; o.ay = dy; o.az = dz; this.sprites.spawn(o); }
+  cutLine(x: number, y: number, z: number, dx: number, dy: number, dz: number, w: number, l: number, c: RGB, life: number, a = 1, delay = 0): void { const o = this.sp; o.k = K.cut; o.x = x; o.y = y; o.z = z; o.vx = o.vy = o.vz = o.grav = o.drag = o.spin = 0; o.life = life * 1.6; /* long enough to be seen as a line, not a flicker */ o.delay = delay; o.a = a; o.gain = 1.9; o.p = -1; o.bounce = o.pop = false; o.r = c[0]; o.g = c[1]; o.b = c[2]; o.s0 = w; o.s1 = 0.004; o.stretch = l / w; o.rot = 0; o.ax = dx; o.ay = dy; o.az = dz; this.sprites.spawn(o); }
   private onArt(e: GameEvents['art']): void {
     const p = this.state?.player, f = this.ent(e.id); if (!p || !f) return; const pt = paintOf(p), CYAN: RGB = pt?.edge ?? BLUE, HOT = this.hot(p); const gy = groundAt(f.x, f.z);
     if (e.kind === 'vanish' && e.step === 'start') { this.ghostN = 4; this.ghostT = 0; this.ghostId = p.id; this.dust(p.x, p.z, 10, 0.4); this.ground.add(G.shock, p.x, p.z, 0.3, 2.4, 0.35, ...CYAN); }

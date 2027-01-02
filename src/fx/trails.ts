@@ -4,7 +4,7 @@ import type { Entity } from '../core/types';
 import { ACCENT, paintOf } from './paint';
 import { fxMesh, warm } from './sprites';
 
-const RAW = 26, SUB = 5, SEG = RAW * SUB, MAX = 6, REACH = 0.22, LIFE = 0.32;
+const RAW = 26, SUB = 5, SEG = RAW * SUB, MAX = 6, REACH = 0.22, LIFE = 0.44;
 const VS = `precision highp float; attribute vec3 position; attribute vec4 color; attribute vec2 uv; uniform mat4 viewProjection; varying vec4 vC; varying vec2 vU;
 void main(){ vC=color; vU=uv; gl_Position=viewProjection*vec4(position,1.0); }`;
 // uv.x = age 0..1, uv.y = 0 at the hilt, 1 past the tip. A white-hot line just inside the edge, streaks of light flowing behind it, a soft halo outside.

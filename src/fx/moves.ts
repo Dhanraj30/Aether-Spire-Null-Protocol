@@ -66,9 +66,9 @@ export class Moves {
       if (speed < 9 || t.rest > 0) continue; t.rest = st.rest;
       const gy = groundAt(e.x, e.z) + (e.air ?? 0), cy = Math.min(1.15, v.height * 0.58) * (e.size ?? 1); let rx = T.x - e.x, ry = T.y - gy - cy, rz = T.z - e.z; const R = Math.sqrt(rx * rx + ry * ry + rz * rz) || 1; rx /= R; ry /= R; rz /= R;
       const along = (dx * rx + dy * ry + dz * rz); let fx = dx - rx * along, fy = dy - ry * along, fz = dz - rz * along; const F = Math.sqrt(fx * fx + fy * fy + fz * fz); if (F < d * 0.45) continue; fx /= F; fy /= F; fz /= F; // a thrust draws no arc
-      const big = id === '' || id === 'basic' ? 1 : 1.18, a = this.arcs.add(pt ? (pt.id === 'ink' ? A.ink : A.flame) : A.slash, e, 0, cy, 0, Math.max(0.95, R) * st.size * (pt ? big : 1), pt ? (pt.id === 'flame' ? Math.min(0.8, st.wide * 1.3) : st.wide) : st.wide, st.life * (pt ? 1.15 : 1), c, g, (me ? 1 : 0.8) * (near ? 0.4 : 1)); a.rx = rx; a.ry = ry; a.rz = rz; a.fx = fx; a.fy = fy; a.fz = fz; a.a0 = -0.6; a.span = st.span; if (pt) a.turn = pt.n; t.count++;
+      const big = id === '' || id === 'basic' ? 1 : 1.18, a = this.arcs.add(pt ? (pt.id === 'ink' ? A.ink : A.flame) : A.slash, e, 0, cy, 0, Math.max(0.95, R) * st.size * (pt ? big : 1), pt ? (pt.id === 'flame' ? Math.min(0.8, st.wide * 1.3) : st.wide) : st.wide, st.life * (pt ? 1.6 : 1), c, g, (me ? 1 : 0.8) * (near ? 0.4 : 1)); a.rx = rx; a.ry = ry; a.rz = rz; a.fx = fx; a.fy = fy; a.fz = fz; a.a0 = -0.6; a.span = st.span; if (pt) a.turn = pt.n; t.count++;
       if (pt && rich && !near) this.fling(pt, T.x, T.y - groundAt(T.x, T.z), T.z, dx / d, dy / d, dz / d, id === 'basic' || !me ? 2 : 4);
-      if (me && rich && id !== 'basic' && !near) { const q = this.arcs.add(A.slash, e, 0, cy, 0, Math.max(0.95, R) * st.size * (pt ? 1.34 : 1.22), 0.2, st.life * 0.8, pt ? pt.edge : c, pt ? pt.hot : g, 0.6, 0.03); q.rx = rx; q.ry = ry; q.rz = rz; q.fx = fx; q.fy = fy; q.fz = fz; q.a0 = -0.4; q.span = st.span * 0.86; }
+      if (me && rich && id !== 'basic' && !near) { const q = this.arcs.add(A.slash, e, 0, cy, 0, Math.max(0.95, R) * st.size * (pt ? 1.34 : 1.22), 0.2, st.life * (pt ? 1.2 : 0.8), pt ? pt.edge : c, pt ? pt.hot : g, 0.6, 0.03); q.rx = rx; q.ry = ry; q.rz = rz; q.fx = fx; q.fy = fy; q.fz = fz; q.a0 = -0.4; q.span = st.span * 0.86; }
       if (me && !near) { this.ground.add(G.pool, e.x, e.z, 1.5, 2.1, 0.3, ...(pt ? pt.hot : c), 0.26); if (st.body) v.flash(pt ? pt.flash : st.body, 0.28); }
     }
   }
@@ -112,7 +112,7 @@ export class Moves {
     else if (id === 'zed') { if (on(0.8)) { this.ground.add(G.shock, x, z, 0.4, 3, 0.45, ...TEAL, 0.6); if (rich) this.fx.motes(x, z, 14, 1.2, TEAL, 1.4); } }
     else if (id === 'burst') {
       for (let i = 0; i < 8; i++) { if (!on((i + 1) / 9)) continue; const h = i % 2, c = h ? VIOLET : ICE, d = h ? ROSE2 : AZURE;
-        const q = this.arcs.add(pt ? (pt.id === 'ink' ? A.ink : A.flame) : A.slash, p, 0, 0.55 + (i % 4) * 0.42, 0, 1.9 + i * 0.17, pt ? 0.6 : 0.42, 0.55, pt ? pt.edge : c, pt ? pt.body : d, 0.9 * k), y = Math.random() * 6.283, tl = rnd(-0.35, 0.35), ct = Math.cos(tl); q.rx = Math.cos(y); q.ry = 0; q.rz = Math.sin(y); q.fx = -Math.sin(y) * ct * (h ? 1 : -1); q.fy = Math.sin(tl); q.fz = Math.cos(y) * ct * (h ? 1 : -1); q.span = 4.4; if (pt) q.turn = pt.n;
+        const q = this.arcs.add(pt ? (pt.id === 'ink' ? A.ink : A.flame) : A.slash, p, 0, 0.55 + (i % 4) * 0.42, 0, 1.9 + i * 0.17, pt ? 0.6 : 0.42, pt ? 0.85 : 0.55, pt ? pt.edge : c, pt ? pt.body : d, 0.9 * k), y = Math.random() * 6.283, tl = rnd(-0.35, 0.35), ct = Math.cos(tl); q.rx = Math.cos(y); q.ry = 0; q.rz = Math.sin(y); q.fx = -Math.sin(y) * ct * (h ? 1 : -1); q.fy = Math.sin(tl); q.fz = Math.cos(y) * ct * (h ? 1 : -1); q.span = 4.4; if (pt) q.turn = pt.n;
         if (i === 0) { this.ground.add(G.shock, x, z, 0.5, 7.5, 0.75, ...ICE, 0.55); this.ground.add(G.shock, x, z, 0.3, 5, 0.9, ...VIOLET, 0.55); this.ground.add(G.crack, x, z, 2.2, 3.4, 1.7, ...AZURE, 0.9); this.fx.put(K.bubble, x, 1.1, z, 0.5, 0.4, 4.4, AZURE, 0.6 * k); this.fx.fan(x, 1.1, z, rich ? 34 : 14, 12, ICE, VIOLET); this.fx.debris(x, z, rich ? 14 : 6, 6); }
         if (pt && (i === 0 || i === 7)) { if (pt.id === 'ink') this.splashes(pt, x, z, i ? 2.6 : 1.8, rich); else if (i) this.planted(pt, x + fx * 0.6, z + fz * 0.6, p.yaw, rich, k); else this.pyre(pt, x, z, 1.6, rich ? 14 : 6); }
         if (i === 3 || i === 7) { this.ground.add(G.shock, x, z, 0.6, i > 4 ? 6 : 4.4, 0.6, ...(h ? VIOLET : ICE), 0.5); if (rich) this.fx.fan(x, 1, z, 14, 11, VIOLET, WHITE); }
@@ -134,17 +134,17 @@ export class Moves {
   }
   /** What flies off a fast blade: drops of paint, or rags of fire. */
   private fling(pt: Paint, x: number, y: number, z: number, dx: number, dy: number, dz: number, n: number): void {
-    for (let i = 0; i < n; i++) { const v = rnd(3, 7); if (pt.id === 'ink') this.fx.throw_(K.splat, x, y, z, dx * v + rnd(-1, 1), dy * v + rnd(0, 1.6), dz * v + rnd(-1, 1), rnd(0.3, 0.6), rnd(0.05, 0.13), 1, i % 3 ? pt.hot : pt.trail, 1.15, 7, 1.2, false, 0, 1, rnd(0.02, 0.08));
-      else this.fx.throw_(K.tongue, x, y, z, dx * v * 0.6, dy * v * 0.6 + rnd(0.6, 2), dz * v * 0.6, rnd(0.28, 0.5), rnd(0.07, 0.14), rnd(2, 3), i % 2 ? pt.body : pt.hot, 1.1, -2, 1.6, false, 0, 1, 0.02); }
+    for (let i = 0; i < n; i++) { const v = rnd(3, 7); if (pt.id === 'ink') this.fx.throw_(K.splat, x, y, z, dx * v + rnd(-1, 1), dy * v + rnd(0, 1.6), dz * v + rnd(-1, 1), rnd(0.45, 0.85), rnd(0.05, 0.13), 1, i % 3 ? pt.hot : pt.trail, 1.15, 7, 1.2, false, 0, 1, rnd(0.02, 0.08));
+      else this.fx.throw_(K.tongue, x, y, z, dx * v * 0.6, dy * v * 0.6 + rnd(0.6, 2), dz * v * 0.6, rnd(0.42, 0.72), rnd(0.07, 0.14), rnd(2, 3), i % 2 ? pt.body : pt.hot, 1.1, -2, 1.6, false, 0, 1, 0.02); }
   }
   /** Magenta on the floor and in the air around a point. */
   splashes(pt: Paint, x: number, z: number, r: number, rich: boolean): void {
-    this.ground.add(G.splash, x, z, r * 0.4, r, 1.7, ...pt.hot, 0.95); this.ground.add(G.shock, x, z, 0.4, r * 1.9, 0.5, ...pt.edge, 0.6);
+    this.ground.add(G.splash, x, z, r * 0.4, r, 2.6, ...pt.hot, 0.95); this.ground.add(G.shock, x, z, 0.4, r * 1.9, 0.5, ...pt.edge, 0.6);
     for (let i = 0; i < (rich ? 20 : 7); i++) { const a = Math.random() * 6.283, v = rnd(1.5, 5); this.fx.throw_(K.splat, x, 0.2, z, Math.cos(a) * v, rnd(2, 6), Math.sin(a) * v, rnd(0.45, 0.95), rnd(0.06, 0.2), 1, i % 4 ? pt.hot : pt.trail, 1.15, 11, 0.8, true, 0, 1, rnd(0.03, 0.1)); }
   }
   /** A ring of fire standing up for a moment. */
   pyre(pt: Paint, x: number, z: number, r: number, n: number): void {
-    for (let i = 0; i < n; i++) { const a = (i / n) * 6.283 + rnd(-0.2, 0.2), q = r * rnd(0.5, 1); this.fx.throw_(K.tongue, x + Math.cos(a) * q, 0.3, z + Math.sin(a) * q, Math.cos(a) * 0.9, rnd(2.5, 5.5), Math.sin(a) * 0.9, rnd(0.35, 0.65), rnd(0.16, 0.3), rnd(2.2, 3.2), i % 3 ? pt.body : pt.hot, 1.1, 3, 1.4, false, 0, 1, 0.05); }
+    for (let i = 0; i < n; i++) { const a = (i / n) * 6.283 + rnd(-0.2, 0.2), q = r * rnd(0.5, 1); this.fx.throw_(K.tongue, x + Math.cos(a) * q, 0.3, z + Math.sin(a) * q, Math.cos(a) * 0.9, rnd(2.5, 5.5), Math.sin(a) * 0.9, rnd(0.5, 0.95), rnd(0.16, 0.3), rnd(2.2, 3.2), i % 3 ? pt.body : pt.hot, 1.1, 3, 1.4, false, 0, 1, 0.05); }
   }
   /** Kael's heavy: one drawn cut. A line across the air, held for a moment, then the paint comes down. */
   private draw(p: Entity, pt: Paint, rich: boolean, k: number): void {

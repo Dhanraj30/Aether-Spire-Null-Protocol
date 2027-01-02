@@ -219,7 +219,7 @@ export interface GameEvents {
   townHit: { id: number };                                          // player struck a townsperson
   helped: { who: string };
   found: { id: string; name: string };                              // a place in the wilds, the first time
-  step: { surface: 'stone' | 'grass' | 'wood' };
+  step: { surface: Sole; foot?: 0 | 1; /** 0 strolling .. 1 running flat out. */ run?: number };
   uiHover: Record<string, never>; uiClick: Record<string, never>; menu: { open: boolean };
 }
 
@@ -254,3 +254,6 @@ export interface TownLook {
   /** Body size, 1 = 1.75 m man or 1.66 m woman; children about 0.72. */
   size: number;
 }
+
+/** What is under somebody's boots, for the sound of a step. */
+export type Sole = 'stone' | 'dirt' | 'grass' | 'wood' | 'snow';

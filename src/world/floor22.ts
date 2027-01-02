@@ -11,7 +11,7 @@ import { conifer, farTree, flowers, scatter, tuft, type Plant } from './floor22t
 import { bindFx, Flames, Glows, Mist, Motes, newMood, PortalPane, Shafts, Sigil, TorchPlugin, Veil } from './flame';
 import { buildNature } from './floor22-nature';
 import { natLook } from './floor22-nature-mat';
-import { boxD, COARSE, groundCol, groundY, ISLE, isleD, Land, landD, natD, nCrag, nHill, nRidge, pathX, shoreX, walkD, wildD } from './floor22-land';
+import { boxD, COARSE, groundCol, groundY, ISLE, isleD, Land, landD, natD, nCrag, nHill, nRidge, pathX, shoreX, walkD, wildD, BRIDGE, bridgeLocal, trailD, WAY_A, WAY_B, wayAt } from './floor22-land';
 import { buildWilds } from './floor22-wilds';
 import { GUST, GustPlugin, WIND } from './floor22-wind';
 import { buildMeadow } from './meadow';
@@ -222,7 +222,8 @@ export const buildFloor22: BuildFloor = async (stage: Stage): Promise<FloorWorld
   // Only obstacles a walker or the camera can touch.
   const colliders = reach.filter((c) => Math.min(walkD(c.x, c.z), wildD(c.x, c.z)) < c.r + 0.5).concat(wildReach.filter((c) => Math.min(wildD(c.x, c.z), natD(c.x, c.z)) < c.r + 0.5));
   return {
-    colliders, surface: 'wood', portal: PORTAL, height: land.height,
+    colliders, portal: PORTAL, height: land.height,
+    sole: (x, z) => (z > -17 ? 'stone' : z > -56 && Math.abs(x - pathX(z)) < 2.7 ? 'wood' : Math.abs(x - 9.4) < 2.2 && z > -44 && z < -33 ? 'wood' : (() => { const q = bridgeLocal(x, z); return Math.abs(q.s) < BRIDGE.half && Math.abs(q.a) < BRIDGE.w / 2; })() ? 'wood' : Math.hypot(x + 3.5, z + 77) < 15 || trailD(x, z) < 1.3 || Math.abs(wayAt(WAY_A, x, z).d) < 1.4 || Math.abs(wayAt(WAY_B, x, z).d) < 1.6 ? 'dirt' : 'grass'),
     update(dt, time) {
       mood.time = time; const cam = scene.activeCamera; if (!cam) return; const cp = focusOf(cam);
       if (clear !== clearT || seal !== sealT) { clear += Math.sign(clearT - clear) * Math.min(Math.abs(clearT - clear), dt * 0.4); seal += Math.sign(sealT - seal) * Math.min(Math.abs(sealT - seal), dt * 2); apply(); }

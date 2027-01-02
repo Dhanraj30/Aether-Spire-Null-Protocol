@@ -135,7 +135,7 @@ export class GameAudio {
     on('sealed', (e) => this.play('seal', e)); on('levelUp', () => this.play('levelUp')); on('skillUp', () => this.play('skillUp')); on('weapon', () => this.play('levelUp')); on('unlockTwinFang', () => { this.play('unlock'); this.dip(0.4, 1600); });
     on('karma', (e) => this.play('karma', { bad: e.karma !== 'green' })); on('quest', (e) => this.play('quest', e)); on('townHit', () => this.play('thud')); on('helped', () => this.play('skillUp'));
     on('pickup', (e) => this.play('pickup', e)); on('warp', (e) => { this.play(e.ok ? 'warp' : 'crack'); if (e.ok) this.dip(0.45, 900); });
-    let floor: GameEvents['step'] = { surface: 'stone' }; const thump = (e: { id: number }): void => { if (e.id === this.s?.player.id) this.play('step', floor); };
+    let floor: GameEvents['step'] = { surface: 'stone' }; const thump = (e: { id: number }): void => { if (e.id === this.s?.player.id) this.play('step', { ...floor, run: 1.2 }); };
     on('step', (e) => { floor = e; this.play('step', e); }); on('jump', thump); on('land', thump); on('uiClick', () => this.play('click')); on('menu', (e) => this.play('menu', e));
     on('uiHover', () => { const t = performance.now(); if (t - this.lastHover > 45) { this.lastHover = t; this.play('hover'); } });
     on('callout', (e) => { this.play('comm', { warn: e.tone === 'warn' }); if (e.who === NAMES.partner) this.say(e.text, e.tone); });

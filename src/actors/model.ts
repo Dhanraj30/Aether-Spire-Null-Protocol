@@ -246,6 +246,7 @@ function wearModel(stage: Stage, kind: PersonKind, id: number, m: Loaded, town?:
       if ((bd.face || bd.mood) && face.next(e.action.name, dt, time)) { if (bd.mood) bd.mood(face.mood, face.col, faceRow(face.mood)); else setFace(bd.face!, face.mood, face.col, 1); }
     },
     // This body's own fists, a palm's length past the wrists.
+    steps: () => own.steps?.() ?? 0,
     grip(o) {
       const n = Math.min(2, hands.length); o.setAll(0); if (!n) return own.grip!(o);
       for (let i = 0; i < n; i++) { joints[hands[i]].now.getTranslationToRef(w); const b = i ? B.handL : B.handR; v.copyFrom(rig.J[i ? B.wpnL : B.wpnR]).subtractInPlace(rig.J[b]).applyRotationQuaternionInPlace(rig.Q[b]); o.addInPlace(w).addInPlace(v); o.y += settle; }
