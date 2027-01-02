@@ -5,7 +5,8 @@ import { Ambience } from './ambience';
 import { Graph } from './graph';
 import { Player } from './music';
 import type { ThemeId } from './score';
-import { SFX, type Material, type SfxName, type Weight } from './sfx';
+import { paintOf } from '../fx/paint';
+import { SFX, type Hand, type Material, type SfxName, type Weight } from './sfx';
 import { spoken } from './spoken';
 import type { SoundSpot, SpotKind } from './spots';
 
@@ -75,11 +76,11 @@ export class GameAudio {
       if (a.seq !== this.swingSeq) { this.swingSeq = a.seq; this.swings = 0; }
       const n = SWINGS[a.variant ?? 'basic'] ?? 1;
       // one whoosh just ahead of each evenly spaced hit
-      if (this.swings < n && a.t / a.dur >= (this.swings + 0.3) / n) { this.swings++; this.play('whoosh', { weight: n > 8 ? 0.05 : n > 2 ? 0.2 : 0.4, gain: n > 8 ? 0.6 : 0.9, pan: this.swings % 2 ? 0.15 : -0.15 }); }
+      if (this.swings < n && a.t / a.dur >= (this.swings + 0.3) / n) { this.swings++; this.play('cut', { hand: this.hand(s.player), weight: a.variant === 'heavy' ? 0.9 : n > 8 ? 0.05 : n > 2 ? 0.2 : 0.4, gain: n > 8 ? 0.6 : 0.9, pan: this.swings % 2 ? 0.15 : -0.15 }); }
     }
     for (const e of s.entities) {
       if (e.id === s.player.id || e.action.name !== 'attack' || this.seen.get(e.id) === e.action.seq) continue;
-      this.seen.set(e.id, e.action.seq); this.play('whoosh', { weight: e.kind === 'boss' ? 1 : 0.35, pan: this.pan(e.x, e.z), gain: e.kind === 'partner' ? 0.55 : 1 });
+      this.seen.set(e.id, e.action.seq); this.play(paintOf(e) ? 'cut' : 'whoosh', { hand: this.hand(e), weight: e.kind === 'boss' ? 1 : 0.35, pan: this.pan(e.x, e.z), gain: e.kind === 'partner' ? 0.55 : e.kind === 'ally' ? 0.4 : 1 });
     }
   }
   dispose(): void {
@@ -111,6 +112,7 @@ export class GameAudio {
   private play(name: SfxName, o?: object): void { const g = this.g; if (g && this.ctx?.state === 'running') (SFX[name] as (g: Graph, t: number, o?: object) => void)(g, g.ctx.currentTime + 0.002, o); }
   /** Left-right position relative to the way the hero faces. */
   private pan(x: number, z: number): number { const p = this.s?.player; if (!p) return 0; return Math.max(-0.6, Math.min(0.6, ((x - p.x) * Math.cos(p.yaw) - (z - p.z) * Math.sin(p.yaw)) / 9)); }
+  private hand(e: Parameters<typeof paintOf>[0]): Hand | undefined { return paintOf(e)?.who as Hand | undefined; }
   private entity(id: number) { const l = this.s?.entities; if (l) for (const e of l) if (e.id === id) return e; return undefined; }
 
   private listen(): void {
@@ -119,15 +121,17 @@ export class GameAudio {
     on('hit', (e) => {
       const p = this.s?.player; if (p && e.target === p.id) return; // playerHit covers it
       const now = performance.now(); if (now - this.lastHit < 28) return; this.lastHit = now; // several targets, one blow
-      const t = this.entity(e.target); this.play('clash', { heavy: e.heavy, mat: (t && MATERIAL[t.archetype]) ?? 'metal', pan: this.pan(e.x, e.z), gain: !p || e.attacker === p.id ? 1 : 0.6 });
+      const t = this.entity(e.target); this.play('clash', { heavy: e.heavy, mat: (t && MATERIAL[t.archetype]) ?? 'metal', pan: this.pan(e.x, e.z), gain: !p || e.attacker === p.id ? 0.75 : 0.45 });
+      const hand = this.hand(this.entity(e.attacker)); if (hand) this.play('bite', { hand, heavy: e.heavy, pan: this.pan(e.x, e.z), gain: !p || e.attacker === p.id ? 1 : 0.5 });
     });
     on('playerHit', (e) => this.play('hurt', { hard: e.amount > (this.s?.player.maxHp ?? 100) * 0.18 }));
-    on('parry', (e) => this.play('parry', { streak: e.streak, partner: e.by === 'partner', pan: this.pan(e.x, e.z) }));
+    on('parry', (e) => this.play('parry', { streak: e.streak, partner: e.by === 'partner', hand: this.hand(e.by === 'partner' ? this.s?.partner : this.s?.player), pan: this.pan(e.x, e.z) }));
     on('dodge', (e) => this.play('dodge', e)); on('switch', (e) => this.play('swap', { success: e.success }));
     on('windup', (e) => { const s = this.entity(e.id); if (s?.kind === 'partner') return; this.play('telegraph', { weight: WEIGHT[e.attack], dur: e.dur, pan: s ? this.pan(s.x, s.z) : 0 }); });
     on('bossPhase', () => { this.play('roar', { floor: this.floor }); this.dip(0.45, 900); }); on('bossStart', () => this.play('roar', { floor: this.floor })); on('bossAdapt', () => this.play('adapt'));
     on('death', (e) => { if (e.kind === 'mob' || e.kind === 'boss') this.play('shatter', { big: e.kind === 'boss', pan: this.pan(e.x, e.z) }); });
-    on('playerDown', () => this.play('down')); on('respawn', () => this.play('respawn')); on('heal', () => this.play('heal')); on('burst', () => { this.play('burst'); this.dip(0.5, 700); });
+    on('playerDown', () => this.play('down')); on('respawn', () => this.play('respawn')); on('heal', () => this.play('heal')); on('burst', () => { this.play('cascade', { hand: this.hand(this.s?.player) }); this.dip(0.5, 700); });
+    on('skillStart', (e) => { if (e.skill === 'heavy') this.play('gather', { hand: this.hand(this.s?.player), dur: e.dur * 0.55 }); }); on('art', (e) => this.play('scene', { kind: e.kind, step: e.step, hand: this.hand(this.s?.player) })); on('ally', (e) => this.play('guild', { what: e.what, pan: this.pan(e.x, e.z) }));
     on('sealed', (e) => this.play('seal', e)); on('levelUp', () => this.play('levelUp')); on('skillUp', () => this.play('skillUp')); on('weapon', () => this.play('levelUp')); on('unlockTwinFang', () => { this.play('unlock'); this.dip(0.4, 1600); });
     on('karma', (e) => this.play('karma', { bad: e.karma !== 'green' })); on('quest', (e) => this.play('quest', e)); on('townHit', () => this.play('thud')); on('helped', () => this.play('skillUp'));
     on('pickup', (e) => this.play('pickup', e)); on('warp', (e) => { this.play(e.ok ? 'warp' : 'crack'); if (e.ok) this.dip(0.45, 900); });

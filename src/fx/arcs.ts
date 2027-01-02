@@ -1,23 +1,36 @@
 import { Mesh, Scene, ShaderMaterial } from '@babylonjs/core';
 import { groundAt } from '../core/height';
 import type { Entity } from '../core/types';
+import { ACCENT } from './paint';
 import { fxMesh, warm } from './sprites';
 
-/** slash: a crescent swept along a circle. swirl: comet strands running round a flat ring. band: a standing hoop of runes. */
-export const A = { slash: 0, swirl: 1, band: 2 } as const;
+/** slash: a crescent swept along a circle. swirl: comet strands running round a flat ring. band: a standing hoop of runes. ink, flame: the crescent as a brush stroke or as a ribbon of fire, flat and opaque. */
+export const A = { slash: 0, swirl: 1, band: 2, ink: 3, flame: 4 } as const;
 type RGB = readonly [number, number, number];
 const VS = `precision highp float; attribute vec3 position; attribute vec4 world0; attribute vec4 world1; attribute vec4 world2; attribute vec4 world3; attribute vec4 fxC; attribute vec4 fxD; uniform mat4 viewProjection;
 varying vec4 vU; varying vec4 vP; varying vec4 vC; varying vec4 vD;
 void main(){ float u=position.x, v=position.y, k=floor(world3.w); float an=world1.w+u*world2.w; vec3 d=world1.xyz*cos(an)+world2.xyz*sin(an); vec3 p;
-  if(k>1.5) p=world0.xyz+d*world0.w+cross(world2.xyz,world1.xyz)*(v-0.5)*world3.z; else p=world0.xyz+d*world0.w*mix(1.0-world3.z,1.12,v);
+  if(k>1.5&&k<2.5) p=world0.xyz+d*world0.w+cross(world2.xyz,world1.xyz)*(v-0.5)*world3.z; else p=world0.xyz+d*world0.w*mix(1.0-world3.z,1.12,v);
   vU=vec4(u,v,u*abs(world2.w)*world0.w,k); vP=vec4(world3.x,world3.y,fract(world3.w)*61.0,world3.z); vC=fxC; vD=fxD; gl_Position=viewProjection*vec4(p,1.0); }`;
 const FS = `precision highp float; varying vec4 vU; varying vec4 vP; varying vec4 vC; varying vec4 vD;
+${ACCENT}
 float h2(vec2 p){ p=fract(p*vec2(127.1,311.7)); p+=dot(p,p.yx+34.5); return fract(p.x*p.y*95.43); }
 float ns(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y); }
 float sg(vec2 p,vec2 a,vec2 b){ vec2 q=p-a,e=b-a; return length(q-e*clamp(dot(q,e)/max(dot(e,e),0.0001),0.0,1.0)); }
 vec2 pt(float n){ n=floor(n*9.0); return vec2(mod(n,3.0)-1.0,floor(n/3.0)-1.0)*vec2(0.24,0.34); }
 void main(){ float u=clamp(vU.x,0.0,1.0), v=clamp(vU.y,0.0,1.0), t=vP.x, sd=vP.z, a=0.0, core=0.0; vec3 c;
-  if(vU.w<0.5){ float g=1.0-min(t*2.6,1.0); float head=1.0-g*g*g, tail=smoothstep(0.22,1.0,t); if(u>head||u<tail) discard; float s=(u-tail)/max(head-tail,0.001);
+  if(vU.w>2.5){ float g=1.0-min(t*3.0,1.0); float head=1.0-g*g*g, tail=smoothstep(0.30,1.0,t)*0.9; if(u>head||u<tail) discard; float s=(u-tail)/max(head-tail,0.001), E=0.90, L=vU.z;
+    float th=pow(s,0.7)*(1.0-pow(s,9.0)); float d=(E-v)/max(th*0.88,0.001); float aa=max(fwidth(d),0.01), al; vec3 hot=accent(floor(vD.w+0.5));
+    if(vU.w<3.5){ // dry brush: bristles torn out along the stroke, a hard bright line in front, paint thrown over it
+      float br=ns(vec2(L*0.7+sd*9.0,v*46.0)), b2=ns(vec2(L*2.2-t*2.0,v*90.0+sd)); float end=0.30+0.72*br*(0.55+0.45*s); float in_=smoothstep(-aa,aa,d)*smoothstep(end+aa,end-aa,d); float wear=step(smoothstep(0.35,1.0,t)*1.05,0.55*br+0.45*b2+0.12);
+      float line=smoothstep(-0.05,0.0,d)*smoothstep(0.13+aa,0.13-aa,d)*step(0.05,th); float sp=smoothstep(0.60,0.63,ns(vec2(L*1.5+sd*30.0,v*7.0-t))); c=mix(vD.rgb*(0.35+0.9*smoothstep(0.75,0.1,d)),vD.rgb*0.16+vec3(0.02,0.015,0.05),smoothstep(0.35,0.42,d+0.25*b2)*0.8); c=mix(c,hot*1.25,sp*step(0.12,d)); c=mix(c,vC.rgb*1.5,smoothstep(0.24,0.2,d)); c=mix(c,vec3(1.7,1.55,1.8),line*0.9);
+      al=max(in_*wear,line*(1.0-smoothstep(0.55,0.95,t))); vec2 q=vec2(L*3.2,v*13.0), ip=floor(q); float r=length(fract(q)-0.5-0.22*vec2(h2(ip)-0.5,h2(ip+7.0)-0.5)); float dot_=step(0.80,h2(ip+sd*50.0))*smoothstep(0.34*h2(ip+3.0)+0.03,0.34*h2(ip+3.0),r)*step(0.15,s)*(1.0-t); c=mix(c,hot*1.3,dot_*(1.0-al)); al=max(al,dot_); }
+    else { // a ribbon of fire: smooth in front, split into long tongues behind, pale lines running through it
+      float w=ns(vec2(L*0.8-t*2.2+sd*9.0,2.0)); float q=L*0.95+d*0.9*(0.6+w)-t*2.6+sd*5.0, f=fract(q), ton=pow(1.0-abs(f*2.0-1.0),0.8); float end=0.24+0.34*w+0.52*ton*(0.4+0.6*h2(vec2(floor(q),sd))); float eat=smoothstep(0.32,1.0,t); end*=1.0-0.75*eat;
+      float in_=smoothstep(-aa,aa,d)*smoothstep(end+aa,end-aa,d)*step(eat*0.9,ns(vec2(L*1.6-t*3.0,d*3.0+sd*7.0))+0.16); float k2=d/max(end,0.01);
+      c=mix(vD.rgb*1.2,mix(vD.rgb,hot,0.32)*1.05,smoothstep(0.50,0.54,k2+0.25*w)); c=mix(c,vC.rgb*1.6,smoothstep(0.16,0.12,k2)); c=mix(c,mix(vC.rgb,vec3(1.0),0.35)*1.25,smoothstep(0.055,0.03,abs(k2-0.50-0.10*sin(L*2.3+sd*9.0)))+smoothstep(0.06,0.02,1.0-k2)*0.9); al=in_; }
+    al*=clamp(vP.y,0.0,1.0); if(al<0.02) discard; gl_FragColor=vec4(c*al*vC.w*0.77,al*0.92); return; }
+  else if(vU.w<0.5){ float g=1.0-min(t*2.6,1.0); float head=1.0-g*g*g, tail=smoothstep(0.22,1.0,t); if(u>head||u<tail) discard; float s=(u-tail)/max(head-tail,0.001);
     float th=pow(s,0.85)*(1.0-pow(s,7.0)); float n=ns(vec2(vU.z*1.5-t*5.0+sd,v*19.0+sd)), m=ns(vec2(vU.z*4.0-t*7.0,v*42.0+sd)); float E=0.885;
     float d=(E-v)/max(th*0.86,0.001); float in_=step(0.0,d)*step(d,1.0); float body=pow(max(0.0,1.0-d),1.1)*(0.34+0.95*n+0.35*m)*in_; core=smoothstep(0.17+0.10*n,0.02,d)*in_*smoothstep(0.0,0.3,th);
     float out_=step(d,0.0)*pow(max(0.0,1.0-(v-E)/0.115),2.6)*min(1.0,th*1.5)*0.6; float wear=smoothstep(t*1.35-0.42,t*1.35-0.10,0.62*n+0.38*m+0.12*s);

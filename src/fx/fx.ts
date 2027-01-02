@@ -10,12 +10,12 @@ import { Ghosts } from './body';
 import { Crystals } from './crystals';
 import { G, Ground } from './ground';
 import { Moves } from './moves';
+import { paintOf, type Paint, type RGB } from './paint';
 import { Post } from './post';
 import { Shards } from './shards';
 import { K, Spawn, Sprites, warm } from './sprites';
 import { Trails } from './trails';
 
-type RGB = readonly [number, number, number];
 const CYAN: RGB = [0.30, 0.88, 1], VIOLET: RGB = [0.66, 0.38, 1], CRIMSON: RGB = [1, 0.2, 0.28], GOLD: RGB = [1, 0.72, 0.3], WHITE: RGB = [1, 1, 1], GREEN: RGB = [0.45, 1, 0.62], BLUE: RGB = [0.3, 0.62, 1], DUST: RGB = [0.66, 0.57, 0.48];
 /** Shard colours: main, accent. */
 const CRYSTAL: Partial<Record<Archetype, [string, string]>> = {
@@ -48,14 +48,14 @@ export class Fx {
     const on = <E extends keyof GameEvents>(k: E, f: (e: GameEvents[E]) => void) => this.off.push(bus.on(k, f));
     on('hit', (e) => this.onHit(e)); on('parry', (e) => this.onParry(e)); on('death', (e) => this.onDeath(e));
     on('skillStart', (e) => { this.angle = e.angle; this.kick = Math.max(this.kick, 0.03); const p = this.state?.player; if (p) this.dust(p.x, p.z, 4, 0.4); });
-    on('assist', (e) => { this.assist = e.on; if (e.on) this.flash(CYAN, 0.18); });
-    on('dodge', (e) => { this.ghostN = 3; this.ghostT = 0; this.ghostId = this.state?.player.id ?? -1; const p = this.state?.player; if (p) { this.dust(p.x, p.z, 6, 0.4); if (e.perfect) { this.ground.add(G.shock, p.x, p.z, 0.4, 3, 0.45, ...CYAN); this.flash(CYAN, 0.16); } } });
+    on('assist', (e) => { this.assist = e.on; if (e.on) this.flash(this.hot(), 0.18); });
+    on('dodge', (e) => { this.ghostN = 3; this.ghostT = 0; this.ghostId = this.state?.player.id ?? -1; const p = this.state?.player; if (p) { this.dust(p.x, p.z, 6, 0.4); if (e.perfect) { this.ground.add(G.shock, p.x, p.z, 0.4, 3, 0.45, ...this.hot(p)); this.flash(this.hot(p), 0.16); } } });
     on('plant', (e) => { this.dust(e.x, e.z, 22, 0.7); this.ground.add(G.shock, e.x, e.z, 0.3, 2.6, 0.4, 1, 0.95, 0.8); this.shake(0.16); });
     on('jump', (e) => this.dust(e.x, e.z, 4, 0.25)); on('land', (e) => this.dust(e.x, e.z, 8, 0.4));
     on('switch', (e) => { const p = this.state?.partner; if (!p || !e.success) return; this.ghostN = 4; this.ghostT = 0; this.ghostId = p.id; this.kick = 0.07; });
     on('heal', () => { this.heal = 0.9; const p = this.state?.player; if (p) { this.ground.add(G.rune, p.x, p.z, 0.4, 1.5, 1.2, ...GREEN, 0.9); this.beam(p.x, p.z, 0.6, 2.9, 0.9, GREEN, 0.4); this.moves.heal(p, this.high); } });
     on('ally', (e) => this.onAlly(e));
-    on('burst', () => { const p = this.state?.player; if (!p) return; this.ground.add(G.rune, p.x, p.z, 1, 3.4, 1.7, ...CYAN, 0.75); this.beam(p.x, p.z, 0.9, 7, 0.8, BLUE, 0.35); this.shake(0.6); this.stop(0.1); this.flash(BLUE, 0.2); this.kick = 0.12; });
+    on('burst', () => { const p = this.state?.player; if (!p) return; this.ground.add(G.rune, p.x, p.z, 1, 3.4, 1.7, ...this.hot(p), 0.75); this.beam(p.x, p.z, 0.9, 7, 0.8, paintOf(p)?.trail ?? BLUE, 0.35); this.shake(0.6); this.stop(0.1); this.flash(this.hot(p), 0.2); this.kick = 0.12; });
     // A boss can grant several levels at once; stacked beams would whiten the screen and hide the shatter.
     let levelled = -9;
     on('levelUp', () => { const p = this.state?.player, now = performance.now() / 1000; if (!p || now - levelled < 1.9) return; levelled = now; this.beam(p.x, p.z, 0.8, 7, 1.4, GOLD, 0.3); this.ground.add(G.rune, p.x, p.z, 0.5, 2.4, 1.9, ...GOLD); this.ground.add(G.shock, p.x, p.z, 0.4, 5, 0.8, ...GOLD); this.motes(p.x, p.z, 36, 1.1, GOLD, 1.6); this.moves.level(p, this.high); });
@@ -81,8 +81,8 @@ export class Fx {
     const sp = this.sprites, cam = this.camera; sp.begin(); this.ground.begin(); this.trails.begin(dt); const near = this.near(s); this.trails.twin = s.player.action.variant === 'cross';
     for (let i = this.pending.length - 1; i >= 0; i--) { const p = this.pending[i]; p.t -= realDt; if (p.t <= 0) { this.pending.splice(i, 1); this.shatter(p.view, p.e, true); } }
     for (const e of s.entities) { if (!e.alive) continue; const v = this.o.actor(e.id); if (v) this.trails.feed(e, v); }
-    if (this.ghostN > 0 && (this.ghostT -= realDt) <= 0) { const v = this.o.actor(this.ghostId); this.ghostN--; this.ghostT = 0.06; if (v) { const c = this.ghostId === s.player.id ? CYAN : GOLD; this.ghosts.bake(v, c[0], c[1], c[2]); } }
-    this.moves.update(s, dt, this.high, near); const pa = s.partner.action; if (pa.name === 'dash' && pa.seq !== this.dashSeq) { this.dashSeq = pa.seq; this.streaks(s.partner, GOLD); }
+    if (this.ghostN > 0 && (this.ghostT -= realDt) <= 0) { const v = this.o.actor(this.ghostId); this.ghostN--; this.ghostT = 0.06; if (v) { const c = paintOf(this.ent(this.ghostId))?.trail ?? GOLD; this.ghosts.bake(v, c[0], c[1], c[2]); } }
+    this.moves.update(s, dt, this.high, near); const pa = s.partner.action; if (pa.name === 'dash' && pa.seq !== this.dashSeq) { this.dashSeq = pa.seq; this.streaks(s.partner, paintOf(s.partner)?.hot ?? GOLD); }
     const pl = s.player; if (this.heal > 0) { this.heal -= pd; for (let i = 0; i < 2; i++) { const a = this.clock * 9 + i * Math.PI, u = 1 - this.heal / 0.9; this.put(K.chip, pl.x + Math.cos(a) * 0.65, 0.1 + u * 1.9, pl.z + Math.sin(a) * 0.65, 0.5, 0.055, 0.02, GREEN, 1.7); } }
     if ((this.dustT -= dt) <= 0) { this.dustT = 0.13; if (pl.action.name === 'skill' && pl.speed > 1.5) this.dust(pl.x, pl.z, 2, 0.25); for (const e of s.entities) if (e.kind === 'boss' && e.alive && (e.action.name === 'windup' || e.action.name === 'attack')) this.wisps(e); }
     // Spit is a heavy glob with a wet tail; nova is a cold star.
@@ -111,23 +111,28 @@ export class Fx {
     if (this.inkT > 0) { k[0] = this.inkT > 0.07 ? -1 : 1; this.inkT -= dt; } else k[0] = 0; k[1] = Math.min(0.85, this.lines); if (!k[0] && !k[1]) return;
     Vector3.ProjectToRef(this.spot, Matrix.IdentityReadOnly, cam.getScene().getTransformMatrix(), cam.viewport.toGlobal(1, 1), this.seen); k[2] = Math.min(0.9, Math.max(0.1, this.seen.x)); k[3] = Math.min(0.9, Math.max(0.1, 1 - this.seen.y));
   }
+  /** The splash colour of whoever is played. */
+  private hot(e: Entity | undefined = this.state?.player): RGB { return paintOf(e)?.hot ?? CYAN; }
+  /** One long straight cut in the air: middle, direction, half width, half length. */
+  cutLine(x: number, y: number, z: number, dx: number, dy: number, dz: number, w: number, l: number, c: RGB, life: number, a = 1, delay = 0): void { const o = this.sp; o.k = K.cut; o.x = x; o.y = y; o.z = z; o.vx = o.vy = o.vz = o.grav = o.drag = o.spin = 0; o.life = life; o.delay = delay; o.a = a; o.gain = 1.9; o.p = -1; o.bounce = o.pop = false; o.r = c[0]; o.g = c[1]; o.b = c[2]; o.s0 = w; o.s1 = 0.004; o.stretch = l / w; o.rot = 0; o.ax = dx; o.ay = dy; o.az = dz; this.sprites.spawn(o); }
   private onArt(e: GameEvents['art']): void {
-    const p = this.state?.player, f = this.ent(e.id); if (!p || !f) return; const gy = groundAt(f.x, f.z);
+    const p = this.state?.player, f = this.ent(e.id); if (!p || !f) return; const pt = paintOf(p), CYAN: RGB = pt?.edge ?? BLUE, HOT = this.hot(p); const gy = groundAt(f.x, f.z);
     if (e.kind === 'vanish' && e.step === 'start') { this.ghostN = 4; this.ghostT = 0; this.ghostId = p.id; this.dust(p.x, p.z, 10, 0.4); this.ground.add(G.shock, p.x, p.z, 0.3, 2.4, 0.35, ...CYAN); }
     else if (e.step === 'pass') {
       // The path itself lights up: one long cut through the foe.
       const dx = p.x - e.x, dz = p.z - e.z, d = Math.hypot(dx, dz) || 1, o = this.sp; for (let i = 0; i < 3; i++) { o.k = K.cut; o.x = (p.x + e.x) / 2; o.y = 1.15 + (i - 1) * 0.16; o.z = (p.z + e.z) / 2; o.vx = o.vy = o.vz = o.grav = o.drag = o.spin = 0; o.life = 0.5 - i * 0.1; o.delay = 0; o.a = 1; o.gain = 1.9; o.p = -1; o.bounce = o.pop = false; const c = i === 1 ? WHITE : CYAN; o.r = c[0]; o.g = c[1]; o.b = c[2]; o.s0 = i === 1 ? 0.09 : 0.05; o.s1 = 0.006; o.stretch = d / (2 * o.s0); o.ax = dx / d; o.ay = (i - 1) * 0.05; o.az = dz / d; this.sprites.spawn(o); }
+      if (pt?.id === 'ink') this.moves.splashes(pt, f.x, f.z, 1.9, this.high); else if (pt) { for (let i = 1; i < 6; i++) this.moves.pyre(pt, e.x + dx * i / 6, e.z + dz * i / 6, 0.35, 3); }
       this.ghostN = 2; this.ghostT = 0; this.ghostId = p.id; this.dust(p.x, p.z, 14, 0.5); this.rush(f.x, gy + 1.2, f.z, 0.8); this.loud = this.clock;
     }
     else if (e.kind === 'sky' && e.step === 'start') { this.dust(p.x, p.z, 16, 0.6); this.loud = this.clock; this.rush(f.x, gy + 1.6, f.z, 0.7); }
-    else if (e.step === 'slam') { this.ground.add(G.crack, e.x, e.z, 1, 3.4, 2.6, ...WHITE, 0.8); this.ground.add(G.shock, e.x, e.z, 0.5, 6, 0.6, ...CYAN); this.debris(e.x, e.z, 24, 7); this.dust(e.x, e.z, 22, 1.3); this.shake(0.8); this.kick = 0.1; this.loud = this.clock; }
+    else if (e.step === 'slam') { if (pt?.id === 'ink') this.moves.splashes(pt, e.x, e.z, 3, this.high); else if (pt) this.moves.planted(pt, e.x, e.z, p.yaw, this.high, 1); this.ground.add(G.crack, e.x, e.z, 1, 3.4, 2.6, ...WHITE, 0.8); this.ground.add(G.shock, e.x, e.z, 0.5, 6, 0.6, ...CYAN); this.debris(e.x, e.z, 24, 7); this.dust(e.x, e.z, 22, 1.3); this.shake(0.8); this.kick = 0.1; this.loud = this.clock; }
     else if (e.kind === 'clash') {
-      const mx = (p.x + f.x) / 2, mz = (p.z + f.z) / 2; if (e.step === 'push') { this.fan(mx, 1.35, mz, 12, 8, GOLD, WHITE); this.shake(0.12); } else if (e.step === 'start') { this.fan(mx, 1.35, mz, 50, 12, GOLD, WHITE); this.ground.add(G.shock, mx, mz, 0.5, 7, 0.7, ...GOLD); this.impact(mx, gy + 1.35, mz, 1); }
+      const mx = (p.x + f.x) / 2, mz = (p.z + f.z) / 2; if (e.step === 'push') { this.fan(mx, 1.35, mz, 12, 8, HOT, WHITE); this.spatter(p, mx, 1.35, mz, 3, 4); this.shake(0.12); } else if (e.step === 'start') { this.fan(mx, 1.35, mz, 50, 12, HOT, WHITE); this.spatter(p, mx, 1.35, mz, 16, 7); this.ground.add(G.shock, mx, mz, 0.5, 7, 0.7, ...HOT); this.impact(mx, gy + 1.35, mz, 1); }
       else if (e.step === 'win') { this.fan(mx, 1.4, mz, 80, 14, CYAN, WHITE); this.ground.add(G.shock, mx, mz, 0.5, 9, 0.8, ...CYAN); this.loud = this.clock; }
     }
   }
   /** While the blades are locked they keep grinding. */
-  private grind(s: SimState): void { const a = s.art; if (a?.kind !== 'clash') return; const f = this.ent(a.foe); if (!f || Math.random() > 0.5) return; const p = s.player, k = 0.42; this.fan(p.x + (f.x - p.x) * k, 1.4, p.z + (f.z - p.z) * k, 3, 7, GOLD, WHITE); this.rush(p.x + (f.x - p.x) * k, groundAt(p.x, p.z) + 1.4, p.z + (f.z - p.z) * k, 0.35); }
+  private grind(s: SimState): void { const a = s.art; if (a?.kind !== 'clash') return; const f = this.ent(a.foe); if (!f || Math.random() > 0.5) return; const p = s.player, k = 0.42; this.fan(p.x + (f.x - p.x) * k, 1.4, p.z + (f.z - p.z) * k, 3, 7, this.hot(p), WHITE); if (Math.random() < 0.3) this.spatter(p, p.x + (f.x - p.x) * k, 1.4, p.z + (f.z - p.z) * k, 1, 4); this.rush(p.x + (f.x - p.x) * k, groundAt(p.x, p.z) + 1.4, p.z + (f.z - p.z) * k, 0.35); }
   view(id: number): ActorView | undefined { return this.o.actor(id); }
   /** Seen through the fighter's own eyes: everything close has to stay thin. */
   private near(s: SimState): boolean { const c = this.camera.globalPosition, p = s.player; return Math.hypot(c.x - p.x, c.z - p.z) < 0.9; }
@@ -147,15 +152,28 @@ export class Fx {
   dust(x: number, z: number, n: number, r: number): void { for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, v = rnd(0.6, 2.2); this.throw_(K.dust, x + Math.cos(a) * r, rnd(0.1, 0.3), z + Math.sin(a) * r, Math.cos(a) * v, rnd(0.3, 1), Math.sin(a) * v, rnd(0.45, 0.95), rnd(0.12, 0.25), 1, DUST, 1, 0, 2.2, false, rnd(-1, 1), 0.42, rnd(0.45, 0.8)); } }
   debris(x: number, z: number, n: number, v: number): void { const c: RGB = [0.45, 0.37, 0.32]; for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, q = rnd(0.3, 0.8) * v; this.throw_(K.chip, x + Math.cos(a) * 0.5, 0.1, z + Math.sin(a) * 0.5, Math.cos(a) * q, rnd(0.5, 1.1) * v, Math.sin(a) * q, rnd(0.6, 1.1), rnd(0.03, 0.1), 0.8, c, 0.9, 13, 0.3, true, rnd(-12, 12), 1, 0.02); } }
   motes(x: number, z: number, n: number, r: number, c: RGB, up: number): void { for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, q = Math.sqrt(Math.random()) * r; this.throw_(K.chip, x + Math.cos(a) * q, rnd(0, 0.8), z + Math.sin(a) * q, 0, rnd(0.6, 1.6) * up, 0, rnd(0.8, 1.9), rnd(0.03, 0.07), 0.8, c, 1.8, 0, 0.3, false, rnd(-3, 3)); } }
-  /** Guild members: an arrow, a falling star, a green spark, and what heals, cheers or calls. */
+  /** Guild members, each in their own hand: a green arrow with leaves in its wake, a violet star that bursts into paint, petals, golden silk, a wall of stone. */
   private onAlly(e: GameEvents['ally']): void {
-    const dx = e.tx - e.x, dz = e.tz - e.z, d = Math.hypot(dx, dz) || 1, t = d / 34, VX = dx / t, VZ = dz / t, mint: RGB = [0.65, 1, 0.9];
-    if (e.what === 'arrow') { for (let i = 0; i < 4; i++) this.throw_(K.spark, e.x + (dx / d) * (0.7 - i * 0.25), 1.35, e.z + (dz / d) * (0.7 - i * 0.25), VX, 0, VZ, t, 0.03 - i * 0.005, 22, i ? mint : WHITE, 2, 0, 0); this.ring(e.tx, e.tz, mint, 0.9); }
-    else if (e.what === 'bolt') { for (let i = 0; i < 7; i++) this.throw_(K.orb, e.x + (dx / d) * 0.5, 1.5 + rnd(-0.08, 0.08), e.z + (dz / d) * 0.5, VX * rnd(0.55, 0.8), 0, VZ * rnd(0.55, 0.8), t * 1.5, 0.1, 1, GREEN, 1.6, 0, 0); this.ring(e.tx, e.tz, GREEN, 0.8); }
-    else if (e.what === 'star') { for (let i = 0; i < 8; i++) this.throw_(K.chip, e.tx + rnd(-1, 1) - 1.5, 7 + rnd(0, 1.5), e.tz + rnd(-1, 1), 1.5 / 0.22, -32, 0, 0.22, rnd(0.08, 0.16), 3, VIOLET, 2.2, 0, 0); this.ground.add(G.rune, e.tx, e.tz, 0.6, 2.6, 0.9, ...VIOLET, 0.8); this.ground.add(G.shock, e.tx, e.tz, 0.4, 3, 0.5, ...VIOLET); this.beam(e.tx, e.tz, 0.5, 6, 0.4, VIOLET, 0.5); this.debris(e.tx, e.tz, 6, 4); this.shake(0.16); }
-    else if (e.what === 'heal') { this.ground.add(G.rune, e.tx, e.tz, 0.4, 1.4, 1.2, ...GREEN, 0.9); this.beam(e.tx, e.tz, 0.6, 2.9, 0.9, GREEN, 0.4); this.motes(e.tx, e.tz, 18, 0.7, GREEN, 1); }
-    else { const c = e.what === 'song' ? GOLD : CRIMSON; this.ground.add(G.shock, e.x, e.z, 0.5, e.what === 'song' ? 7 : 5, 0.9, ...c); this.ground.add(G.rune, e.x, e.z, 0.5, 2.2, 1.2, ...c, 0.7); this.motes(e.x, e.z, 22, 1.6, c, 1.4); }
+    const dx = e.tx - e.x, dz = e.tz - e.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d, t = d / 34, n = this.high ? 1 : 0.5, pt = paintOf(this.ent(e.id)) ?? paintOf({ kind: 'ally', name: 'Maelle' } as Entity)!;
+    if (e.what === 'arrow') {
+      this.cutLine((e.x + e.tx) / 2, 1.3, (e.z + e.tz) / 2, ux, 0, uz, 0.09, d / 2, pt.trail, 0.32, 0.9); this.cutLine((e.x + e.tx) / 2, 1.3, (e.z + e.tz) / 2, ux, 0, uz, 0.03, d / 2, WHITE, 0.24);
+      // The wind of the shot winds round its path and takes leaves along.
+      for (let i = 0; i < 26 * n; i++) { const f = i / (26 * n), a = f * 15, r = 0.12 + 0.3 * f, v = rnd(4, 9); this.throw_(K.tongue, e.x + dx * f + uz * Math.cos(a) * r, 1.3 + Math.sin(a) * r, e.z + dz * f - ux * Math.cos(a) * r, ux * v, rnd(-0.5, 1), uz * v, rnd(0.4, 0.75), rnd(0.08, 0.15), 1.8, i % 3 ? pt.body : pt.hot, 1.1, 1, 2.4, false, 0, 1, 0.02); }
+      this.ring(e.tx, e.tz, pt.hot, 1.5); this.spatter(this.ent(e.id), e.tx, 1.2, e.tz, 9, 6, ux, uz);
+    } else if (e.what === 'bolt') {
+      for (let i = 0; i < 22 * n; i++) { const f = rnd(0, 0.35), a = Math.random() * 6.283, v = rnd(0.55, 0.9); this.throw_(K.tongue, e.x + dx * f, 1.45 + Math.sin(a) * 0.18, e.z + dz * f, ux * d / t * v * 0.8 + uz * Math.cos(a) * 1.5, Math.sin(a) * 1.5, uz * d / t * v * 0.8 - ux * Math.cos(a) * 1.5, t * 1.8, rnd(0.1, 0.19), 1.4, i % 3 ? pt.body : pt.edge, 1.1, 0, 0.3, false, 0, 1, 0.03); }
+      this.throw_(K.orb, e.x + ux * 0.5, 1.45, e.z + uz * 0.5, ux * 34, 0, uz * 34, t, 0.17, 1, pt.hot, 1.6, 0, 0); this.ring(e.tx, e.tz, pt.hot, 1.3); this.petals(e.tx, e.tz, 10 * n, 0.5, pt);
+    } else if (e.what === 'star') {
+      const drop = (ox: number, oz: number, s: number, c: RGB) => this.throw_(K.comet, e.tx + ox - 1.6, 7.4, e.tz + oz, 7.3, -32, 0, 0.22, s, 5, c, 1.7, 0, 0, false, 0, 1, s * 0.8);
+      drop(0, 0, 0.5, pt.hot); drop(0, 0, 0.24, WHITE); for (let i = 0; i < 6 * n; i++) drop(rnd(-1.4, 1.4), rnd(-1.4, 1.4), rnd(0.08, 0.18), i % 2 ? pt.trail : pt.hot);
+      this.ground.add(G.rune, e.tx, e.tz, 0.8, 3, 1.1, ...pt.hot, 0.9); this.ground.add(G.splash, e.tx, e.tz, 1.1, 2.9, 1.6, ...pt.hot, 0.95, 0, 0.18); this.ground.add(G.shock, e.tx, e.tz, 0.4, 3.8, 0.5, ...pt.trail, 1, 0, 0.18);
+      this.beam(e.tx, e.tz, 0.6, 7, 0.45, pt.trail, 0.55); this.spatter(this.ent(e.id), e.tx, 0.4, e.tz, 18, 8); this.shake(0.2);
+    } else if (e.what === 'heal') { this.ground.add(G.rune, e.tx, e.tz, 0.4, 1.6, 1.4, ...pt.hot, 0.9); this.beam(e.tx, e.tz, 0.6, 2.9, 0.9, GREEN, 0.35); this.petals(e.tx, e.tz, 34 * n, 1.1, pt); this.motes(e.tx, e.tz, 12, 0.7, pt.hot, 1); }
+    else if (e.what === 'song') { this.ground.add(G.shock, e.x, e.z, 0.5, 7, 0.9, ...pt.hot); this.ground.add(G.rune, e.x, e.z, 0.5, 2.6, 1.3, ...pt.body, 0.8); this.moves.silk(this.ent(e.id), pt); this.motes(e.x, e.z, 26, 1.8, pt.hot, 1.5); }
+    else { this.moves.wall(pt, e.x, e.z, this.high); this.shake(0.35); }
   }
+  /** Petals turning upwards round somebody. */
+  private petals(x: number, z: number, n: number, r: number, pt: Paint): void { for (let i = 0; i < n; i++) { const a = i * 2.4, q = r * rnd(0.5, 1); this.throw_(K.tongue, x + Math.cos(a) * q, rnd(0.1, 1.2), z + Math.sin(a) * q, -Math.sin(a) * 2.2, rnd(0.6, 2.2), Math.cos(a) * 2.2, rnd(0.7, 1.4), rnd(0.11, 0.2), 1.25, i % 4 === 0 ? pt.edge : i % 4 === 1 ? pt.hot : pt.body, 1.1, 0.4, 0.9, false, 0, 1, 0.03); } }
   private ring(x: number, z: number, c: RGB, r: number): void { this.ground.add(G.shock, x, z, 0.2, r, 0.35, ...c); }
   private beam(x: number, z: number, w: number, h: number, life: number, c: RGB, a: number): void {
     const q = this.sp; q.k = K.beam; q.x = x; q.y = h / 2; q.z = z; q.vx = q.vy = q.vz = 0; q.life = life; q.delay = 0; q.s0 = w * 0.5; q.s1 = w; q.stretch = h / (2 * w); q.r = c[0]; q.g = c[1]; q.b = c[2]; q.a = a; q.rot = q.spin = q.grav = q.drag = 0; q.gain = 1.4; q.p = -1; q.ax = q.az = 0; q.ay = 1; q.bounce = q.pop = false; this.sprites.spawn(q);
@@ -163,24 +181,34 @@ export class Fx {
   private streaks(e: Entity, c: RGB): void { const fx = Math.sin(e.yaw), fz = Math.cos(e.yaw); for (let i = 0; i < 16; i++) { const o = rnd(-0.5, 0.5); this.throw_(K.spark, e.x + fz * o - fx * rnd(0, 1), rnd(0.2, 1.7), e.z - fx * o - fz * rnd(0, 1), fx * rnd(9, 17), 0, fz * rnd(9, 17), rnd(0.18, 0.36), rnd(0.012, 0.03), rnd(18, 40), i % 3 ? c : WHITE, 1.8, 0, 2); } this.dust(e.x, e.z, 7, 0.4); }
   private wisps(e: Entity): void { const h = this.o.actor(e.id)?.height ?? 2.5; const c = e.archetype === 'leviathan' || e.archetype === 'colossus' ? CYAN : e.archetype === 'sentinel' ? VIOLET : CRIMSON; for (let i = 0; i < 2; i++) { const a = Math.random() * 6.283; this.throw_(K.spark, e.x + Math.cos(a) * e.radius, rnd(0.1, h * 0.8), e.z + Math.sin(a) * e.radius, -Math.sin(a) * 1.4, rnd(1, 2.4), Math.cos(a) * 1.4, rnd(0.4, 0.8), rnd(0.02, 0.045), rnd(6, 12), c, 1.5, 0, 0.6); } }
 
+  /** Paint or fire thrown out of a blow. */
+  private spatter(by: Entity | undefined, x: number, y: number, z: number, n: number, v: number, dx = 0, dz = 0): void {
+    const pt = paintOf(by); if (!pt) return; if (!this.high) n = Math.ceil(n / 2);
+    for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, q = rnd(0.3, 1) * v, vx = Math.cos(a) * q * 0.7 + dx * v * 0.6, vz = Math.sin(a) * q * 0.7 + dz * v * 0.6;
+      if (pt.id === 'ink') this.throw_(K.splat, x, y, z, vx, rnd(-0.1, 0.8) * v, vz, rnd(0.3, 0.7), rnd(0.05, 0.17), 1, i % 4 ? pt.hot : pt.trail, 1.15, 10, 1, true, 0, 1, rnd(0.03, 0.1));
+      else this.throw_(K.tongue, x, y, z, vx, rnd(0.1, 0.9) * v, vz, rnd(0.25, 0.5), rnd(0.07, 0.17), rnd(2, 3), i % 3 ? pt.body : pt.hot, 1.1, -1, 2, false, 0, 1, 0.03); }
+  }
   private onHit(e: GameEvents['hit']): void {
     const s = this.state; const a = this.ent(e.attacker), t = this.ent(e.target); const taken = !!s && (e.target === s.player.id || e.target === s.partner.id);
     let dx = 0, dz = 0; if (a && t) { dx = t.x - a.x; dz = t.z - a.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; this.blow.id = t.id; this.blow.x = dx; this.blow.z = dz; }
-    const c = taken ? CRIMSON : e.skill === 'cross' && Math.random() < 0.5 ? VIOLET : CYAN; const h = e.heavy ? 1.6 : 1; const { x, y, z } = e;
+    const pt = taken ? null : paintOf(a), c = taken ? CRIMSON : pt ? pt.hot : e.skill === 'cross' && Math.random() < 0.5 ? VIOLET : CYAN; const h = e.heavy ? 1.6 : 1; const { x, y, z } = e;
     this.put(K.star, x, y, z, 0.15 * h, 0.25 * h, 0.72 * h, WHITE, 1.4); this.put(K.soft, x, y, z, 0.16, 0.45 * h, 0.8 * h, c, 0.7);
     this.fan(x, y, z, e.heavy ? 22 : 9, 8 * h, c, taken ? GOLD : WHITE, dx * 0.7, 0.2, dz * 0.7);
     if (this.high) for (let i = 0; i < (e.heavy ? 7 : 3); i++) { const q = rnd(7, 13); this.throw_(K.comet, x, y, z, (dx + rnd(-0.75, 0.75)) * q, rnd(-0.25, 0.75) * q, (dz + rnd(-0.75, 0.75)) * q, rnd(0.1, 0.19), rnd(0.02, 0.036) * h, rnd(7, 11), i % 3 ? c : WHITE, 1.6, 0, 3); }
+    if (pt && t && a && pt.who === 'hadric') { this.ground.add(G.crack, t.x - dx * 0.7, t.z - dz * 0.7, 1.2, 1.7, 1.5, ...pt.hot, 1); this.ground.add(G.shock, t.x - dx * 0.7, t.z - dz * 0.7, 0.3, 2.4, 0.4, ...pt.hot); this.moves.rocks(pt, t.x - dx * 0.7, t.z - dz * 0.7, this.high ? 14 : 5, 5); this.dust(t.x - dx, t.z - dz, 8, 0.6); }
+    else if (pt && a && pt.who === 'isaura') this.moves.streamer(pt, a, x, y, z, dx, dz);
+    if (pt) { this.spatter(a, x, y, z, e.heavy ? 14 : 5, e.heavy ? 7 : 5, dx, dz); if (e.heavy && t) { if (pt.id === 'ink') this.ground.add(G.splash, t.x + dx * 0.6, t.z + dz * 0.6, 0.5, 1.5, 1.4, ...pt.hot, 0.9); else if (pt.stone) this.moves.rocks(pt, t.x, t.z, this.high ? 8 : 4, 5); } }
     for (let i = 0; i < (e.heavy ? 9 : 4); i++) this.throw_(K.chip, x, y, z, dx * 2 + rnd(-2.6, 2.6), rnd(1, 4), dz * 2 + rnd(-2.6, 2.6), rnd(0.4, 0.8), rnd(0.03, 0.075), 0.7, c, 1.3, 10, 0.6, true, rnd(-14, 14));
     if (!taken) { const o = this.sp; const an = this.angle + rnd(-0.35, 0.35) + (e.skill === 'cross' && Math.random() < 0.5 ? 1.57 : 0); const m = this.camera.getWorldMatrix().m; const ca = Math.cos(an), sa = -Math.sin(an);
-      for (let i = 0; i < (e.heavy ? 2 : 1); i++) { o.k = K.cut; o.x = x; o.y = y; o.z = z; o.vx = o.vy = o.vz = o.grav = o.drag = o.spin = 0; o.life = 0.2; o.a = 1; o.gain = 1.7; o.p = -1; o.bounce = o.pop = false; const q = i ? GOLD : c; o.r = q[0]; o.g = q[1]; o.b = q[2]; o.s0 = 0.075 * h; o.s1 = 0.01; o.stretch = 17; o.delay = i * 0.03; const w = i ? 0.35 : 0; o.ax = m[0] * ca + m[4] * (sa + w); o.ay = m[1] * ca + m[5] * (sa + w); o.az = m[2] * ca + m[6] * (sa + w); this.sprites.spawn(o); } }
+      for (let i = 0; i < (e.heavy ? 2 : 1); i++) { o.k = K.cut; o.x = x; o.y = y; o.z = z; o.vx = o.vy = o.vz = o.grav = o.drag = o.spin = 0; o.life = 0.2; o.a = 1; o.gain = 1.7; o.p = -1; o.bounce = o.pop = false; const q = pt ? (i ? pt.hot : pt.edge) : i ? GOLD : c; o.r = q[0]; o.g = q[1]; o.b = q[2]; o.s0 = 0.075 * h; o.s1 = 0.01; o.stretch = 17; o.delay = i * 0.03; const w = i ? 0.35 : 0; o.ax = m[0] * ca + m[4] * (sa + w); o.ay = m[1] * ca + m[5] * (sa + w); o.az = m[2] * ca + m[6] * (sa + w); this.sprites.spawn(o); } }
     if (e.amount > 0) { const j = rnd(-0.35, 0.35), top = y + rnd(0.35, 0.8); const sz = e.heavy ? 0.24 : 0.15; if (taken) this.sprites.number(x + j, top, z, e.amount, 0.17, 1, 0.42, 0.42, false, '-'); else if (e.heavy) this.sprites.number(x + j, top, z, e.amount, sz, 1, 0.86, 0.5, true); else this.sprites.number(x + j, top, z, e.amount, sz, 0.96, 0.98, 1, false); }
     this.shake(e.heavy ? 0.42 : 0.13); this.stop(e.heavy ? 0.085 : 0.035); if (e.heavy) { this.kick = Math.max(this.kick, 0.05); if (t) this.dust(t.x, t.z, 5, t.radius); }
     // The last blow of a chain, of the burst, or of a scene gets its own picture.
-    if (e.heavy && !taken && a === s?.player && (e.skill === 'burst' || s?.finisher || this.clock - this.loud < 1.9)) { this.loud = -9; this.impact(x, y + groundAt(x, z), z); }
+    if (e.heavy && !taken && a === s?.player && (e.skill === 'burst' || s?.finisher || this.clock - this.loud < 1.9)) { this.loud = -9; this.post.tone = pt ? (pt.id === 'ink' ? [1, 0.16, 0.5] : [1, 0.42, 0.2]) : [1, 0.99, 0.96]; this.impact(x, y + groundAt(x, z), z); }
     this.o.actor(e.target)?.flash(taken ? '#ff3b52' : '#ffffff', e.heavy ? 0.12 : 0.07);
   }
   private onParry(e: GameEvents['parry']): void {
-    const { x, y, z } = e; const partner = e.by === 'partner'; const c = partner ? GOLD : CYAN;
+    const { x, y, z } = e; const partner = e.by === 'partner'; const own = partner ? this.state?.partner : this.state?.player, GOLD: RGB = paintOf(own)?.hot ?? CYAN, c = paintOf(own)?.edge ?? CYAN; this.spatter(own, x, y, z, partner ? 14 : 9, 6);
     if (partner) { this.put(K.cross, x, y, z, 0.6, 1.3, 2.5, GOLD, 1.5, 0, 0, 0.12); this.put(K.soft, x, y, z, 0.3, 0.9, 1.4, GOLD, 0.5); }
     this.put(K.ring, x, y, z, 0.38, 0.25, partner ? 2 : 1.6, c, 1.8); this.put(K.star, x, y, z, 0.3, 0.35, partner ? 0.8 : 1.2, WHITE, 1.4, 0, 0, 0.78); this.fan(x, y, z, partner ? 60 : 38, partner ? 13 : 11, GOLD, WHITE);
     this.ground.add(G.shock, x, z, 0.4, 3.6, 0.5, c[0], c[1], c[2]); this.moves.parry(partner ? this.state?.partner : this.state?.player, partner); this.shake(partner ? 0.5 : 0.3); this.stop(0.12); this.flash(c, 0.2); this.kick = Math.max(this.kick, 0.05);

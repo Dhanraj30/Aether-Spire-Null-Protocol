@@ -77,7 +77,7 @@ uniform vec4 fx;
 
 uniform vec4 flash;
 
-uniform vec4 ink; // x: drawn in two inks (negative: turned round), y: speed lines, zw: where they run to
+uniform vec3 tone; uniform vec4 ink; // x: drawn in two inks (negative: turned round), y: speed lines, zw: where they run to
 
 uniform float aspect;
 
@@ -140,7 +140,7 @@ void main(){
   if(ink.y>0.01){ vec2 p=vUV-ink.zw; p.x*=aspect; float R=length(p), an=atan(p.y,p.x)*34.0, id=floor(an), t=floor(fx.y*20.0), w=h(id*5.31+t*1.7); float st=mix(0.30,0.62,h(id*2.3+t)); float ln=step(0.45,w)*smoothstep(0.5,0.1,abs(fract(an)-0.5)/max(0.08,(R-st)*1.7))*smoothstep(st,st+0.3,R); c=mix(c,w>0.72?vec3(0.02,0.03,0.08):vec3(0.96,0.99,1.0),ln*ink.y); }
   if(abs(ink.x)>0.01){ vec2 p=vUV-ink.zw; p.x*=aspect; float R=length(p), a0=atan(p.y,p.x); float g=dot(c,vec3(0.299,0.587,0.114)); float two=smoothstep(0.40,0.46,g);
     float id=floor(a0*22.0), ray=step(0.5,h(id*3.17))*smoothstep(0.5,0.25,abs(fract(a0*22.0)-0.5)/max(0.05,(R-0.16-0.2*h(id))*2.2)); two=max(two,ray*step(0.16,R)); two=max(two,1.0-smoothstep(0.05,0.07,R*(1.0+0.35*sin(a0*9.0))));
-    if(ink.x<0.0) two=1.0-two; c=mix(c,mix(vec3(0.02,0.02,0.07),vec3(1.0,0.99,0.96),two),abs(ink.x)); }
+    if(ink.x<0.0) two=1.0-two; vec3 lo=vec3(0.02,0.02,0.07); c=mix(c,mix(lo,mix(vec3(1.0,0.99,0.96),tone,smoothstep(0.62,0.50,g)*0.95),two),abs(ink.x)); }
   c=mix(c,flash.rgb,flash.a*(0.35+0.65*smoothstep(0.1,0.9,r)));
   c*=1.0-grade.w*smoothstep(0.45,1.15,r); c+=(h(dot(vUV,vec2(12.9898,78.233))+fx.y)-0.5)*fx.z; gl_FragColor=vec4(clamp(c,0.0,1.0),1.0); }`;
 // Passes the wide bloom through and gathers sun shafts in alpha: bright sky smeared away from the sun, cut by silhouettes.
@@ -292,7 +292,7 @@ export class Post {
   private maps: WorldMaps; private weather: Weather; /** Dust, embers and leaves. Amounts follow the floor unless airHold is set. */ readonly air: AirParticles; airHold = false; private vectors: MotionVectors | null = null; private key = ''; private unwatch: () => void; private casc = new Float32Array(64); private beam = [0, 0.03]; private wetness = 0; private dark = false;
   /** Root of the played character, whose head and torso never smear. */
   hero: Node | null = null;
-  assist = 0; flash = [1, 1, 1, 0]; ink = [0, 0, 0.5, 0.5]; grain = 0;
+  assist = 0; flash = [1, 1, 1, 0]; ink = [0, 0, 0.5, 0.5]; /** The third colour of an impact frame. */ tone: readonly [number, number, number] = [1, 0.99, 0.96]; grain = 0;
   constructor(private stage: Stage, private camera: Camera) { this.maps = new WorldMaps(stage); this.weather = new Weather(stage, camera); this.air = new AirParticles(stage, camera); this.build(); this.unwatch = gfx.watch(() => { if (this.want() !== this.key) { this.clear(); this.build(); } }); }
   private want(): string { return this.q + KEYS.map((k) => gfx.get(k)).join(); }
   /** What pass `name` drew. */
@@ -338,7 +338,7 @@ export class Post {
     }
     const defs = ['FXAA', hi && 'BLOOM', hi && air && 'AIR', hi && depth && 'DEPTH', ultra && 'RAYS', hi && motion > 0 && `MOTION\n#define SMEAR ${motion > 1 ? 13 : 9}`, this.chain.length > 11 && 'WIDE', gfx.on('aces') && 'ACES'].filter(Boolean).map((d) => `#define ${d}\n`).join('');
     const last = this.chain.length ? this.chain[this.chain.length - 1].name : '', lastSize: Record<string, number> = { fxShaft: 0.125, fxAirBlur: 0.5, fxTile2: 0.0625, fxRay: 0.5 };
-    const f = mk('fxFinal', 'fxFinal', ['px', 'shadowTint', 'lightTint', 'grade', 'fx', 'flash', 'ink', 'aspect', 'shaft', 'lens', 'beam', 'airPx'], ['sceneTex', 'nearTex', 'wideTex', 'depthTex', 'airTex', 'rayTex', 'velTex', 'tileTex'], hi ? lastSize[last] : 1, defs, last === 'fxShaft' || !last ? type : HALF);
+    const f = mk('fxFinal', 'fxFinal', ['px', 'shadowTint', 'lightTint', 'grade', 'fx', 'flash', 'ink', 'tone', 'aspect', 'shaft', 'lens', 'beam', 'airPx'], ['sceneTex', 'nearTex', 'wideTex', 'depthTex', 'airTex', 'rayTex', 'velTex', 'tileTex'], hi ? lastSize[last] : 1, defs, last === 'fxShaft' || !last ? type : HALF);
     f.onApply = (e) => {
       const w = engine.getRenderWidth(), h = engine.getRenderHeight(); this.px.set(1 / w, 1 / h); e.setVector2('px', this.px);
       e.setTextureFromPostProcess('sceneTex', this.chain[0]); if (hi) { this.out(e, 'nearTex', 'fxB2'); this.out(e, 'wideTex', 'fxShaft'); if (depth) this.depth(e); }
@@ -346,7 +346,7 @@ export class Post {
       if (ultra) this.out(e, 'rayTex', 'fxRay'); if (this.vectors) { e.setTexture('velTex', this.vectors.map); this.out(e, 'tileTex', 'fxTile2'); }
       const R = weatherNow.rain * skyLight.amount, N = weatherNow.snow * skyLight.amount;
       e.setFloat3('shadowTint', this.s.x * (1 - R * 0.06), this.s.y * (1 - R * 0.02), this.s.z * (1 + R * 0.02)); e.setFloat3('lightTint', this.l.x * (1 - R * 0.10 - N * 0.03), this.l.y * (1 - R * 0.05), this.l.z * (1 + N * 0.03)); e.setFloat4('grade', this.g[0] * (1 - R * 0.14 - N * 0.06), this.g[1], this.g[2], this.g[3]); e.setFloat4('fx', this.assist, this.time, this.grain, 0);
-      e.setFloat4('flash', this.flash[0], this.flash[1], this.flash[2], this.flash[3]); e.setFloat4('ink', this.ink[0], this.ink[1], this.ink[2], this.ink[3]); e.setFloat('aspect', w / h); e.setVector3('shaft', this.shaft);
+      e.setFloat4('flash', this.flash[0], this.flash[1], this.flash[2], this.flash[3]); e.setFloat4('ink', this.ink[0], this.ink[1], this.ink[2], this.ink[3]); e.setFloat3('tone', ...this.tone); e.setFloat('aspect', w / h); e.setVector3('shaft', this.shaft);
     };
     // The first pass owns the picture the scene is drawn into. Its depth is a texture, resolved together with the colour.
     const first = this.chain[0]; if (hi) first.samples = 4;

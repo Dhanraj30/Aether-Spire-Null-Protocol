@@ -285,11 +285,12 @@ function skill(id: SkillId, st: Style, dual: boolean, seq: number): Clip {
       c.set(0.18, { HY: -0.1, HZ: -0.05 }).set(0.5, { HY: -0.15, HZ: 0.08 }).set(1, { HY: -0.1, HZ: 0.05 }); break;
     }
     case 'heavy':
-      // Gathered low behind the shoulder, then one long overhead stroke that carries the whole body.
-      c.set(0.12, { HY: -0.12, HZ: -0.1, SYAW: 0.5, HYAW: 0.2 }).set(0.42, { HY: -0.24, HZ: -0.16, SYAW: 0.62, HYAW: 0.26, SPIT: -0.08 });
-      cut(c, 0.62, 0.35, 0.95, { lead: 0.26, tail: 0.2, power: 1.55, from: 152, to: 50, stop: 40, end: true }); off([[0.2, 0], [0.5, 0.2], [0.68, 1]]);
-      feet(c, [[0.1, 0.24, -0.34, -0.18, 0.2], [0.46, 0.26, -0.38, -0.18, 0.22], [0.6, 0.2, 0.5, -0.24, -0.3], [1, 0.2, 0.5, -0.24, -0.3]]);
-      c.set(0.62, { HY: -0.3, HZ: 0.18, SPIT: 0.4 }).set(0.74, { HY: -0.36, HZ: 0.2, SPIT: 0.46 }).set(1, { HY: -0.22, HZ: 0.14, SPIT: 0.2 }); break;
+      // A drawn cut: folded over the hilt at the left hip, perfectly still, then one line from hip to sky; the arm stays where it ended.
+      c.set(0.14, { HY: -0.26, HZ: -0.06, SYAW: -0.46, HYAW: -0.2, SPIT: 0.36, GPIT: -0.16, RX: -0.1, RY: -0.31, RZ: 0.17, RDX: -0.45, RDY: -0.2, RDZ: -0.87, REL: 0.3, RCURL: 1 })
+        .set(0.5, { HY: -0.38, HZ: -0.12, SYAW: -0.62, HYAW: -0.28, SPIT: 0.46, GPIT: -0.24, RX: -0.12, RY: -0.31, RZ: 0.15, RDX: -0.45, RDY: -0.2, RDZ: -0.87, REL: 0.3, RCURL: 1 });
+      cut(c, 0.62, -1, -0.3, { lead: 0.09, tail: 0.09, power: 1.6, from: 140, to: 122, reach: 1.1, end: true }); off([[0.14, 0.1], [0.5, 0], [0.66, 1], [1, 0.8]]);
+      feet(c, [[0.1, 0.2, 0.12, -0.2, -0.24], [0.46, 0.2, 0.14, -0.22, -0.34], [0.6, 0.22, 0.56, -0.28, -0.42], [1, 0.22, 0.56, -0.28, -0.42]]);
+      c.set(0.62, { HY: -0.34, HZ: 0.16, SPIT: 0.22, GPIT: -0.06 }).set(0.78, { HY: -0.35, HZ: 0.18, SPIT: 0.16 }).set(1, { HY: -0.24, HZ: 0.12, SPIT: 0.14, GPIT: 0 }); break;
     case 'slash':
       cut(c, h(0), 0.62, 0.78, { lead: 0.24, tail: 0.14, power: 1.25, from: 142, to: 120 });
       cut(c, h(1), -0.72, 0.7, { lead: 0.15, tail: 0.17, power: 1.35, to: 118, end: true }); off([[0.1, 0], [0.4, 1], [0.7, 0.2], [0.9, 0.9]]);
@@ -613,17 +614,16 @@ function rapier(id: SkillId, seq: number): Clip {
       break;
     }
     case 'heavy':
-      // The shield goes first and clears the way; then everything she has goes through one point.
-      fence(c, 0.12, [0.3, 0.2, 0.08, -0.14, -0.04], [0.28, -0.12, -0.08], [-0.06, 0.02, 1], 0.5);
-      fence(c, 0.3, [0.5, 0.36, 0.12, -0.2, 0.02], [0.28, -0.02, -0.17], [-0.1, 0.02, 1], 0.7);
-      fence(c, 0.45, [0.54, 0.42, 0.1, -0.25, -0.02], [0.27, 0.0, -0.2], [-0.11, 0, 1], 0.7);
-      fence(c, 0.545, [0.05, 0.3, 0.16, -0.27, 0.1], [0.23, -0.03, 0.0], [-0.06, 0, 1], 0.45);
-      fence(c, 0.62, [-0.5, -0.42, 0.28, -0.32, 0.24], [0.07, -0.02, 0.57], [-0.02, -0.02, 1], 0.1);
-      fence(c, 0.78, [-0.52, -0.47, 0.31, -0.35, 0.27], [0.07, -0.03, 0.57], [-0.02, -0.03, 1], 0.1);
-      fence(c, 1, [-0.3, -0.26, 0.2, -0.26, 0.18], [0.14, -0.12, 0.42], [-0.02, 0.02, 1], 0.2);
-      guardArm(c, [[0.1, 0], [0.3, -1], [0.45, -0.9], [0.62, 1], [0.8, 1], [1, 0.6]]);
-      feet(c, [[0.08, 0.18, -0.28, -0.12, 0.2], [0.26, 0.18, -0.32, -0.12, 0.34], [0.46, 0.18, -0.34, -0.12, 0.34], [0.6, 0.08, 0.6, -0.14, -0.36], [1, 0.08, 0.6, -0.14, -0.36]]);
-      c.set(0.62, { FLPIT: 0.75, GPIT: -0.05 }); break;
+      // The great blade goes up over her shoulder and comes down into the ground; she stands wide over it, the other arm flung back.
+      fence(c, 0.14, [0.3, 0.3, 0.02, -0.14, -0.06], [0.28, -0.04, 0], [0.1, 0.6, -0.5], 0.6);
+      fence(c, 0.42, [0.34, 0.42, -0.16, -0.08, -0.1], [0.2, 0.22, -0.02], [0.05, 0.75, -0.75], 0.9);
+      fence(c, 0.52, [0.12, 0.2, 0, -0.12, 0.02], [0.16, 0.26, 0.2], [0, 0.6, 0.8], 0.6);
+      fence(c, 0.62, [-0.24, -0.3, 0.42, -0.38, 0.14], [0.12, -0.26, 0.46], [0.1, -0.9, 0.5], 0.3);
+      fence(c, 0.84, [-0.28, -0.34, 0.44, -0.4, 0.15], [0.12, -0.28, 0.46], [0.1, -0.92, 0.46], 0.3);
+      fence(c, 1, [-0.26, -0.24, 0.24, -0.26, 0.12], [0.15, -0.16, 0.4], [0, -0.2, 1], 0.2);
+      guardArm(c, [[0.14, 0], [0.42, -0.6]]); for (const t of [0.63, 0.84]) c.set(t, { LX: -0.44, LY: -0.1, LZ: -0.16, LDX: -0.3, LDY: 0.9, LDZ: 0.3, LCURL: 1, LEL: 0.5 }); guardArm(c, [[1, 0.6]]);
+      feet(c, [[0.1, 0.18, -0.24, -0.13, 0.2], [0.42, 0.2, -0.28, -0.16, 0.16], [0.6, 0.3, 0.42, -0.36, -0.3], [0.86, 0.3, 0.42, -0.36, -0.3], [1, 0.2, 0.42, -0.2, -0.28]]);
+      c.set(0.34, { LIFT: 0 }).set(0.48, { LIFT: 0.22 }).set(0.6, { LIFT: 0 }).set(0.63, { GPIT: -0.2, FLPIT: 0.35 }).set(0.84, { GPIT: -0.2 }).set(1, { GPIT: 0 }); break;
     case 'slash':
       // A falling flick to open the guard, and the lunge through the gap.
       cut(c, h(0), 0.7, 0.7, { lead: 0.24, tail: 0.1, power: 0.9, from: 118, to: 72, reach: 1.1 });

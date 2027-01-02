@@ -2,6 +2,8 @@ import type { Graph } from './graph';
 /** Every one-shot sound. Each takes the desk, a start time and a few parameters, and schedules itself. */
 export type Material = 'metal' | 'crystal' | 'wet' | 'spirit';
 export type Weight = 'light' | 'heavy' | 'magic' | 'trap';
+/** Whose hand a sound belongs to; see fx/paint.ts. */
+export type Hand = 'kael' | 'lyra' | 'hadric' | 'rook' | 'isaura' | 'sorrel' | 'corvane' | 'maelle';
 const PENTA = [0, 2, 4, 7, 9], semis = (n: number) => 2 ** (n / 12);
 const step5 = (n: number) => semis(PENTA[n % 5] + 12 * Math.floor(n / 5));
 
@@ -29,12 +31,81 @@ export const SFX = {
     g.noise(v, t + d * 0.15, { type: 'highpass', f: 5200, a: d * 0.5, d: d * 0.6, g: 0.12 });
     if (w > 0.5) g.noise(v, t, { type: 'lowpass', f: 190, to: 420, a: d * 0.6, d: d * 1.3, g: 0.8 });
   },
+  /** The blade through the air. Kael: a thin drawn steel note over a hollow rush. Lyra: cloth of fire, low and torn. The guild: by weapon. */
+  cut(g: Graph, t: number, o: { hand?: Hand; weight?: number; pan?: number; gain?: number } = {}) {
+    const w = o.weight ?? 0.3, h = o.hand, r = g.rng, d = 0.12 + w * 0.2, v = g.voice('whoosh', t, d * 2.6, { pan: o.pan, gain: o.gain ?? 1, wet: 0.16 });
+    if (h === 'kael' || h === 'rook') {
+      const k = h === 'rook' ? 1.35 : 1, f = r.range(2500, 3100) * k * (1 - w * 0.25);
+      g.noise(v, t, { f: f * 1.6, to: f * 0.5, q: 2.6, a: d * 0.25, d: d * 0.9, g: 0.85 }); g.noise(v, t, { type: 'highpass', f: 7000, a: d * 0.2, d: d * 0.5, g: 0.2 });
+      g.tone(v, t + d * 0.1, { f, to: f * 1.18, a: 0.008, d: d * 2.1, g: 0.075 }); g.tone(v, t + d * 0.1, { f: f * 1.502, to: f * 1.77, a: 0.008, d: d * 1.5, g: 0.045 });
+      if (h === 'kael') g.tone(v, t, { f: 196, to: 98, a: d * 0.3, d: d * 1.1, g: 0.14 + w * 0.3, type: 'triangle' });
+    } else if (h === 'lyra') {
+      g.noise(v, t, { type: 'lowpass', f: 420, to: 1500, a: d * 0.7, d: d * 1.8, g: 1.1 }); g.noise(v, t + d * 0.2, { f: 900, to: 380, q: 0.7, a: d * 0.4, d: d * 1.7, g: 0.75 });
+      for (let i = 0; i < 5; i++) g.noise(v, t + d * 0.3 + r.next() * d * 1.6, { f: r.range(1600, 3600), q: 2, d: r.range(0.008, 0.022), g: r.range(0.25, 0.6) }); // crackle
+    } else if (h === 'hadric') { g.noise(v, t, { type: 'lowpass', f: 160, to: 480, a: d * 0.8, d: d * 1.5, g: 1.4 }); g.tone(v, t, { f: 82, to: 58, a: d * 0.6, d, g: 0.4 }); g.noise(v, t, { f: 380, to: 900, q: 0.8, a: d * 0.7, d, g: 1 }); }
+    else if (h === 'isaura') { for (let i = 0; i < 3; i++) g.noise(v, t + i * d * 0.45, { f: 800 + i * 260, q: 0.9, a: 0.02, d: d * 0.6, g: 0.6 }); } // cloth snapping in the wind
+    else { g.noise(v, t, { f: 900, to: 2400, q: 1.6, a: d * 0.6, d, g: 0.7 }); }
+  },
+  /** What a blow adds on top of the clash. */
+  bite(g: Graph, t: number, o: { hand?: Hand; heavy?: boolean; pan?: number; gain?: number } = {}) {
+    const h = !!o.heavy, r = g.rng, v = g.voice('hit', t, h ? 1.1 : 0.5, { pan: o.pan, gain: (o.gain ?? 1) * (h ? 1.25 : 0.85), wet: h ? 0.35 : 0.2 });
+    if (o.hand === 'kael' || o.hand === 'rook') {
+      const f = r.range(1500, 1750) * (o.hand === 'rook' ? 1.4 : 1); g.tone(v, t, { f: f * 2, to: f, glide: 0.03, d: h ? 0.55 : 0.2, g: 0.2 }); g.tone(v, t, { f: f * 2.76, d: h ? 0.4 : 0.14, g: 0.1 });
+      g.noise(v, t + 0.03, { type: 'lowpass', f: 2600, to: 380, q: 3, d: h ? 0.2 : 0.09, g: 0.55 }); // wet paint
+      if (h) { g.tone(v, t, { f: 392, to: 65, glide: 0.16, d: 0.5, g: 0.5, type: 'triangle' }); g.tone(v, t + 0.05, { f: f * 0.75, d: 0.8, g: 0.1 }); }
+    } else if (o.hand === 'lyra' || o.hand === 'hadric') {
+      g.noise(v, t, { type: 'lowpass', f: h ? 1700 : 1100, to: 130, d: h ? 0.55 : 0.2, g: 1 }); g.tone(v, t, { f: 130, to: h ? 36 : 62, glide: 0.1, d: h ? 0.5 : 0.16, g: h ? 1 : 0.5 });
+      const n = h ? 9 : 2; for (let i = 0; i < n; i++) g.noise(v, t + 0.05 + r.next() * (h ? 0.5 : 0.12), { f: r.range(500, o.hand === 'lyra' ? 2600 : 1200), q: 3, d: r.range(0.012, 0.04), g: r.range(0.3, 0.8) }); // embers, or stones coming down
+    } else if (o.hand === 'corvane') { g.tone(v, t, { f: 880, to: 110, glide: 0.2, d: 0.4, g: 0.3, type: 'triangle' }); g.bell(v, t + 0.02, 1244.5, 0.5, 0.12); }
+    else if (o.hand === 'maelle') { g.bell(v, t, 1568, 0.4, 0.14); g.noise(v, t, { f: 4200, q: 1.5, d: 0.08, g: 0.3 }); }
+    else if (o.hand === 'sorrel') { g.noise(v, t, { f: 1900, q: 1.2, d: 0.07, g: 1.8 }); g.tone(v, t, { f: 330, to: 180, glide: 0.04, d: 0.1, g: 0.4, type: 'triangle' }); }
+    else if (o.hand === 'isaura') { g.bell(v, t, 659.3, 0.5, 0.16, 0.6); g.noise(v, t, { type: 'lowpass', f: 900, d: 0.1, g: 0.6 }); }
+  },
+  /** A heavy blow being gathered: steel leaving the scabbard, or a fire drawing breath. */
+  gather(g: Graph, t: number, o: { hand?: Hand; dur?: number } = {}) {
+    const d = Math.max(0.15, o.dur ?? 0.5), v = g.voice('cue', t, d + 0.4, { wet: 0.25 });
+    if (o.hand === 'lyra') { g.noise(v, t, { type: 'lowpass', f: 180, to: 2200, a: d * 0.9, d: 0.08, g: 0.8 }); g.tone(v, t, { f: 55, to: 110, a: d * 0.9, d: 0.1, g: 0.4, type: 'sawtooth' }); }
+    else { g.noise(v, t, { f: 3200, to: 6800, q: 5, a: d * 0.35, d: d * 0.3, g: 0.4 }); g.tone(v, t + d * 0.3, { f: 2217, a: 0.01, d: d * 0.9, g: 0.09 }); g.tone(v, t + d * 0.3, { f: 3322, a: 0.01, d: d * 0.6, g: 0.05 }); }
+  },
+  /** The fight scenes of combat/arts.ts. */
+  scene(g: Graph, t: number, o: { kind?: string; step?: string; hand?: Hand } = {}) {
+    const fire = o.hand === 'lyra', r = g.rng, v = g.voice('big', t, 1.8, { wet: 0.45, gain: 1 });
+    if (o.step === 'slam') { g.drum(v, t, fire ? 38 : 46, 1.1, 1.2); g.noise(v, t, { type: 'lowpass', f: fire ? 2600 : 5200, to: 90, d: 0.9, g: 0.9 }); if (fire) for (let i = 0; i < 14; i++) g.noise(v, t + 0.1 + r.next() * 0.9, { f: r.range(350, 1500), q: 3, d: 0.03, g: r.range(0.2, 0.7) }); else { g.tone(v, t, { f: 1760, d: 1.2, g: 0.13 }); g.tone(v, t, { f: 2637, d: 0.9, g: 0.08 }); } }
+    else if (o.kind === 'clash') {
+      if (o.step === 'push') { g.metal(v, t, r.range(700, 1000), 0.22, 0.42, 6); g.noise(v, t, { f: 3600, q: 1.5, d: 0.08, g: 0.9 }); }
+      else if (o.step === 'lose') { g.tone(v, t, { f: 220, to: 55, d: 0.6, g: 0.6, type: 'triangle' }); g.metal(v, t, 420, 0.5, 0.2); }
+      else { g.metal(v, t, 620, 1.1, 0.26); g.metal(v, t + 0.01, 930, 0.8, 0.18); g.drum(v, t, 52, 0.7, 0.9); if (o.step === 'win') { g.bell(v, t + 0.06, 880, 1.2, 0.2); g.bell(v, t + 0.16, 1318.5, 1.2, 0.18); } }
+    } else if (o.kind === 'vanish') { if (o.step === 'pass') { g.noise(v, t, { f: 6500, to: 900, q: 2, d: 0.2, g: 0.9 }); g.tone(v, t + 0.02, { f: fire ? 740 : 2489, d: 0.9, g: 0.12 }); } else { g.noise(v, t, { type: 'lowpass', f: 3000, to: 90, d: 0.16, g: 0.8 }); g.tone(v, t, { f: 300, to: 40, glide: 0.14, d: 0.2, g: 0.6 }); } }
+    else { g.noise(v, t, { type: fire ? 'lowpass' : 'bandpass', f: 300, to: fire ? 2400 : 5200, a: 0.18, d: 0.25, g: 0.9 }); g.tone(v, t, { f: 90, to: 420, a: 0.12, d: 0.2, g: 0.4, type: 'triangle' }); }
+  },
+  /** The two bursts. Kael: silence, one glass chord, a deep floor. Lyra: a furnace door thrown open. */
+  cascade(g: Graph, t: number, o: { hand?: Hand } = {}) {
+    const v = g.voice('big', t, 3, { wet: 0.55, gain: 1.1 }), b = t + 0.26;
+    if (o.hand === 'lyra') {
+      g.noise(v, t, { type: 'lowpass', f: 120, to: 1800, a: 0.24, d: 0.05, g: 1 }); g.drum(v, b, 36, 1.5, 1.2); g.noise(v, b, { type: 'lowpass', f: 3200, to: 160, a: 0.02, d: 1.7, g: 1.1 }); g.noise(v, b, { f: 700, to: 260, q: 0.6, a: 0.1, d: 1.6, g: 0.7 });
+      [146.8, 220, 293.7, 370].forEach((f) => g.tone(v, b, { f, a: 0.05, d: 1.3, g: 0.1, type: 'sawtooth' })); for (let i = 0; i < 20; i++) g.noise(v, b + g.rng.next() * 1.5, { f: g.rng.range(900, 3600), q: 2.5, d: 0.02, g: g.rng.range(0.2, 0.6) });
+    } else {
+      g.noise(v, t, { f: 7000, to: 400, q: 3, a: 0.03, d: 0.22, g: 0.6 }); g.tone(v, b, { f: 82.4, to: 41.2, glide: 0.5, d: 1.6, g: 1 }); g.noise(v, b, { type: 'highpass', f: 5200, d: 0.25, g: 0.4 });
+      [622.3, 932.3, 1244.5, 1661.2, 2489].forEach((f, i) => { g.tone(v, b + i * 0.045, { f, d: 1.9 - i * 0.2, g: 0.13 }); g.tone(v, b + i * 0.045, { f: f * 1.006, d: 1.7, g: 0.06 }); });
+    }
+  },
+  /** The guild at a distance. */
+  guild(g: Graph, t: number, o: { what?: string; pan?: number } = {}) {
+    const v = g.voice('chime', t, 1.4, { pan: o.pan, wet: 0.4, gain: 0.7 }), r = g.rng;
+    if (o.what === 'arrow') { g.tone(v, t, { f: 196, to: 147, d: 0.16, g: 0.5, type: 'triangle' }); g.noise(v, t + 0.01, { f: 2400, to: 5200, q: 3, a: 0.05, d: 0.25, g: 0.6 }); }
+    else if (o.what === 'star') { g.tone(v, t, { f: 2400, to: 180, glide: 0.24, a: 0.02, d: 0.28, g: 0.28 }); g.drum(v, t + 0.22, 55, 0.6, 0.8); [1108.7, 1661.2, 2217.5].forEach((f, i) => g.bell(v, t + 0.22 + i * 0.05, f, 0.7, 0.1)); }
+    else if (o.what === 'bolt') { [1046.5, 1318.5].forEach((f, i) => g.bell(v, t + i * 0.06, f, 0.5, 0.15, 0.5)); g.noise(v, t, { f: 3800, to: 5600, q: 2, a: 0.05, d: 0.2, g: 0.25 }); }
+    else if (o.what === 'heal') [523.3, 659.3, 784, 1046.5].forEach((f, i) => g.bell(v, t + i * 0.08, f, 0.9, 0.14, 0.4));
+    else if (o.what === 'song') [[293.7, 0], [440, 0.14], [587.3, 0.28]].forEach(([f, at]) => { g.tone(v, t + at, { f, a: 0.04, d: 0.7, g: 0.24, type: 'sawtooth' }); g.tone(v, t + at, { f: f * 1.5, a: 0.04, d: 0.6, g: 0.1, type: 'triangle' }); });
+    else { g.drum(v, t, 50, 0.7, 1.2); for (let i = 0; i < 8; i++) g.noise(v, t + r.next() * 0.5, { f: r.range(300, 1300), q: 2, d: 0.06, g: 1.6 }); g.tone(v, t + 0.04, { f: 196, to: 165, a: 0.03, d: 0.5, g: 0.35, type: 'sawtooth' }); }
+  },
   /** Climbs a pentatonic scale with the streak, so a long run of parries plays a tune. */
-  parry(g: Graph, t: number, o: { streak?: number; pan?: number; partner?: boolean } = {}) {
+  parry(g: Graph, t: number, o: { streak?: number; pan?: number; partner?: boolean; hand?: Hand } = {}) {
     const n = Math.min(15, Math.max(1, o.streak ?? 1)) - 1, f = 587.33 * step5(n) * (o.partner ? 0.5 : 1), v = g.voice('chime', t, 1.3, { pan: o.pan, wet: 0.42, gain: 0.95 });
     g.noise(v, t, { type: 'highpass', f: 4200, d: 0.03, g: 0.6 }); g.metal(v, t, 1250, 0.22, 0.1, 5);
     g.bell(v, t, f, 1.1, 0.34); g.bell(v, t + 0.035, f * 1.5, 0.8, 0.15); if (n >= 4) g.bell(v, t + 0.07, f * 2, 0.7, 0.09);
     g.tone(v, t, { f: 240, to: 110, glide: 0.05, d: 0.1, g: 0.4 });
+    if (o.hand === 'lyra') { g.metal(v, t, 330, 0.9, 0.24, 6); g.tone(v, t, { f: 98, to: 70, d: 0.4, g: 0.5 }); } else if (o.hand === 'kael') g.tone(v, t, { f: 3520, to: 3729, d: 0.5, g: 0.06 }); // a shield booms, a thin blade sings
   },
   shatter(g: Graph, t: number, o: { big?: boolean; pan?: number } = {}) {
     const r = g.rng, n = o.big ? 34 : 15, span = o.big ? 1.7 : 0.6, v = g.voice(o.big ? 'big' : 'hit', t, span + 0.8, { pan: o.pan, wet: 0.45, gain: o.big ? 1.15 : 0.95 });

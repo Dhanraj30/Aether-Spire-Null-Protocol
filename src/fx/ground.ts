@@ -3,7 +3,7 @@ import { Mesh, Scene, ShaderMaterial } from '@babylonjs/core';
 import type { Telegraph } from '../core/types';
 import { fxMesh, warm } from './sprites';
 /** Ground decal kinds. 0-3 are telegraphs; the rest are decorative. */
-export const G = { circle: 0, ring: 1, cone: 2, line: 3, shock: 4, rune: 5, lock: 6, scar: 7, crack: 8, pool: 9 } as const;
+export const G = { circle: 0, ring: 1, cone: 2, line: 3, shock: 4, rune: 5, lock: 6, scar: 7, crack: 8, pool: 9, splash: 10 } as const;
 const VS = `precision highp float; attribute vec3 position; attribute vec4 world0; attribute vec4 world1; attribute vec4 world2; attribute vec4 world3; uniform mat4 viewProjection;
 varying vec2 vP; varying vec4 a0; varying vec4 a1; varying vec4 a2;
 void main(){ float k=world0.w; vec2 q=position.xz; vec2 l; if(k>2.5&&k<3.5) l=vec2(q.x*(world1.w*0.5+0.25),(q.y*0.5+0.5)*(world2.x+0.5)-0.25); else l=q*(world1.x+0.25);
@@ -30,6 +30,9 @@ void main(){ float k=a0.x,R=a0.y,I=a0.z,A=a0.w,W=a1.x,L=a1.y,P=a1.z,F=a1.w; vec2
   else if(k<5.5){ float an=atan(p.y,p.x)+uTime*0.6; float a2_=atan(p.y,p.x)-uTime*0.35; a=rim(n-0.96,0.025)+rim(n-0.80,0.012)+rim(n-0.46,0.014); a+=step(0.55,fract(an*24.0/6.28318))*rim(n-0.88,0.045)*0.8;
     float tri=abs(cos(floor(0.5+a2_/1.0472)*1.0472-a2_)*n-0.69); a+=rim(tri,0.014)*step(n,0.8); a+=0.18*smoothstep(1.0,0.0,n); a*=step(n,1.0); }
   else if(k<6.5){ float an=atan(p.y,p.x)+uTime*0.9; float seg=smoothstep(0.16,0.2,abs(fract(an/2.0944)-0.5)); a=rim(n-0.93,0.035)*seg+rim(n-0.80,0.012)*0.7; a*=step(n,1.0); }
+  else if(k>9.5){ // paint thrown on the ground, opaque, eaten away from the outside
+    float an=atan(p.y,p.x), z=I*40.0; float q=0.36+0.07*sin(an*4.0+z)+0.05*sin(an*7.0-z)+0.50*pow(abs(sin(an*4.5+z)),16.0)*h1(floor(an*1.43+z))+0.30*pow(abs(sin(an*6.5-z*2.0)),24.0); q*=1.0-0.45*smoothstep(0.35,1.0,P); float w=fwidth(n)+0.01; float al=smoothstep(q+w,q-w,n); for(int i=0;i<6;i++){ float b=z+float(i)*1.9; al=max(al,smoothstep(0.045+w,0.045-w,length(p/R-vec2(cos(b),sin(b))*(0.62+0.3*h1(b))))); }
+    al*=a2.a*smoothstep(1.0,0.7,P); if(al<0.01) discard; gl_FragColor=vec4(mix(a2.rgb*1.15,vec3(0.05,0.04,0.26),smoothstep(0.55,0.5,n/q)*0.85)*al,al*0.85); return; }
   else if(k>8.5){ a=pow(max(0.0,1.0-n),1.8)*0.62; } // coloured light lying on the ground
   else if(k>7.5){ // split paving: crooked rays that glow and cool, dark around them
     float an=atan(p.y,p.x), sec=an*9.0/6.28318+I, id=floor(sec), q=(fract(sec)-0.5); float len=0.55+0.45*h1(id+I*7.0); float jag=(h1(id+floor(n*9.0)*3.7)-0.5)*0.5*(1.0-fract(n*9.0))+(h1(id+(floor(n*9.0)+1.0)*3.7)-0.5)*0.5*fract(n*9.0);
@@ -65,7 +68,7 @@ export class Ground {
     this.frame++; this.time = (this.time + dt) % 1000;
     // Effects first: the red warnings are drawn over them.
     for (const f of this.fx) { if (!f.on) continue; f.t += dt; if (f.t < 0) continue; const u = f.t / f.life; if (u >= 1) { f.on = false; continue; } const e = 1 - (1 - u) ** 3;
-      this.put(f.k, f.x, f.z, f.yaw, f.r0 + (f.r1 - f.r0) * e, f.k === G.crack ? f.q : 0, 0, 0, 0, u, 0, 0.08, f.r, f.g, f.b, f.k === G.shock || f.k === G.crack ? f.a : f.a * Math.min(1, u * 8) * Math.min(1, (1 - u) * 2.5)); }
+      this.put(f.k, f.x, f.z, f.yaw, f.r0 + (f.r1 - f.r0) * e, f.k === G.crack || f.k === G.splash ? f.q : 0, 0, 0, 0, u, 0, 0.08, f.r, f.g, f.b, f.k === G.shock || f.k === G.crack || f.k === G.splash ? f.a : f.a * Math.min(1, u * 8) * Math.min(1, (1 - u) * 2.5)); }
     for (const t of tel) {
       let i = -1; for (let q = 0; q < 16; q++) if (this.slots[q].id === t.id) { i = q; break; }
       if (i < 0) for (let q = 0; q < 16; q++) if (this.slots[q].id < 0) { i = q; break; }

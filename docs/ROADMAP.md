@@ -22,6 +22,8 @@ Playing with friends: up to four players in one fight, each with their own partn
 
 Anime fights: guardians are introduced by name and show their second form in a short scene; a strike right after a perfect dodge passes through the enemy; strike, strike, heavy throws a monster into the air and ends with a slam; every third guard in a row against a guardian locks the blades until one side gives way; the eyes of the fighters before a burst. Settings has a switch for all of it.
 
+A hand for every fighter: Kael strikes in violet ink with magenta splashes, Lyra in ribbons of fire with a great blade of light that breaks the ground; the six guild members each have their own colours, shapes and sounds (`src/fx/paint.ts`, `src/audio/sfx.ts`).
+
 ## Next
 
 1. **Friends, second part.** Trading, friend lists and duels.
